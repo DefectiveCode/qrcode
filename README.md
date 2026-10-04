@@ -76,10 +76,10 @@ Renderers::register('png', new ImageRenderer(new VipsBackend));
 The Docker `dev` image and CI provide GD, Imagick and libvips, so the `imagick` and `vips` test groups run only there:
 
 ```sh
-docker compose run --rm dev composer test -- --group imagick,vips
+docker compose run --rm dev composer test -- --group imagick --group vips
 ```
 
-The host can't load the container's Linux library or the optional engines, so run host tests with `composer test -- --exclude-group imagick,vips,native`.
+The host can't load the container's Linux library or the optional engines, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group native`.
 
 `QRCODE_ENCODER` selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY` overrides the library path, which defaults to `native/target/release/`.
 
