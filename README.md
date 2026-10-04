@@ -73,7 +73,7 @@ use DefectiveCode\QrCode\Render\Renderers;
 Renderers::register('png', new ImageRenderer(new VipsBackend));
 ```
 
-GD draws a hole only right after the outline it cuts, and can't draw self-crossing outlines; other paths throw `UnsupportedShape`, so use Imagick or libvips for them.
+GD throws `UnsupportedShape` for a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths.
 
 The Docker `dev` image and CI provide GD, Imagick and libvips, so the `imagick` and `vips` test groups run only there:
 

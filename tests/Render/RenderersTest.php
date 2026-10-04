@@ -22,10 +22,16 @@ use DefectiveCode\QrCode\Render\Backend\ImagickBackend;
 
 class RenderersTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->reset();
+    }
+
     protected function tearDown(): void
     {
-        (new ReflectionProperty(Renderers::class, 'renderers'))->setValue(null, []);
-        (new ReflectionProperty(Renderers::class, 'raster'))->setValue(null, null);
+        $this->reset();
 
         parent::tearDown();
     }
@@ -129,6 +135,12 @@ class RenderersTest extends TestCase
         });
 
         $this->assertSame('version 2 at 300', Renderers::for('text')->render($this->matrix(), new Style));
+    }
+
+    protected function reset(): void
+    {
+        (new ReflectionProperty(Renderers::class, 'renderers'))->setValue(null, []);
+        (new ReflectionProperty(Renderers::class, 'raster'))->setValue(null, null);
     }
 
     protected function backend(Renderer $renderer): mixed

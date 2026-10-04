@@ -97,27 +97,22 @@ class GdBackend implements Backend
             ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
             ->map(fn (Collection $subpath) => $subpath->reduce(fn (array $points, Operation $operation) => $this->points($points, $operation), []));
 
-        return $subpaths->every(fn (array $points, int $index) => $this->area($points) > 0 || $this->fits($subpaths->take($index)->filter(fn (array $outline) => $this->area($outline) > 0), $points))
+        return $subpaths->every(fn (array $points, int $index) => $this->area($points) > 0 || $this->fits($subpaths->take($index), $points))
             ? $subpaths
             : throw UnsupportedShape::for($path);
     }
 
     /**
-     * @param  Collection<int, list<array{float, float}>>  $outlines
+     * @param  Collection<int, list<array{float, float}>>  $earlier
      * @param  list<array{float, float}>  $hole
      */
-    protected function fits(Collection $outlines, array $hole): bool
+    protected function fits(Collection $earlier, array $hole): bool
     {
-        return $this->encloses($outlines->last(), $hole) && $outlines->slice(0, -1)->every(fn (array $outline) => ! $this->overlaps($this->bounds($hole), $this->bounds($outline)));
-    }
+        $parent = $earlier->filter(fn (array $subpath) => $this->area($subpath) > 0)->keys()->last();
 
-    /**
-     * @param  list<array{float, float}>|null  $outline
-     * @param  list<array{float, float}>  $hole
-     */
-    protected function encloses(?array $outline, array $hole): bool
-    {
-        return $outline !== null && $this->within($this->bounds($hole), $this->bounds($outline));
+        return $parent !== null
+            && $this->within($this->bounds($hole), $this->bounds($earlier[$parent]))
+            && $earlier->except([$parent])->every(fn (array $subpath) => ! $this->overlaps($this->bounds($hole), $this->bounds($subpath)));
     }
 
     /**
