@@ -10,7 +10,7 @@ class RoundedBall implements EyeBall
 {
     public function __construct(protected float $radius = 1)
     {
-        if ($radius <= 0 || $radius > 1.5) {
+        if (! ($radius > 0 && $radius <= 1.5)) {
             throw InvalidShape::for('radius', $radius, 1.5);
         }
     }

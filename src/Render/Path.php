@@ -44,11 +44,17 @@ readonly class Path
             ->map(fn (LazyCollection $shape) => new self($shape->flatMap(fn (Path $subpath) => $subpath->operations)->values()->all()));
     }
 
+    /**
+     * @param  list<array{float, float}>  $points
+     */
+    public static function shoelace(array $points): float
+    {
+        return collect($points)->reduce(fn (float $area, array $point, int $index) => $area + $point[0] * $points[($index + 1) % count($points)][1] - $points[($index + 1) % count($points)][0] * $point[1], 0.0);
+    }
+
     public function area(): float
     {
-        $points = $this->points();
-
-        return collect($points)->reduce(fn (float $area, array $point, int $index) => $area + $point[0] * $points[($index + 1) % count($points)][1] - $points[($index + 1) % count($points)][0] * $point[1], 0.0);
+        return self::shoelace($this->points());
     }
 
     /**
@@ -57,6 +63,16 @@ readonly class Path
     public function bounds(): array
     {
         return collect($this->operations)->reduce(fn (array $bounds, Operation $operation) => $this->extend($bounds, $operation), [INF, INF, -INF, -INF]);
+    }
+
+    /**
+     * @return array{int, int, int<1, max>, int<1, max>}
+     */
+    public function box(int $scale): array
+    {
+        [$left, $top, $right, $bottom] = array_map(fn (float $value) => (int) round($value * $scale), $this->bounds());
+
+        return [$left, $top, max(1, $right - $left), max(1, $bottom - $top)];
     }
 
     public function move(float $x, float $y): self

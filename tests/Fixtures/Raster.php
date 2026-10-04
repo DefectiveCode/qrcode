@@ -66,6 +66,11 @@ class Raster
         return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern('#'))), Color::black())]);
     }
 
+    public static function joined(ModuleShape $shape): Canvas
+    {
+        return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern('##.', '#.#', '..#'))), Color::black())]);
+    }
+
     /**
      * @return array{bool, bool}
      */
@@ -202,6 +207,17 @@ class Raster
     }
 
     /**
+     * @return array<string, array{ModuleShape}>
+     */
+    public static function joins(): array
+    {
+        return [
+            'rounded' => [new RoundedModule],
+            'classy' => [new ClassyModule],
+        ];
+    }
+
+    /**
      * @return array<string, array{ModuleShape, int, int}>
      */
     public static function shapeSizes(): array
@@ -230,12 +246,22 @@ class Raster
         return new Matrix(1, ErrorCorrection::Medium, Mask::Zero, strtr($grid, '.#', "\x00\x01"));
     }
 
-    protected static function red(GdImage $image, int $x, int $y): int
+    /**
+     * @return array{int, int, int}
+     */
+    public static function rgb(GdImage $image, int $x, int $y): array
     {
         $index = imagecolorat($image, $x, $y);
 
         Assert::assertIsInt($index);
 
-        return imagecolorsforindex($image, $index)['red'];
+        $color = imagecolorsforindex($image, $index);
+
+        return [$color['red'], $color['green'], $color['blue']];
+    }
+
+    protected static function red(GdImage $image, int $x, int $y): int
+    {
+        return self::rgb($image, $x, $y)[0];
     }
 }

@@ -55,22 +55,22 @@ class ModuleGridTest extends TestCase
 
     public function testItSplitsEveryModuleIntoDarkAndLight(): void
     {
-        $grid = ModuleGrid::withoutFinders($this->matrix());
+        $matrix = $this->matrix();
+        $grid = ModuleGrid::withoutFinders($matrix);
         $position = fn (Module $module) => [$module->x, $module->y];
 
-        $this->assertSame($grid->modules()->map($position)->all(), $this->modules($this->matrix())->all());
-        $this->assertSame($grid->modules()->filter(fn (Module $module) => $grid->isDark($module->x, $module->y))->map($position)->values()->all(), $grid->darkModules()->map($position)->all());
-        $this->assertSame($grid->modules()->reject(fn (Module $module) => $grid->isDark($module->x, $module->y))->map($position)->values()->all(), $grid->lightModules()->map($position)->all());
+        $this->assertSame($this->modules($matrix)->filter(fn (array $module) => $grid->isDark(...$module))->values()->all(), $grid->darkModules()->map($position)->all());
+        $this->assertSame($this->modules($matrix)->reject(fn (array $module) => $grid->isDark(...$module))->values()->all(), $grid->lightModules()->map($position)->all());
     }
 
     public function testItGivesEachModuleItsEightNeighbours(): void
     {
-        $modules = ModuleGrid::withoutFinders(Raster::pattern('##.', '#.#', '..#'))->modules()->keyBy(fn (Module $module) => "{$module->x} {$module->y}");
+        $grid = ModuleGrid::withoutFinders(Raster::pattern('##.', '#.#', '..#'));
 
-        $this->assertEquals(new Neighbors(false, true, true, false, false, false, false, false), $modules['9 9']->neighbors);
-        $this->assertEquals(new Neighbors(true, true, false, true, false, true, false, true), $modules['10 10']->neighbors);
-        $this->assertEquals(new Neighbors(false, false, true, false, false, false, false, true), $modules['11 10']->neighbors);
-        $this->assertEquals(new Neighbors(false, false, false, false, false, false, false, false), $modules['20 20']->neighbors);
+        $this->assertEquals(new Neighbors(false, true, true, false, false, false, false, false), $grid->neighbors(9, 9));
+        $this->assertEquals(new Neighbors(true, true, false, true, false, true, false, true), $grid->neighbors(10, 10));
+        $this->assertEquals(new Neighbors(false, false, true, false, false, false, false, true), $grid->neighbors(11, 10));
+        $this->assertEquals(new Neighbors(false, false, false, false, false, false, false, false), $grid->neighbors(20, 20));
     }
 
     protected function matrix(): Matrix

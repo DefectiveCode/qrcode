@@ -10,7 +10,7 @@ class DotModule implements ModuleShape
 {
     public function __construct(protected float $size = 0.84)
     {
-        if ($size <= 0 || $size > 1) {
+        if (! ($size > 0 && $size <= 1)) {
             throw InvalidShape::for('size', $size, 1);
         }
     }

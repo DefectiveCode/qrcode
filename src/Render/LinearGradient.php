@@ -6,23 +6,29 @@ namespace DefectiveCode\QrCode\Render;
 
 use DefectiveCode\QrCode\Exceptions\InvalidGradient;
 
-readonly class LinearGradient implements Paint
+readonly class LinearGradient extends Gradient
 {
     /**
      * @param  list<Stop>  $stops
      */
-    public function __construct(public array $stops, public float $angle = 0.0, public Space $space = Space::Symbol)
+    public function __construct(array $stops, public float $angle = 0.0, Space $space = Space::Symbol)
     {
-        if (! Stop::ascending($this->stops)) {
-            throw InvalidGradient::for($this);
+        parent::__construct($stops, $space);
+
+        if (! is_finite($this->angle)) {
+            throw InvalidGradient::angle($this->angle);
         }
     }
 
     /**
-     * @return list<Color>
+     * @return array{float, float, float}
      */
-    public function colors(): array
+    public function axis(float $width, float $height): array
     {
-        return array_map(fn (Stop $stop) => $stop->color, $this->stops);
+        $cos = cos(deg2rad($this->angle));
+        $sin = sin(deg2rad($this->angle));
+        $length = (abs($cos) + abs($sin)) / hypot($cos / $width, $sin / $height);
+
+        return [$length, $cos / $width / (abs($cos) + abs($sin)) * $length, $sin / $height / (abs($cos) + abs($sin)) * $length];
     }
 }

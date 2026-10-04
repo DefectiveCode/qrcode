@@ -6,5 +6,5 @@ namespace DefectiveCode\QrCode\Render;
 
 readonly class Module
 {
-    public function __construct(public int $x, public int $y, public Neighbors $neighbors) {}
+    public function __construct(public int $x, public int $y) {}
 }

@@ -11,9 +11,8 @@ use DefectiveCode\QrCode\EncodeOptions;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\ModuleShape;
-use DefectiveCode\QrCode\Render\LinearGradient;
-use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
@@ -76,7 +75,7 @@ class VipsBackendTest extends TestCase
 
     #[Group('vips')]
     #[DataProviderExternal(Gradients::class, 'cases')]
-    public function testItPaintsGradientsAtTheirAnalyticColour(LinearGradient|RadialGradient $gradient): void
+    public function testItPaintsGradientsAtTheirAnalyticColour(Gradient $gradient): void
     {
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::deltas(new VipsBackend, $gradient)));
     }

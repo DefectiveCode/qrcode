@@ -14,9 +14,8 @@ use DefectiveCode\QrCode\Render\Canvas;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\ModuleShape;
-use DefectiveCode\QrCode\Render\LinearGradient;
-use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
@@ -70,6 +69,16 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
+    #[Group('vips')]
+    #[DataProviderExternal(Raster::class, 'joins')]
+    public function testItInksJoinedShapedModulesLikeLibvips(ModuleShape $shape): void
+    {
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::joined($shape))));
+
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::joined($shape)))), 0.03 * $vips);
+    }
+
+    #[Group('imagick')]
     #[DataProviderExternal(Raster::class, 'shapeSizes')]
     public function testItsShapedModuleCentresMatchTheMatrix(ModuleShape $shape, int $version, int $size): void
     {
@@ -109,7 +118,7 @@ class ImagickBackendTest extends TestCase
 
     #[Group('imagick')]
     #[DataProviderExternal(Gradients::class, 'cases')]
-    public function testItPaintsGradientsAtTheirAnalyticColour(LinearGradient|RadialGradient $gradient): void
+    public function testItPaintsGradientsAtTheirAnalyticColour(Gradient $gradient): void
     {
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::deltas(new ImagickBackend, $gradient)));
     }

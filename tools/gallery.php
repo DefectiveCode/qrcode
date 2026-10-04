@@ -10,7 +10,6 @@ use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
-use DefectiveCode\QrCode\Render\Corner;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Render\EyeFill;
 use DefectiveCode\QrCode\ErrorCorrection;
@@ -97,21 +96,21 @@ $entries = [
             'style' => new Style(300, module: $modules[$combination[0]][0], eye: new Eye($frames[$combination[1]][0], $balls[$combination[2]][0])),
         ]),
     ...collect($gradients)
-        ->flatMap(fn (array $gradient, string $slug) => collect(Space::cases())->map(fn (Space $space) => [
-            'slug' => "{$slug}-".strtolower($space->name),
-            'description' => "{$gradient[0]} in Space::{$space->name} on dot modules with a rounded frame and circle ball",
-            'php' => sprintf($styled, "new Fill({$gradient[1]($space)[1]})"),
-            'style' => new Style(300, module: $module, eye: $eye, fill: new Fill($gradient[1]($space)[0])),
+        ->flatMap(fn (array $gradient, string $slug) => collect(Space::cases())->map(fn (Space $space) => [$space, ...$gradient[1]($space)])->map(fn (array $paint) => [
+            'slug' => "{$slug}-".strtolower($paint[0]->name),
+            'description' => "{$gradient[0]} in Space::{$paint[0]->name} on dot modules with a rounded frame and circle ball",
+            'php' => sprintf($styled, "new Fill({$paint[2]})"),
+            'style' => new Style(300, module: $module, eye: $eye, fill: new Fill($paint[1])),
         ])),
     [
         'slug' => 'per-corner-eyes',
         'description' => 'A different frame and ball colour on each corner, black modules',
-        'php' => sprintf($styled, "new Fill(corners: [Corner::TopLeft->name => new EyeFill(Color::hex('#c2410c'), Color::hex('#1e3a8a')), Corner::TopRight->name => new EyeFill(Color::hex('#0f766e'), Color::hex('#c2410c')), Corner::BottomLeft->name => new EyeFill(Color::hex('#7c3aed'), Color::hex('#0f766e'))])"),
-        'style' => new Style(300, module: $module, eye: $eye, fill: new Fill(corners: [
-            Corner::TopLeft->name => new EyeFill(Color::hex('#c2410c'), Color::hex('#1e3a8a')),
-            Corner::TopRight->name => new EyeFill(Color::hex('#0f766e'), Color::hex('#c2410c')),
-            Corner::BottomLeft->name => new EyeFill(Color::hex('#7c3aed'), Color::hex('#0f766e')),
-        ])),
+        'php' => sprintf($styled, "new Fill(topLeft: new EyeFill(Color::hex('#c2410c'), Color::hex('#1e3a8a')), topRight: new EyeFill(Color::hex('#0f766e'), Color::hex('#c2410c')), bottomLeft: new EyeFill(Color::hex('#7c3aed'), Color::hex('#0f766e')))"),
+        'style' => new Style(300, module: $module, eye: $eye, fill: new Fill(
+            topLeft: new EyeFill(Color::hex('#c2410c'), Color::hex('#1e3a8a')),
+            topRight: new EyeFill(Color::hex('#0f766e'), Color::hex('#c2410c')),
+            bottomLeft: new EyeFill(Color::hex('#7c3aed'), Color::hex('#0f766e')),
+        )),
     ],
     [
         'slug' => 'eye-colors',

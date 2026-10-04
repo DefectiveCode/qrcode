@@ -10,7 +10,7 @@ class RoundedFrame implements EyeFrame
 {
     public function __construct(protected float $radius = 2)
     {
-        if ($radius <= 0 || $radius > 3.5) {
+        if (! ($radius > 0 && $radius <= 3.5)) {
             throw InvalidShape::for('radius', $radius, 3.5);
         }
     }

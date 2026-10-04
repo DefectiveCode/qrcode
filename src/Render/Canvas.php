@@ -23,4 +23,12 @@ readonly class Canvas
     {
         return max(1, min((int) ceil(2 * $this->size / $this->extent), intdiv(self::MAX_PIXELS, $this->extent)));
     }
+
+    /**
+     * @return array{int, int, int}
+     */
+    public function symbol(): array
+    {
+        return [$this->margin, $this->margin, $this->extent - 2 * $this->margin];
+    }
 }

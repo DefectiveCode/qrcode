@@ -8,20 +8,21 @@ use DefectiveCode\QrCode\Render\Stop;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Render\LinearGradient;
 
-class StopTest extends TestCase
+class GradientTest extends TestCase
 {
     #[DataProvider('positions')]
     public function testItInterpolatesTheColorBetweenStops(float $t, Color $expected): void
     {
-        $stops = [
+        $gradient = new LinearGradient([
             new Stop(0.2, new Color(255, 0, 0)),
             new Stop(0.6, new Color(0, 0, 255, 0)),
             new Stop(0.6, new Color(0, 255, 0)),
             new Stop(1.0, new Color(255, 255, 255)),
-        ];
+        ]);
 
-        $this->assertEquals($expected, Stop::colorAt($stops, $t));
+        $this->assertEquals($expected, $gradient->colorAt($t));
     }
 
     /**

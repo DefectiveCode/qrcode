@@ -20,6 +20,7 @@ use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\ModuleShape;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Render\LinearGradient;
@@ -124,7 +125,7 @@ class SvgBackendTest extends TestCase
      * @param  array<string, string>  $expected
      */
     #[DataProvider('symbolGradients')]
-    public function testItSpansSymbolGradientsAcrossTheMatrixInsideTheMargin(LinearGradient|RadialGradient $gradient, string $tag, array $expected): void
+    public function testItSpansSymbolGradientsAcrossTheMatrixInsideTheMargin(Gradient $gradient, string $tag, array $expected): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 1));
         $document = $this->document((new SvgBackend)->draw((new Composer)->compose($matrix, new Style(margin: 2, fill: new Fill(foreground: $gradient)))));
@@ -164,7 +165,7 @@ class SvgBackendTest extends TestCase
     }
 
     /**
-     * @return array<string, array{LinearGradient|RadialGradient, string, array<string, string>}>
+     * @return array<string, array{Gradient, string, array<string, string>}>
      */
     public static function symbolGradients(): array
     {

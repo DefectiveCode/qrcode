@@ -13,20 +13,6 @@ use DefectiveCode\QrCode\Exceptions\InvalidGradient;
 
 class LinearGradientTest extends TestCase
 {
-    public function testItAcceptsAscendingStops(): void
-    {
-        $stops = [new Stop(0.0, Color::black()), new Stop(0.5, Color::white()), new Stop(1.0, Color::black())];
-
-        $this->assertSame($stops, (new LinearGradient($stops))->stops);
-    }
-
-    public function testItsColorsAreItsStopColors(): void
-    {
-        $gradient = new LinearGradient([new Stop(0.0, Color::black()), new Stop(0.5, Color::hex('#1e3a8a')), new Stop(1.0, Color::white())]);
-
-        $this->assertEquals([Color::black(), Color::hex('#1e3a8a'), Color::white()], $gradient->colors());
-    }
-
     /**
      * @param  list<float>  $offsets
      */
@@ -39,6 +25,15 @@ class LinearGradientTest extends TestCase
         new LinearGradient(array_map(fn (float $offset) => new Stop($offset, Color::black()), $offsets));
     }
 
+    #[DataProvider('angles')]
+    public function testItRejectsAnAngleThatIsNotFinite(float $angle, string $listed): void
+    {
+        $this->expectException(InvalidGradient::class);
+        $this->expectExceptionMessage("A linear gradient needs a finite angle ({$listed}).");
+
+        new LinearGradient([new Stop(0.0, Color::black()), new Stop(1.0, Color::white())], $angle);
+    }
+
     /**
      * @return array<string, array{list<float>, string}>
      */
@@ -48,6 +43,17 @@ class LinearGradientTest extends TestCase
             'one stop' => [[0.0], '0'],
             'out of order' => [[0.0, 0.7, 0.3], '0, 0.7, 0.3'],
             'outside 0 to 1' => [[-0.1, 1.2], '-0.1, 1.2'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{float, string}>
+     */
+    public static function angles(): array
+    {
+        return [
+            'NaN' => [NAN, 'NaN'],
+            'infinite' => [INF, 'INF'],
         ];
     }
 }

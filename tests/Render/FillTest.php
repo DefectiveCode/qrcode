@@ -22,7 +22,7 @@ class FillTest extends TestCase
         $fill = new Fill(
             foreground: Color::black(),
             eye: new EyeFill(frame: Color::hex('#1e3a8a')),
-            corners: [Corner::TopLeft->name => new EyeFill(frame: Color::hex('#b91c1c'), ball: Color::hex('#166534'))],
+            topLeft: new EyeFill(frame: Color::hex('#b91c1c'), ball: Color::hex('#166534')),
         );
 
         $this->assertEquals(Color::hex('#b91c1c'), $fill->frameFor(Corner::TopLeft));
@@ -69,7 +69,7 @@ class FillTest extends TestCase
             'one too-light gradient stop' => [fn () => new Fill(foreground: new LinearGradient([new Stop(0.0, Color::black()), new Stop(0.5, Color::hex('#ccc')), new Stop(1.0, Color::black())])), Color::hex('#ccc'), Color::white()],
             'translucent black composited over white' => [fn () => new Fill(foreground: new Color(0, 0, 0, 64)), new Color(0, 0, 0, 64), Color::white()],
             'too-light eye frame' => [fn () => new Fill(eye: new EyeFill(frame: Color::hex('#ccc'))), Color::hex('#ccc'), Color::white()],
-            'too-light corner ball' => [fn () => new Fill(corners: [Corner::BottomLeft->name => new EyeFill(ball: Color::hex('#ccc'))]), Color::hex('#ccc'), Color::white()],
+            'too-light corner ball' => [fn () => new Fill(bottomLeft: new EyeFill(ball: Color::hex('#ccc'))), Color::hex('#ccc'), Color::white()],
         ];
     }
 

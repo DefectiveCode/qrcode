@@ -8,14 +8,13 @@ use DefectiveCode\QrCode\Exceptions\InsufficientContrast;
 
 readonly class Fill
 {
-    /**
-     * @param  array<string, EyeFill>  $corners
-     */
     public function __construct(
         public Paint $foreground = new Color(0, 0, 0),
         public Color $background = new Color(255, 255, 255),
         public EyeFill $eye = new EyeFill,
-        public array $corners = [],
+        public ?EyeFill $topLeft = null,
+        public ?EyeFill $topRight = null,
+        public ?EyeFill $bottomLeft = null,
         bool $checkContrast = true,
     ) {
         if (! $checkContrast) {
@@ -35,12 +34,21 @@ readonly class Fill
 
     public function frameFor(Corner $corner): Paint
     {
-        return $this->corners[$corner->name]->frame ?? $this->eye->frame ?? $this->foreground;
+        return $this->corner($corner)->frame ?? $this->eye->frame ?? $this->foreground;
     }
 
     public function ballFor(Corner $corner): Paint
     {
-        return $this->corners[$corner->name]->ball ?? $this->eye->ball ?? $this->foreground;
+        return $this->corner($corner)->ball ?? $this->eye->ball ?? $this->foreground;
+    }
+
+    protected function corner(Corner $corner): ?EyeFill
+    {
+        return match ($corner) {
+            Corner::TopLeft => $this->topLeft,
+            Corner::TopRight => $this->topRight,
+            Corner::BottomLeft => $this->bottomLeft,
+        };
     }
 
     protected function contrast(Color $color): float

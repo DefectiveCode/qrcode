@@ -14,6 +14,7 @@ use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
@@ -39,7 +40,7 @@ class SvgBackend implements Backend
     {
         $fill = $this->paint($layer->paint);
 
-        return ($layer->paint instanceof LinearGradient || $layer->paint instanceof RadialGradient) && $layer->paint->space === Space::Shape
+        return $layer->paint instanceof Gradient && $layer->paint->space === Space::Shape
             ? $layer->path->shapes()->map(fn (Path $shape) => $this->element($shape, $fill))->implode('')
             : $this->element($layer->path, $fill);
     }
@@ -51,28 +52,28 @@ class SvgBackend implements Backend
 
     protected function definitions(Canvas $canvas): string
     {
-        $gradients = collect($canvas->layers)->mapWithKeys(fn (Layer $layer) => $layer->paint instanceof LinearGradient || $layer->paint instanceof RadialGradient
+        $gradients = collect($canvas->layers)->mapWithKeys(fn (Layer $layer) => $layer->paint instanceof Gradient
             ? [$this->id($layer->paint) => $this->gradient($layer->paint, $canvas)]
             : []);
 
         return $gradients->isEmpty() ? '' : "<defs>{$gradients->implode('')}</defs>";
     }
 
-    protected function gradient(LinearGradient|RadialGradient $gradient, Canvas $canvas): string
+    protected function gradient(Gradient $gradient, Canvas $canvas): string
     {
         [$units, $x, $y, $size] = $gradient->space === Space::Symbol
-            ? ['userSpaceOnUse', $canvas->margin, $canvas->margin, $canvas->extent - 2 * $canvas->margin]
+            ? ['userSpaceOnUse', ...$canvas->symbol()]
             : ['objectBoundingBox', 0, 0, 1];
 
-        return $gradient instanceof LinearGradient
-            ? sprintf(
+        return match (true) {
+            $gradient instanceof LinearGradient => sprintf(
                 '<linearGradient id="%s" gradientUnits="%s" %s>%s</linearGradient>',
                 $this->id($gradient),
                 $units,
                 $this->line($gradient, $x, $y, $size),
                 $this->stops($gradient),
-            )
-            : sprintf(
+            ),
+            $gradient instanceof RadialGradient => sprintf(
                 '<radialGradient id="%s" gradientUnits="%s" cx="%s" cy="%s" r="%s">%s</radialGradient>',
                 $this->id($gradient),
                 $units,
@@ -80,7 +81,9 @@ class SvgBackend implements Backend
                 $this->numbers($y + $gradient->centerY * $size),
                 $this->numbers($gradient->radius * $size),
                 $this->stops($gradient),
-            );
+            ),
+            default => throw UnsupportedPaint::for($gradient),
+        };
     }
 
     protected function line(LinearGradient $gradient, float $x, float $y, float $size): string
@@ -98,14 +101,14 @@ class SvgBackend implements Backend
         );
     }
 
-    protected function stops(LinearGradient|RadialGradient $gradient): string
+    protected function stops(Gradient $gradient): string
     {
         return collect($gradient->stops)
             ->map(fn (Stop $stop) => sprintf('<stop offset="%s" stop-color="%s" stop-opacity="%s"/>', $this->numbers($stop->offset), $this->hex($stop->color), $this->numbers($stop->color->alpha / 255)))
             ->implode('');
     }
 
-    protected function id(LinearGradient|RadialGradient $gradient): string
+    protected function id(Gradient $gradient): string
     {
         return 'gradient-'.hash('xxh3', serialize($gradient));
     }
@@ -124,7 +127,7 @@ class SvgBackend implements Backend
     {
         return match (true) {
             $paint instanceof Color => sprintf('fill="%s" fill-opacity="%s"', $this->hex($paint), $this->numbers($paint->alpha / 255)),
-            $paint instanceof LinearGradient, $paint instanceof RadialGradient => sprintf('fill="url(#%s)"', $this->id($paint)),
+            $paint instanceof Gradient => sprintf('fill="url(#%s)"', $this->id($paint)),
             default => throw UnsupportedPaint::for($paint),
         };
     }

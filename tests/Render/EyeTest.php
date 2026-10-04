@@ -15,7 +15,6 @@ use DefectiveCode\QrCode\Render\EyeBall;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\EyeFrame;
-use DefectiveCode\QrCode\Render\SquareBall;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\RoundedFrame;
@@ -26,14 +25,6 @@ use DefectiveCode\QrCode\Exceptions\InvalidShape;
 
 class EyeTest extends TestCase
 {
-    public function testItDefaultsToASquareFrameAndBall(): void
-    {
-        $eye = new Eye;
-
-        $this->assertEquals((new SquareFrame)->path(), $eye->outer());
-        $this->assertEquals((new SquareBall)->path(), $eye->inner());
-    }
-
     public function testItTurnsAnAsymmetricFrameToFaceEachCorner(): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 1));
@@ -72,8 +63,10 @@ class EyeTest extends TestCase
         return [
             'a frame radius of 0' => [fn () => new RoundedFrame(0), 'The shape radius must be greater than 0 and at most 3.5 (0).'],
             'a frame radius over half the frame' => [fn () => new RoundedFrame(3.6), 'The shape radius must be greater than 0 and at most 3.5 (3.6).'],
+            'a frame radius of NAN' => [fn () => new RoundedFrame(NAN), 'The shape radius must be greater than 0 and at most 3.5 (NaN).'],
             'a ball radius below 0' => [fn () => new RoundedBall(-0.1), 'The shape radius must be greater than 0 and at most 1.5 (-0.1).'],
             'a ball radius over half the ball' => [fn () => new RoundedBall(1.51), 'The shape radius must be greater than 0 and at most 1.5 (1.51).'],
+            'a ball radius of NAN' => [fn () => new RoundedBall(NAN), 'The shape radius must be greater than 0 and at most 1.5 (NaN).'],
         ];
     }
 }

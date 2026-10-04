@@ -13,6 +13,7 @@ use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Render\Backend\Backend;
@@ -42,7 +43,7 @@ class Gradients
         return (new Path)->rectangle(...self::SHAPES[0])->rectangle(...self::SHAPES[1])->rectangle(...self::HOLE, clockwise: false);
     }
 
-    public static function canvas(LinearGradient|RadialGradient $gradient): Canvas
+    public static function canvas(Gradient $gradient): Canvas
     {
         return new Canvas(self::SIZE, self::EXTENT, Color::white(), [new Layer(self::path(), $gradient)], self::MARGIN);
     }
@@ -50,7 +51,7 @@ class Gradients
     /**
      * @return array<int, float>
      */
-    public static function deltas(Backend $backend, LinearGradient|RadialGradient $gradient): array
+    public static function deltas(Backend $backend, Gradient $gradient): array
     {
         $image = Raster::image($backend->draw(self::canvas($gradient)));
 
@@ -62,11 +63,13 @@ class Gradients
     /**
      * @return array{float, float, float}
      */
-    public static function expected(LinearGradient|RadialGradient $gradient, float $u, float $v): array
+    protected static function expected(Gradient $gradient, float $u, float $v): array
     {
-        [$red, $green, $blue, $alpha] = self::mix($gradient->stops, $gradient instanceof LinearGradient
-            ? self::linear($gradient, $u, $v)
-            : min(1.0, hypot($u - $gradient->centerX, $v - $gradient->centerY) / $gradient->radius));
+        [$red, $green, $blue, $alpha] = self::mix($gradient->stops, match (true) {
+            $gradient instanceof LinearGradient => self::linear($gradient, $u, $v),
+            $gradient instanceof RadialGradient => min(1.0, hypot($u - $gradient->centerX, $v - $gradient->centerY) / $gradient->radius),
+            default => Assert::fail(sprintf('No analytic colour for %s.', $gradient::class)),
+        });
 
         return array_map(fn (float $channel) => $channel * $alpha / 255 + 255 * (1 - $alpha / 255), [$red, $green, $blue]);
     }
@@ -75,18 +78,19 @@ class Gradients
      * @param  array{float, float, float}  $first
      * @param  array{float, float, float}  $second
      */
-    public static function deltaE(array $first, array $second): float
+    protected static function deltaE(array $first, array $second): float
     {
         return sqrt(array_sum(array_map(fn (float $a, float $b) => ($a - $b) ** 2, self::lab($first), self::lab($second))));
     }
 
     /**
-     * @return array<string, array{LinearGradient|RadialGradient}>
+     * @return array<string, array{Gradient}>
      */
     public static function cases(): array
     {
         $two = [new Stop(0.0, Color::hex('#ff0000')), new Stop(1.0, Color::hex('#0000ff'))];
         $three = [new Stop(0.0, Color::hex('#ff0000')), new Stop(0.3, Color::hex('#00a000')), new Stop(1.0, Color::hex('#0000ff'))];
+        $narrow = [new Stop(0.3, Color::hex('#ff0000')), new Stop(0.6, Color::hex('#0000ff'))];
         $gradients = [
             'linear 0°' => fn (Space $space) => new LinearGradient($two, 0.0, $space),
             'linear 45°' => fn (Space $space) => new LinearGradient($two, 45.0, $space),
@@ -95,9 +99,11 @@ class Gradients
             'radial' => fn (Space $space) => new RadialGradient($two, 0.4, 0.35, 0.6, $space),
             '3-stop linear 45°' => fn (Space $space) => new LinearGradient($three, 45.0, $space),
             'translucent linear 0°' => fn (Space $space) => new LinearGradient([new Stop(0.0, Color::hex('#000080')), new Stop(1.0, Color::hex('#00008080'))], 0.0, $space),
+            'translucent red to blue linear 90°' => fn (Space $space) => new LinearGradient([new Stop(0.0, Color::hex('#ff0000')), new Stop(1.0, Color::hex('#0000ff80'))], 90.0, $space),
+            'radial stops 0.3 to 0.6' => fn (Space $space) => new RadialGradient($narrow, 0.5, 0.5, 0.8, $space),
         ];
 
-        return collect([Space::Symbol, Space::Shape])
+        return collect(Space::cases())
             ->flatMap(fn (Space $space) => collect($gradients)->mapWithKeys(fn (Closure $gradient, string $name) => ["{$name}, {$space->name} space" => [$gradient($space)]]))
             ->all();
     }
@@ -106,14 +112,14 @@ class Gradients
      * @param  array{int, int, int, int}  $shape
      * @param  array{float, float}  $point
      */
-    protected static function delta(GdImage $image, LinearGradient|RadialGradient $gradient, array $shape, array $point): float
+    protected static function delta(GdImage $image, Gradient $gradient, array $shape, array $point): float
     {
         $x = (int) (($shape[0] + $point[0] * $shape[2]) * self::SCALE);
         $y = (int) (($shape[1] + $point[1] * $shape[3]) * self::SCALE);
         $box = $gradient->space === Space::Symbol ? self::SYMBOL : $shape;
         $expected = self::expected($gradient, (($x + 0.5) / self::SCALE - $box[0]) / $box[2], (($y + 0.5) / self::SCALE - $box[1]) / $box[3]);
 
-        return self::deltaE(self::rgb($image, $x, $y), $expected);
+        return self::deltaE(Raster::rgb($image, $x, $y), $expected);
     }
 
     protected static function linear(LinearGradient $gradient, float $u, float $v): float
@@ -159,19 +165,5 @@ class Gradients
         );
 
         return [116 * $y - 16, 500 * ($x - $y), 200 * ($y - $z)];
-    }
-
-    /**
-     * @return array{float, float, float}
-     */
-    protected static function rgb(GdImage $image, int $x, int $y): array
-    {
-        $index = imagecolorat($image, $x, $y);
-
-        Assert::assertIsInt($index);
-
-        $color = imagecolorsforindex($image, $index);
-
-        return [(float) $color['red'], (float) $color['green'], (float) $color['blue']];
     }
 }

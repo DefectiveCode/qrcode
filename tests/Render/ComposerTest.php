@@ -12,7 +12,6 @@ use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
-use DefectiveCode\QrCode\Render\Corner;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Render\EyeBall;
 use DefectiveCode\QrCode\Render\EyeFill;
@@ -75,7 +74,8 @@ class ComposerTest extends TestCase
         $fill = new Fill(
             foreground: Color::black(),
             eye: new EyeFill(frame: Color::hex('#1e3a8a')),
-            corners: [Corner::TopRight->name => new EyeFill(ball: Color::hex('#b91c1c')), Corner::BottomLeft->name => new EyeFill(frame: Color::hex('#166534'))],
+            topRight: new EyeFill(ball: Color::hex('#b91c1c')),
+            bottomLeft: new EyeFill(frame: Color::hex('#166534')),
         );
         $paints = collect((new Composer)->compose($this->matrix(1), new Style(fill: $fill))->layers)->skip(1)->map(fn (Layer $layer) => $layer->paint)->values();
 
