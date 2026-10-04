@@ -46,7 +46,7 @@ class MatrixTest extends TestCase
     protected function matrix(): Matrix
     {
         $modules = implode('', array_map(
-            fn (int $i) => ($i % 21) % 3 === 0 && intdiv($i, 21) % 3 === 0 ? "\x01" : "\x00",
+            fn (int $index) => ($index % 21) % 3 === 0 && intdiv($index, 21) % 3 === 0 ? "\x01" : "\x00",
             range(0, 21 * 21 - 1),
         ));
 

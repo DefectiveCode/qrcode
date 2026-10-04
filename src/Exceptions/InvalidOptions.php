@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Exceptions;
 
 use InvalidArgumentException;
+use DefectiveCode\QrCode\EncodeOptions;
 
 class InvalidOptions extends InvalidArgumentException
 {
-    public static function for(?int $version, ?int $eci): self
+    public static function for(EncodeOptions $options): self
     {
-        return new self(sprintf('The encode options are invalid (version: %s, eci: %s).', $version ?? 'auto', $eci ?? 'none'));
+        return new self(sprintf('The encode options are invalid (version: %s, eci: %s).', $options->version ?? 'auto', $options->eci ?? 'none'));
     }
 }

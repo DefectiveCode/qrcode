@@ -17,11 +17,11 @@ readonly class EncodeOptions
         public bool $boostErrorCorrection = true,
     ) {
         if ($version !== null && ($version < 1 || $version > 40)) {
-            throw InvalidOptions::for($version, $eci);
+            throw InvalidOptions::for($this);
         }
 
-        if ($eci !== null && ($eci < 0 || $eci > 999_999)) {
-            throw InvalidOptions::for($version, $eci);
+        if ($eci !== null && ($eci < 1 || $eci > 999_999)) {
+            throw InvalidOptions::for($this);
         }
     }
 

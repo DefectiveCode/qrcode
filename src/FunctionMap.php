@@ -9,8 +9,17 @@ class FunctionMap
     /** @var array<int, self> */
     protected static array $maps = [];
 
+    /** @var array<int, list<int>> */
+    protected static array $centres = [];
+
+    /**
+     * @param  int<21, 177>  $size
+     */
     protected function __construct(public readonly int $version, public readonly int $size, protected readonly string $types) {}
 
+    /**
+     * @param  int<1, 40>  $version
+     */
     public static function for(int $version): self
     {
         return self::$maps[$version] ??= self::build($version, $version * 4 + 17);
@@ -21,10 +30,21 @@ class FunctionMap
         return ModuleType::from(ord($this->types[$y * $this->size + $x]));
     }
 
+    /**
+     * @return list<int>
+     */
+    public static function alignmentCentres(int $version): array
+    {
+        return self::$centres[$version] ??= self::spacedCentres($version);
+    }
+
+    /**
+     * @param  int<21, 177>  $size
+     */
     protected static function build(int $version, int $size): self
     {
         return new self($version, $size, collect(range(0, $size * $size - 1))
-            ->map(fn (int $i) => chr(self::classify($version, $size, $i % $size, intdiv($i, $size))->value))
+            ->map(fn (int $index) => chr(self::classify($version, $size, $index % $size, intdiv($index, $size))->value))
             ->implode(''));
     }
 
@@ -36,7 +56,7 @@ class FunctionMap
             $x === 8 && $y === $size - 8 => ModuleType::DarkModule,
             self::isFormat($size, $x, $y) => ModuleType::Format,
             self::isVersion($version, $size, $x, $y) => ModuleType::Version,
-            self::isAlignment($version, $size, $x, $y) => ModuleType::Alignment,
+            self::isAlignment($version, $x, $y) => ModuleType::Alignment,
             $x === 6 || $y === 6 => ModuleType::Timing,
             default => ModuleType::Data,
         };
@@ -63,9 +83,9 @@ class FunctionMap
         );
     }
 
-    protected static function isAlignment(int $version, int $size, int $x, int $y): bool
+    protected static function isAlignment(int $version, int $x, int $y): bool
     {
-        $centres = collect(self::alignmentCentres($version, $size));
+        $centres = collect(self::alignmentCentres($version));
         $last = $centres->count() - 1;
         $column = $centres->search(fn (int $centre) => abs($centre - $x) <= 2);
         $row = $centres->search(fn (int $centre) => abs($centre - $y) <= 2);
@@ -76,7 +96,7 @@ class FunctionMap
     /**
      * @return list<int>
      */
-    public static function alignmentCentres(int $version, int $size): array
+    protected static function spacedCentres(int $version): array
     {
         if ($version === 1) {
             return [];
@@ -85,6 +105,6 @@ class FunctionMap
         $count = intdiv($version, 7) + 2;
         $step = intdiv($version * 8 + $count * 3 + 5, $count * 4 - 4) * 2;
 
-        return [6, ...array_map(fn (int $index) => $size - 7 - $index * $step, range($count - 2, 0))];
+        return [6, ...array_map(fn (int $index) => $version * 4 + 10 - $index * $step, range($count - 2, 0))];
     }
 }

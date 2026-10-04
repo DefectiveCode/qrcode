@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Fixtures;
 
+use Throwable;
 use DefectiveCode\QrCode\Mask;
 use DefectiveCode\QrCode\Mode;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\EncodeStatus;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\ErrorCorrection;
+use DefectiveCode\QrCode\Exceptions\DataTooLong;
+use DefectiveCode\QrCode\Exceptions\InvalidData;
+use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 
 readonly class EncoderFixture
 {
@@ -30,9 +34,37 @@ readonly class EncoderFixture
     }
 
     /**
+     * @return class-string<Throwable>
+     */
+    public function exception(): string
+    {
+        return match ($this->status) {
+            EncodeStatus::DataTooLong => DataTooLong::class,
+            EncodeStatus::InvalidOptions => InvalidOptions::class,
+            default => InvalidData::class,
+        };
+    }
+
+    /**
      * @return array<string, array{EncoderFixture}>
      */
-    public static function cases(): array
+    public static function encoded(): array
+    {
+        return array_filter(self::cases(), fn (array $case) => $case[0]->status === EncodeStatus::Ok);
+    }
+
+    /**
+     * @return array<string, array{EncoderFixture}>
+     */
+    public static function rejected(): array
+    {
+        return array_filter(self::cases(), fn (array $case) => $case[0]->status !== EncodeStatus::Ok);
+    }
+
+    /**
+     * @return array<string, array{EncoderFixture}>
+     */
+    protected static function cases(): array
     {
         return collect(explode("\n", rtrim((string) file_get_contents(__DIR__.'/encoder.tsv'), "\n")))
             ->skip(1)

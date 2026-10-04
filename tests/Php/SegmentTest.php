@@ -31,8 +31,7 @@ class SegmentTest extends TestCase
     {
         $segments = Segment::for('点茗', new EncodeOptions(mode: Mode::Kanji));
 
-        $this->assertSame(2, $segments[0]->characters);
-        $this->assertSame('0110110011111'.'1101010101010', $segments[0]->bits);
+        $this->assertSame('1000'.'00000010'.'0110110011111'.'1101010101010', $segments[0]->encode(1));
     }
 
     public function testItPrependsTheEciDesignator(): void
@@ -41,7 +40,7 @@ class SegmentTest extends TestCase
 
         $this->assertCount(2, $segments);
         $this->assertSame('0111'.'00011010', $segments[0]->encode(1));
-        $this->assertSame(0x4, $segments[1]->indicator);
+        $this->assertStringStartsWith('0100', $segments[1]->encode(1));
     }
 
     public function testItRejectsCharactersOutsideAForcedMode(): void

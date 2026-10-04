@@ -55,6 +55,9 @@ fn cases() -> Vec<Case> {
         versions(),
         too_long(),
         invalid(),
+        unboosted_eci(),
+        kanji(),
+        oversized(),
     ]
     .into_iter()
     .flatten()
@@ -243,6 +246,47 @@ fn invalid() -> Vec<Case> {
                 ..DEFAULT
             },
         ),
+    ]
+}
+
+fn unboosted_eci() -> Vec<Case> {
+    [
+        (0, UTF8.as_bytes()),
+        (1, b"8675309".as_slice()),
+        (3, UTF8.as_bytes()),
+    ]
+    .into_iter()
+    .flat_map(|(mode, text)| {
+        [3, 26, 16_384].into_iter().flat_map(move |eci| {
+            LEVELS.iter().map(move |&error_correction| {
+                (
+                    text.to_vec(),
+                    QrEncodeOptions {
+                        error_correction,
+                        mode,
+                        boost_error_correction: false,
+                        eci,
+                        ..DEFAULT
+                    },
+                )
+            })
+        })
+    })
+    .collect()
+}
+
+fn kanji() -> Vec<Case> {
+    [
+        "\u{a2}", "\u{a3}", "\u{ac}", "\u{af}", "\u{2016}", "\u{301c}", "\u{2212}",
+    ]
+    .map(|text| (text.into(), QrEncodeOptions { mode: 4, ..DEFAULT }))
+    .into()
+}
+
+fn oversized() -> Vec<Case> {
+    vec![
+        (vec![b'a'; 7090], QrEncodeOptions { mode: 1, ..DEFAULT }),
+        (vec![b'1'; 7090], DEFAULT),
     ]
 }
 

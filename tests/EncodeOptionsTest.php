@@ -34,8 +34,11 @@ class EncodeOptionsTest extends TestCase
         return [
             'version 257' => [257, null],
             'version 0' => [0, null],
+            'version 41' => [41, null],
             'eci 2^32 + 26' => [null, 2 ** 32 + 26],
             'eci -1' => [null, -1],
+            'eci 0' => [null, 0],
+            'eci 1000000' => [null, 1_000_000],
         ];
     }
 
@@ -47,7 +50,7 @@ class EncodeOptionsTest extends TestCase
         return [
             'version 1' => [1, null],
             'version 40' => [40, null],
-            'eci 0' => [null, 0],
+            'eci 1' => [null, 1],
             'eci 999999' => [null, 999_999],
         ];
     }

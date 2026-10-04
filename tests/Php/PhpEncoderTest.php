@@ -5,15 +5,11 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Php;
 
 use DefectiveCode\QrCode\Mask;
-use DefectiveCode\QrCode\EncodeStatus;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\ErrorCorrection;
 use PHPUnit\Framework\Attributes\DataProvider;
-use DefectiveCode\QrCode\Exceptions\DataTooLong;
-use DefectiveCode\QrCode\Exceptions\InvalidData;
-use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 use DefectiveCode\QrCode\Tests\Fixtures\EncoderFixture;
 
 class PhpEncoderTest extends TestCase
@@ -27,20 +23,6 @@ class PhpEncoderTest extends TestCase
         $this->assertSame(Mask::Two, $matrix->mask);
     }
 
-    public function testItRejectsAVersionOutOfRange(): void
-    {
-        $this->expectException(InvalidOptions::class);
-
-        (new PhpEncoder)->encode('HELLO', new EncodeOptions(version: 41));
-    }
-
-    public function testItRejectsDataTooLongForTheVersion(): void
-    {
-        $this->expectException(DataTooLong::class);
-
-        (new PhpEncoder)->encode(str_repeat('a', 18), new EncodeOptions(errorCorrection: ErrorCorrection::Low, version: 1));
-    }
-
     #[DataProvider('encodedFixtures')]
     public function testItMatchesTheEncodedFixtures(EncoderFixture $fixture): void
     {
@@ -50,11 +32,7 @@ class PhpEncoderTest extends TestCase
     #[DataProvider('rejectedFixtures')]
     public function testItRejectsTheRejectedFixtures(EncoderFixture $fixture): void
     {
-        $this->expectException(match ($fixture->status) {
-            EncodeStatus::DataTooLong => DataTooLong::class,
-            EncodeStatus::InvalidOptions => InvalidOptions::class,
-            default => InvalidData::class,
-        });
+        $this->expectException($fixture->exception());
 
         (new PhpEncoder)->encode($fixture->data, $fixture->options());
     }
@@ -64,7 +42,7 @@ class PhpEncoderTest extends TestCase
      */
     public static function encodedFixtures(): array
     {
-        return array_filter(EncoderFixture::cases(), fn (array $case) => $case[0]->status === EncodeStatus::Ok);
+        return EncoderFixture::encoded();
     }
 
     /**
@@ -72,6 +50,6 @@ class PhpEncoderTest extends TestCase
      */
     public static function rejectedFixtures(): array
     {
-        return array_filter(EncoderFixture::cases(), fn (array $case) => $case[0]->status !== EncodeStatus::Ok);
+        return EncoderFixture::rejected();
     }
 }

@@ -15,14 +15,14 @@ readonly class Segment
     /**
      * @param  array{int, int, int}  $countWidths
      */
-    protected function __construct(public int $indicator, protected array $countWidths, public int $characters, public string $bits) {}
+    protected function __construct(protected int $indicator, protected array $countWidths, protected int $characters, protected string $bits) {}
 
     /**
      * @return list<self>
      */
     public static function for(string $data, EncodeOptions $options): array
     {
-        return [...self::eci($options->eci ?? 0), ...self::data($data, $options->mode)];
+        return [...self::eci($options->eci), ...self::data($data, $options->mode)];
     }
 
     public function fits(int $version): bool
@@ -42,15 +42,19 @@ readonly class Segment
 
     protected function countWidth(int $version): int
     {
-        return $this->countWidths[intdiv($version + 7, 17)];
+        return $this->countWidths[match (true) {
+            $version <= 9 => 0,
+            $version <= 26 => 1,
+            default => 2,
+        }];
     }
 
     /**
      * @return list<self>
      */
-    protected static function eci(int $eci): array
+    protected static function eci(?int $eci): array
     {
-        return $eci === 0 ? [] : [new self(0x7, [0, 0, 0], 0, match (true) {
+        return $eci === null ? [] : [new self(0x7, [0, 0, 0], 0, match (true) {
             $eci < 1 << 7 => self::binary($eci, 8),
             $eci < 1 << 14 => '10'.self::binary($eci, 14),
             default => '110'.self::binary($eci, 21),
@@ -119,7 +123,7 @@ readonly class Segment
     protected static function kanjiValue(string $character): int
     {
         $encoded = (string) mb_convert_encoding($character, 'CP932', 'UTF-8');
-        $code = strlen($encoded) === 2 ? ord($encoded[0]) << 8 | ord($encoded[1]) : 0;
+        $code = strlen($encoded) === 2 && (mb_convert_encoding($encoded, 'UTF-8', 'CP932') === $character || $character === "\u{2212}") ? ord($encoded[0]) << 8 | ord($encoded[1]) : 0;
 
         return match (true) {
             $code >= 0x8140 && $code <= 0x9FFC => self::kanjiPack($code - 0x8140),

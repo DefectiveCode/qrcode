@@ -40,7 +40,7 @@ class NativeEncoder implements Encoder
                 modules: FFI::string($this->modules, $result->size ** 2),
             ),
             EncodeStatus::DataTooLong => throw DataTooLong::for($data, $options),
-            EncodeStatus::InvalidOptions => throw InvalidOptions::for($options->version, $options->eci),
+            EncodeStatus::InvalidOptions => throw InvalidOptions::for($options),
             EncodeStatus::InvalidData => throw InvalidData::for($options->mode),
         };
     }
@@ -49,7 +49,9 @@ class NativeEncoder implements Encoder
     {
         $native = $this->ffi->new('qr_encode_options');
 
-        collect($options->toNative())->each(fn (int|bool $value, string $field) => $native->{$field} = $value);
+        collect($options->toNative())->each(function (int|bool $value, string $field) use ($native): void {
+            $native->{$field} = $value;
+        });
 
         return $native;
     }

@@ -4,6 +4,8 @@ use qrcodegen::{Mask, QrCode, QrCodeEcc, QrSegment, Version};
 
 use crate::{QrEncodeOptions, Status, kanji};
 
+const MAX_LENGTH: usize = 7089;
+
 const LEVELS: [QrCodeEcc; 4] = [
     QrCodeEcc::Low,
     QrCodeEcc::Medium,
@@ -70,6 +72,10 @@ impl TryFrom<&QrEncodeOptions> for Options {
 
 impl Options {
     pub fn encode(&self, data: &[u8]) -> Result<QrCode, Status> {
+        if data.len() > MAX_LENGTH {
+            return Err(Status::DataTooLong);
+        }
+
         QrCode::encode_segments_advanced(
             &self.segments(data)?,
             self.error_correction,
@@ -183,6 +189,14 @@ mod tests {
         assert_eq!(
             options(4, 0).segments(b"A").err(),
             Some(Status::InvalidData)
+        );
+    }
+
+    #[test]
+    fn it_rejects_data_longer_than_any_symbol_before_validating_it() {
+        assert_eq!(
+            options(1, 0).encode(&[b'a'; 7090]).err(),
+            Some(Status::DataTooLong)
         );
     }
 }

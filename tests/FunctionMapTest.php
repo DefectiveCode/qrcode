@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 class FunctionMapTest extends TestCase
 {
     /**
+     * @param  int<1, 40>  $version
      * @param  array<string, int>  $expected
      */
     #[DataProvider('counts')]
@@ -19,7 +20,7 @@ class FunctionMapTest extends TestCase
         $map = FunctionMap::for($version);
 
         $counts = collect(range(0, $map->size * $map->size - 1))
-            ->countBy(fn (int $i) => $map->type($i % $map->size, intdiv($i, $map->size))->name)
+            ->countBy(fn (int $index) => $map->type($index % $map->size, intdiv($index, $map->size))->name)
             ->all();
 
         $this->assertEquals($expected, $counts);
@@ -38,6 +39,9 @@ class FunctionMapTest extends TestCase
         ];
     }
 
+    /**
+     * @param  int<1, 40>  $version
+     */
     #[DataProvider('versions')]
     public function testItPlacesTheDarkModule(int $version): void
     {

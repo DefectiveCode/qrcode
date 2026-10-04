@@ -13,6 +13,10 @@ class PhpEncoder implements Encoder
 {
     public function encode(string $data, EncodeOptions $options): Matrix
     {
+        if (strlen($data) > 7089) {
+            throw DataTooLong::for($data, $options);
+        }
+
         $segments = Segment::for($data, $options);
         $version = Version::smallestFitting($segments, $options) ?? throw DataTooLong::for($data, $options);
         $errorCorrection = Version::boosted($segments, $version, $options);

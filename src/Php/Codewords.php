@@ -41,9 +41,10 @@ class Codewords
      */
     protected static function blocks(array $data, int $version, ErrorCorrection $errorCorrection): Collection
     {
+        $total = intdiv(Version::rawDataModules($version), 8);
         $count = Version::errorCorrectionBlocks($version, $errorCorrection);
-        $shortLength = intdiv(intdiv(Version::rawDataModules($version), 8), $count) - Version::eccCodewordsPerBlock($version, $errorCorrection);
-        $shortBlocks = $count - intdiv(Version::rawDataModules($version), 8) % $count;
+        $shortLength = intdiv($total, $count) - Version::eccCodewordsPerBlock($version, $errorCorrection);
+        $shortBlocks = $count - $total % $count;
 
         return collect(range(0, $count - 1))->map(fn (int $index) => array_slice(
             $data,

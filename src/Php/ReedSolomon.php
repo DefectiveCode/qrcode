@@ -6,6 +6,12 @@ namespace DefectiveCode\QrCode\Php;
 
 class ReedSolomon
 {
+    /** @var array<int, int> */
+    protected static array $exp = [];
+
+    /** @var array<int, int>|null */
+    protected static ?array $log = null;
+
     /**
      * @return list<int>
      */
@@ -13,7 +19,7 @@ class ReedSolomon
     {
         return array_reduce(
             range(0, $degree - 1),
-            fn (array $divisor, int $power) => self::multiplyByRoot($divisor, self::root($power)),
+            fn (array $divisor, int $power) => self::multiplyByRoot($divisor, self::exp($power)),
             [...array_fill(0, $degree - 1, 0), 1],
         );
     }
@@ -51,13 +57,23 @@ class ReedSolomon
         return array_map(fn (int $coefficient, int $term) => $term ^ self::multiply($coefficient, $factor), $divisor, [...array_slice($remainder, 1), 0]);
     }
 
-    protected static function root(int $power): int
-    {
-        return array_reduce(array_fill(0, $power, 0x02), fn (int $root, int $generator) => self::multiply($root, $generator), 1);
-    }
-
     protected static function multiply(int $x, int $y): int
     {
-        return array_reduce(range(7, 0), fn (int $product, int $bit) => ($product << 1 ^ ($product >> 7) * 0x11D) ^ ($y >> $bit & 1) * $x, 0);
+        return $x === 0 || $y === 0 ? 0 : self::exp((self::log($x) + self::log($y)) % 255);
+    }
+
+    protected static function exp(int $power): int
+    {
+        return self::$exp[$power] ??= $power === 0 ? 1 : self::double(self::exp($power - 1));
+    }
+
+    protected static function log(int $value): int
+    {
+        return (self::$log ??= array_flip(array_map(fn (int $power) => self::exp($power), range(0, 254))))[$value];
+    }
+
+    protected static function double(int $value): int
+    {
+        return ($value << 1) ^ ($value >= 0x80 ? 0x11D : 0);
     }
 }

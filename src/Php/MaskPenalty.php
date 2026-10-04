@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Php;
 
 use DefectiveCode\QrCode\Mask;
 use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\FunctionMap;
 use DefectiveCode\QrCode\ErrorCorrection;
 
 class MaskPenalty
@@ -16,7 +17,7 @@ class MaskPenalty
     public static function best(string $placed, int $version, ErrorCorrection $errorCorrection): Mask
     {
         return collect(Mask::cases())
-            ->mapWithKeys(fn (Mask $mask) => [$mask->value => self::score(Symbol::draw($placed, $version, $errorCorrection, $mask), $version * 4 + 17)])
+            ->mapWithKeys(fn (Mask $mask) => [$mask->value => self::score(Symbol::draw($placed, $version, $errorCorrection, $mask), FunctionMap::for($version)->size)])
             ->sort()
             ->keys()
             ->map(fn (int $value) => Mask::from($value))
@@ -56,10 +57,10 @@ class MaskPenalty
             ->sum(fn (Collection $window) => self::finderPatterns(...$window->values()->all())) * 40;
     }
 
-    protected static function finderPatterns(int $leading, int $darkLeft, int $lightLeft, int $centre, int $lightRight, int $module, int $trailing): int
+    protected static function finderPatterns(int $leading, int $darkLeft, int $lightLeft, int $centre, int $lightRight, int $darkRight, int $trailing): int
     {
-        return $module > 0 && $darkLeft === $module && $lightLeft === $module && $centre === $module * 3 && $lightRight === $module
-            ? (int) ($trailing >= $module * 4 && $leading >= $module) + (int) ($leading >= $module * 4 && $trailing >= $module)
+        return $darkLeft > 0 && $darkRight === $darkLeft && $lightLeft === $darkLeft && $centre === $darkLeft * 3 && $lightRight === $darkLeft
+            ? (int) ($trailing >= $darkLeft * 4 && $leading >= $darkLeft) + (int) ($leading >= $darkLeft * 4 && $trailing >= $darkLeft)
             : 0;
     }
 
