@@ -73,17 +73,17 @@ JPEG, GIF, BMP and EPS have no transparency, so they flatten onto an opaque copy
 
 Each format renders on the first installed engine that can really write it: libvips, then Imagick, then GD. SVG and EPS are written by the package itself. `Renderers::engine()` pins an engine for one format, and an engine that can't write it throws `UnsupportedFormat`.
 
-| Format | libvips                             | Imagick                                                      | GD                   | Built in     |
-| ------ | ----------------------------------- | ------------------------------------------------------------ | -------------------- | ------------ |
-| `svg`  | —                                   | —                                                            | —                    | `SvgBackend` |
-| `png`  | ✓                                   | ✓                                                            | ✓                    | —            |
-| `jpeg` | ✓                                   | ✓                                                            | ✓ with `--with-jpeg` | —            |
-| `gif`  | ✓ (cgif)                            | ✓                                                            | ✓                    | —            |
-| `webp` | ✓                                   | ✓, but ImageMagick 6.9.12 ignores `quality` (lossless works) | ✓ with `--with-webp` | —            |
-| `avif` | ✓ with a libheif AV1 encoder plugin | ✓ with a libheif AV1 encoder plugin                          | ✓ with `--with-avif` | —            |
-| `tiff` | ✓                                   | ✓                                                            | —                    | —            |
-| `bmp`  | —                                   | ✓                                                            | ✓                    | —            |
-| `eps`  | —                                   | —                                                            | —                    | `EpsBackend` |
+| Format | libvips                             | Imagick                                                             | GD                   | Built in     |
+| ------ | ----------------------------------- | ------------------------------------------------------------------- | -------------------- | ------------ |
+| `svg`  | —                                   | —                                                                   | —                    | `SvgBackend` |
+| `png`  | ✓                                   | ✓                                                                   | ✓                    | —            |
+| `jpeg` | ✓                                   | ✓                                                                   | ✓ with `--with-jpeg` | —            |
+| `gif`  | ✓ (cgif)                            | ✓                                                                   | ✓                    | —            |
+| `webp` | ✓                                   | ✓, but ImageMagick 6.9.12 ignores `quality` (lossless works)        | ✓ with `--with-webp` | —            |
+| `avif` | ✓ with a libheif AV1 encoder plugin | ✓ with a libheif AV1 encoder plugin; ImageMagick 6 ignores `effort` | ✓ with `--with-avif` | —            |
+| `tiff` | ✓                                   | ✓                                                                   | —                    | —            |
+| `bmp`  | —                                   | ✓                                                                   | ✓                    | —            |
+| `eps`  | —                                   | —                                                                   | —                    | `EpsBackend` |
 
 Run `composer capabilities` to print this table for the current system.
 
