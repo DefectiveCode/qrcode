@@ -19,7 +19,13 @@ use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\Resolution;
+use DefectiveCode\QrCode\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Render\Formats\Gif;
 use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\Formats\Avif;
+use DefectiveCode\QrCode\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Render\Formats\WebP;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
@@ -40,7 +46,15 @@ class GdBackend implements Backend
 
     public function supports(Format $format): bool
     {
-        return $format instanceof Png;
+        return (imagetypes() & match (true) {
+            $format instanceof Png => IMG_PNG,
+            $format instanceof Jpeg => IMG_JPG,
+            $format instanceof WebP => IMG_WEBP,
+            $format instanceof Avif => IMG_AVIF,
+            $format instanceof Gif => IMG_GIF,
+            $format instanceof Bmp => IMG_BMP,
+            default => 0,
+        }) !== 0;
     }
 
     public function draw(Canvas $canvas, Format $format): string
@@ -56,10 +70,46 @@ class GdBackend implements Backend
 
         imagecopyresampled($output, $image, 0, 0, 0, 0, $canvas->size, $canvas->size, $pixels, $pixels);
 
-        ob_start();
-        imagepng($output);
+        return $this->encode($output, $format);
+    }
 
-        return (string) ob_get_clean();
+    protected function encode(GdImage $image, Format $format): string
+    {
+        ob_start();
+
+        $written = match (true) {
+            $format instanceof Png => imagepng($this->resolution($image, $format), null, $format->compression),
+            $format instanceof Jpeg => imagejpeg($this->interlace($this->resolution($image, $format), $format), null, $format->quality),
+            $format instanceof WebP => imagewebp($image, null, $format->quality ?? IMG_WEBP_LOSSLESS),
+            $format instanceof Avif => imageavif($image, null, $format->quality, 10 - $format->effort),
+            $format instanceof Gif => imagegif($this->palette($image, $format)),
+            $format instanceof Bmp => imagebmp($image, null, true),
+            default => false,
+        };
+        $bytes = (string) ob_get_clean();
+
+        return $written ? $bytes : throw UnsupportedFormat::on($this, $format);
+    }
+
+    protected function resolution(GdImage $image, Resolution $format): GdImage
+    {
+        imageresolution($image, $format->dpi, $format->dpi);
+
+        return $image;
+    }
+
+    protected function interlace(GdImage $image, Jpeg $format): GdImage
+    {
+        imageinterlace($image, $format->progressive);
+
+        return $image;
+    }
+
+    protected function palette(GdImage $image, Gif $format): GdImage
+    {
+        imagetruecolortopalette($image, $format->dither, 256);
+
+        return $image;
     }
 
     /**
