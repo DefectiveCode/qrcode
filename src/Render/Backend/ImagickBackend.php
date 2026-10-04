@@ -19,10 +19,29 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 
 class ImagickBackend implements Backend
 {
+    protected const int MAX_PIXELS = 2048;
+
     public function draw(Canvas $canvas): string
     {
+        $locale = (string) setlocale(LC_NUMERIC, '0');
+
+        setlocale(LC_NUMERIC, 'C');
+
+        try {
+            return $this->png($canvas);
+        } finally {
+            setlocale(LC_NUMERIC, $locale);
+        }
+    }
+
+    protected function png(Canvas $canvas): string
+    {
+        $scale = max(1, min((int) ceil(2 * $canvas->size / $canvas->extent), intdiv(self::MAX_PIXELS, $canvas->extent)));
         $draw = new ImagickDraw;
-        $draw->scale($canvas->size / $canvas->extent, $canvas->size / $canvas->extent);
+        $draw->translate(-0.5, -0.5);
+        $draw->scale($scale, $scale);
+        $draw->setStrokeWidth(0);
+        $draw->setStrokeAntialias(false);
         $draw->setFillRule(Imagick::FILLRULE_NONZERO);
 
         collect($canvas->layers)->each(function (Layer $layer) use ($draw): void {
@@ -35,9 +54,10 @@ class ImagickBackend implements Backend
         });
 
         $image = new Imagick;
-        $image->newImage($canvas->size, $canvas->size, $this->pixel($canvas->background));
+        $image->newImage($canvas->extent * $scale, $canvas->extent * $scale, $this->pixel($canvas->background));
         $image->setImageFormat('png');
         $image->drawImage($draw);
+        $image->scaleImage($canvas->size, $canvas->size);
 
         return $image->getImageBlob();
     }

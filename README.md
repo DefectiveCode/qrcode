@@ -63,7 +63,7 @@ docker compose run --rm dev cargo run --release --manifest-path native/Cargo.tom
 
 The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`.
 
-PNG renders with libvips when it loads (through `jcupitt/vips`, which needs `ffi.enable=1`), otherwise Imagick when the extension is loaded, otherwise GD. Pick an engine explicitly by registering it:
+PNG renders with libvips when it loads (through `jcupitt/vips`, which needs `ffi.enable=1`), otherwise Imagick when the extension is loaded, otherwise GD. With none of them, `Renderers::for('png')` throws `NoRasterEngine`. Pick an engine explicitly by registering it:
 
 ```php
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
@@ -73,7 +73,9 @@ use DefectiveCode\QrCode\Render\Renderers;
 Renderers::register('png', new ImageRenderer(new VipsBackend));
 ```
 
-GD throws `UnsupportedShape` for a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths.
+GD throws `UnsupportedShape` for a subpath with fewer than three points, a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths.
+
+GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px, so raise `memory_limit` above PHP's default 128M before GD renders larger than about 3,000 px. Running out of memory is a fatal error, not an exception.
 
 The Docker `dev` image and CI provide GD, Imagick and libvips, so the `imagick` and `vips` test groups run only there:
 

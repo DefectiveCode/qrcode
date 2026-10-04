@@ -19,6 +19,7 @@ use DefectiveCode\QrCode\Render\Composer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 
 class GdBackendTest extends TestCase
 {
@@ -42,6 +43,26 @@ class GdBackendTest extends TestCase
         );
     }
 
+    /**
+     * @param  int<1, max>  $size
+     * @param  int<1, max>  $extent
+     */
+    #[DataProvider('scales')]
+    public function testItInksOneModuleLikeLibvips(int $size, int $extent): void
+    {
+        $image = imagecreatefromstring((new GdBackend)->draw(new Canvas($size, $extent, Color::white(), [new Layer((new Path)->rectangle(2, 2, 1, 1), Color::black())])));
+
+        $this->assertInstanceOf(GdImage::class, $image);
+        $this->assertEqualsWithDelta(($size / $extent) ** 2, $this->ink($image), 0.03 * ($size / $extent) ** 2);
+    }
+
+    public function testItRejectsASubpathWithFewerThanThreePoints(): void
+    {
+        $this->expectException(UnsupportedShape::class);
+
+        (new GdBackend)->draw(new Canvas(100, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 8, 8)->move(3, 3)->line(4, 4)->close(), Color::black())]));
+    }
+
     public function testItRejectsAPaintItCannotDraw(): void
     {
         $this->expectException(UnsupportedPaint::class);
@@ -62,6 +83,23 @@ class GdBackendTest extends TestCase
             'v7 at 1000' => [7, 1000],
             'v40 at 1000' => [40, 1000],
         ];
+    }
+
+    /**
+     * @return array<string, array{int<1, max>, int<1, max>}>
+     */
+    public static function scales(): array
+    {
+        return [
+            '1 px per module' => [33, 33],
+            '2 px per module' => [66, 33],
+            '9.09 px per module' => [300, 33],
+        ];
+    }
+
+    protected function ink(GdImage $image): float
+    {
+        return collect(range(0, imagesy($image) - 1))->sum(fn (int $y) => collect(range(0, imagesx($image) - 1))->sum(fn (int $x) => (255 - (imagecolorat($image, $x, $y) >> 16 & 0xFF)) / 255));
     }
 
     protected function isDark(GdImage $image, float $x, float $y): bool

@@ -24,7 +24,7 @@ class GdBackend implements Backend
 
     protected const int TRANSPARENT = 0x7F000000;
 
-    protected const int MAX_PIXELS = 4096;
+    protected const int MAX_PIXELS = 2048;
 
     public function draw(Canvas $canvas): string
     {
@@ -83,36 +83,37 @@ class GdBackend implements Backend
 
         imagefilledrectangle($scratch, 0, 0, $pixels - 1, $pixels - 1, self::TRANSPARENT);
 
-        $subpaths->each(function (array $points) use ($scratch, $color, $scale): void {
-            imagefilledpolygon($scratch, $this->pixels($points, $scale), $this->area($points) > 0 ? $color : self::TRANSPARENT);
+        $subpaths->each(function (array $subpath) use ($scratch, $color, $scale): void {
+            imagefilledpolygon($scratch, $this->pixels($subpath['points'], $subpath['area'], $scale), $subpath['area'] > 0 ? $color : self::TRANSPARENT);
         });
     }
 
     /**
-     * @return Collection<int, list<array{float, float}>>
+     * @return Collection<int, array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}>
      */
     protected function subpaths(Path $path): Collection
     {
         $subpaths = collect($path->operations())
             ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
-            ->map(fn (Collection $subpath) => $subpath->reduce(fn (array $points, Operation $operation) => $this->points($points, $operation), []));
+            ->map(fn (Collection $subpath) => $subpath->reduce(fn (array $points, Operation $operation) => $this->points($points, $operation), []))
+            ->map(fn (array $points) => ['points' => $points, 'area' => $this->area($points), 'bounds' => $this->bounds($points)]);
 
-        return $subpaths->every(fn (array $points, int $index) => $this->area($points) > 0 || $this->fits($subpaths->take($index), $points))
+        return $subpaths->every(fn (array $subpath, int $index) => count($subpath['points']) >= 3 && ($subpath['area'] > 0 || $this->fits($subpaths->take($index), $subpath)))
             ? $subpaths
-            : throw UnsupportedShape::for($path);
+            : throw UnsupportedShape::for();
     }
 
     /**
-     * @param  Collection<int, list<array{float, float}>>  $earlier
-     * @param  list<array{float, float}>  $hole
+     * @param  Collection<int, array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}>  $earlier
+     * @param  array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}  $hole
      */
     protected function fits(Collection $earlier, array $hole): bool
     {
-        $parent = $earlier->filter(fn (array $subpath) => $this->area($subpath) > 0)->keys()->last();
+        $parent = $earlier->filter(fn (array $subpath) => $subpath['area'] > 0)->keys()->last();
 
         return $parent !== null
-            && $this->within($this->bounds($hole), $this->bounds($earlier[$parent]))
-            && $earlier->except([$parent])->every(fn (array $subpath) => ! $this->overlaps($this->bounds($hole), $this->bounds($subpath)));
+            && $this->within($hole['bounds'], $earlier[$parent]['bounds'])
+            && $earlier->except([$parent])->every(fn (array $subpath) => ! $this->overlaps($hole['bounds'], $subpath['bounds']));
     }
 
     /**
@@ -150,7 +151,7 @@ class GdBackend implements Backend
     {
         return match (true) {
             $operation instanceof Move, $operation instanceof Line => [...$points, [$operation->x, $operation->y]],
-            $operation instanceof Curve => [...$points, ...$this->flatten($points[count($points) - 1], $operation)],
+            $operation instanceof Curve => [...$points, ...$this->flatten(array_last($points) ?? throw UnsupportedShape::for(), $operation)],
             default => $points,
         };
     }
@@ -190,9 +191,26 @@ class GdBackend implements Backend
      * @param  list<array{float, float}>  $points
      * @return array<int, int>
      */
-    protected function pixels(array $points, int $scale): array
+    protected function pixels(array $points, float $area, int $scale): array
     {
-        return collect($points)->flatMap(fn (array $point) => [(int) round($point[0] * $scale), (int) round($point[1] * $scale)])->all();
+        $scaled = array_map(fn (array $point) => [(int) round($point[0] * $scale), (int) round($point[1] * $scale)], $points);
+        $bottom = max(PHP_INT_MIN, ...array_column($scaled, 1));
+        $count = count($scaled);
+
+        return collect($scaled)->flatMap(fn (array $point, int $index) => [
+            $this->right($area, $scaled[($index + $count - 1) % $count], $point, $scaled[($index + 1) % $count]) ? $point[0] - 1 : $point[0],
+            $point[1] === $bottom ? $point[1] - 1 : $point[1],
+        ])->all();
+    }
+
+    /**
+     * @param  array{int, int}  $previous
+     * @param  array{int, int}  $point
+     * @param  array{int, int}  $next
+     */
+    protected function right(float $area, array $previous, array $point, array $next): bool
+    {
+        return $area * ($point[1] - $previous[1]) > 0 || $area * ($next[1] - $point[1]) > 0;
     }
 
     protected function color(Paint $paint): int
