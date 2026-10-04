@@ -3,8 +3,10 @@ RUN rustup component add clippy rustfmt
 
 FROM php:8.5-cli-trixie
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libffi-dev git unzip \
-        libpng-dev zlib1g-dev libmagickwand-dev libvips42t64 locales \
+        libpng-dev zlib1g-dev libjpeg-dev libwebp-dev libavif-dev libmagickwand-dev libvips42t64 \
+        libheif-plugin-aomenc ghostscript locales \
     && localedef -i de_DE -c -f UTF-8 de_DE.UTF-8 \
+    && docker-php-ext-configure gd --with-jpeg --with-webp --with-avif \
     && docker-php-ext-install ffi gd \
     && pecl install imagick \
     && docker-php-ext-enable imagick \
