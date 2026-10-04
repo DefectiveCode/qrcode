@@ -19,6 +19,7 @@ use DefectiveCode\QrCode\Render\Formats\WebP;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 use DefectiveCode\QrCode\Exceptions\UnknownFormat;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
+use DefectiveCode\QrCode\Render\Backend\EpsBackend;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
@@ -56,7 +57,7 @@ class Renderers
 
     protected static function backend(Format $format): Backend
     {
-        return collect([new SvgBackend, ...static::engines()])
+        return collect([new SvgBackend, new EpsBackend, ...static::engines()])
             ->first(fn (Backend $backend) => $backend->supports($format))
             ?? throw UnsupportedFormat::anywhere($format);
     }

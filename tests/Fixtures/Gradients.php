@@ -54,8 +54,14 @@ class Gradients
      */
     public static function deltas(Backend $backend, Gradient $gradient): array
     {
-        $image = Raster::image($backend->draw(self::canvas($gradient), new Png));
+        return self::measure(Raster::image($backend->draw(self::canvas($gradient), new Png)), $gradient);
+    }
 
+    /**
+     * @return array<int, float>
+     */
+    public static function measure(GdImage $image, Gradient $gradient): array
+    {
         return collect(self::SHAPES)
             ->flatMap(fn (array $shape) => collect(self::POINTS)->map(fn (array $point) => self::delta($image, $gradient, $shape, $point)))
             ->all();

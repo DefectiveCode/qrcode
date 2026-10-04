@@ -28,6 +28,7 @@ use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 use DefectiveCode\QrCode\Exceptions\UnknownFormat;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
+use DefectiveCode\QrCode\Render\Backend\EpsBackend;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
@@ -55,10 +56,18 @@ class RenderersTest extends TestCase
         $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", Renderers::for('png')->render($this->matrix(), new Style));
     }
 
-    public function testItPrefersVipsForPngWhenLibvipsLoads(): void
+    public function testItListsTheLoadedEnginesInPreferenceOrder(): void
     {
         $renderers = new class extends Renderers
         {
+            /**
+             * @return list<class-string>
+             */
+            public static function detected(): array
+            {
+                return array_map(fn (Backend $backend) => $backend::class, self::engines());
+            }
+
             protected static function vipsLoads(): bool
             {
                 return true;
@@ -68,15 +77,28 @@ class RenderersTest extends TestCase
             {
                 return true;
             }
+
+            protected static function gdLoaded(): bool
+            {
+                return true;
+            }
         };
 
-        $this->assertInstanceOf(VipsBackend::class, $this->backend($renderers::for('png')));
+        $this->assertSame([VipsBackend::class, ImagickBackend::class, GdBackend::class], $renderers::detected());
     }
 
-    public function testItFallsBackToImagickForPngWithoutLibvips(): void
+    public function testItSkipsLibvipsWhenItDoesNotLoad(): void
     {
         $renderers = new class extends Renderers
         {
+            /**
+             * @return list<class-string>
+             */
+            public static function detected(): array
+            {
+                return array_map(fn (Backend $backend) => $backend::class, self::engines());
+            }
+
             protected static function vipsLoads(): bool
             {
                 return false;
@@ -86,9 +108,45 @@ class RenderersTest extends TestCase
             {
                 return true;
             }
+
+            protected static function gdLoaded(): bool
+            {
+                return true;
+            }
         };
 
-        $this->assertInstanceOf(ImagickBackend::class, $this->backend($renderers::for('png')));
+        $this->assertSame([ImagickBackend::class, GdBackend::class], $renderers::detected());
+    }
+
+    public function testItPicksTheFirstEngineThatCanWriteTheFormat(): void
+    {
+        $renderers = new class extends Renderers
+        {
+            protected static function engines(): array
+            {
+                return array_map(fn (string $name) => new class($name) implements Backend
+                {
+                    public function __construct(protected string $name) {}
+
+                    public function supports(Format $format): bool
+                    {
+                        return $this->name !== 'vips';
+                    }
+
+                    public function draw(Canvas $canvas, Format $format): string
+                    {
+                        return $this->name;
+                    }
+                }, ['vips', 'imagick', 'gd']);
+            }
+        };
+
+        $this->assertSame('imagick', $renderers::for('png')->render($this->matrix(), new Style));
+    }
+
+    public function testItWritesEpsWithTheVectorBackend(): void
+    {
+        $this->assertInstanceOf(EpsBackend::class, $this->backend(Renderers::for('eps')));
     }
 
     public function testItFallsBackToGdForPngWithoutLibvipsOrImagick(): void

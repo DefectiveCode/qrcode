@@ -25,6 +25,8 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 
 class SvgBackend implements Backend
 {
+    use Numbers;
+
     public function supports(Format $format): bool
     {
         return $format instanceof Svg;
@@ -147,10 +149,5 @@ class SvgBackend implements Backend
     protected function hex(Color $color): string
     {
         return sprintf('#%02x%02x%02x', $color->red, $color->green, $color->blue);
-    }
-
-    protected function numbers(float ...$values): string
-    {
-        return implode(' ', array_map(fn (float $value) => rtrim(rtrim(sprintf('%.3F', $value), '0'), '.'), $values));
     }
 }
