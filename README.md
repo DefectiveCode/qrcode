@@ -73,17 +73,17 @@ JPEG, GIF, BMP and EPS have no transparency, so they flatten onto an opaque copy
 
 Each format renders on the first installed engine that can really write it: libvips, then Imagick, then GD. SVG and EPS are written by the package itself. `Renderers::engines()` lists the installed engines in that order. `Renderers::engine()` pins an engine for one format, and an engine that can't write it throws `UnsupportedFormat`.
 
-| Format | libvips                             | Imagick                                                             | GD                   | Built in     |
-| ------ | ----------------------------------- | ------------------------------------------------------------------- | -------------------- | ------------ |
-| `svg`  | —                                   | —                                                                   | —                    | `SvgBackend` |
-| `png`  | ✓                                   | ✓                                                                   | ✓                    | —            |
-| `jpeg` | ✓                                   | ✓                                                                   | ✓ with `--with-jpeg` | —            |
-| `gif`  | ✓ (cgif)                            | ✓                                                                   | ✓                    | —            |
-| `webp` | ✓                                   | ✓, but ImageMagick 6.9.12 ignores `quality` (lossless works)        | ✓ with `--with-webp` | —            |
-| `avif` | ✓ with a libheif AV1 encoder plugin | ✓ with a libheif AV1 encoder plugin; ImageMagick 6 ignores `effort` | ✓ with `--with-avif` | —            |
-| `tiff` | ✓                                   | ✓                                                                   | —                    | —            |
-| `bmp`  | —                                   | ✓                                                                   | ✓                    | —            |
-| `eps`  | —                                   | —                                                                   | —                    | `EpsBackend` |
+| Format | libvips                             | Imagick                                                                                                                                                                  | GD                   | Built in     |
+| ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ------------ |
+| `svg`  | —                                   | —                                                                                                                                                                        | —                    | `SvgBackend` |
+| `png`  | ✓                                   | ✓                                                                                                                                                                        | ✓                    | —            |
+| `jpeg` | ✓                                   | ✓                                                                                                                                                                        | ✓ with `--with-jpeg` | —            |
+| `gif`  | ✓ (cgif)                            | ✓                                                                                                                                                                        | ✓                    | —            |
+| `webp` | ✓                                   | ✓, but ImageMagick 6.9.12 ignores `quality` (lossless works)                                                                                                             | ✓ with `--with-webp` | —            |
+| `avif` | ✓ with a libheif AV1 encoder plugin | ✓ with a libheif AV1 encoder plugin; ImageMagick 6.9.11 can't keep AVIF alpha, so AVIF falls back to libvips or GD there, and other ImageMagick 6 builds ignore `effort` | ✓ with `--with-avif` | —            |
+| `tiff` | ✓                                   | ✓                                                                                                                                                                        | —                    | —            |
+| `bmp`  | —                                   | ✓                                                                                                                                                                        | ✓                    | —            |
+| `eps`  | —                                   | —                                                                                                                                                                        | —                    | `EpsBackend` |
 
 Run `composer capabilities` to print this table for the current system.
 
@@ -134,7 +134,7 @@ Renderers::register('png', new ImageRenderer(new VipsBackend, new Png));
 
 GD throws `UnsupportedShape` for a subpath with fewer than three points, a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths.
 
-GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px, so raise `memory_limit` above PHP's default 128M before GD renders larger than about 2,500 px. GIF and BMP need more memory than PNG. Running out of memory is a fatal error, not an exception.
+GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px. Under PHP's default 128M `memory_limit`, GD renders GIF up to about 2,500 px, BMP up to about 3,200 px and other formats up to about 3,500 px, so raise the limit before rendering larger. Running out of memory is a fatal error, not an exception.
 
 The Docker `dev` image and CI provide GD, Imagick, libvips and Ghostscript, so the `imagick`, `vips` and `eps` test groups run only there:
 

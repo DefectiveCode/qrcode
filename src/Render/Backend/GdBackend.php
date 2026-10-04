@@ -63,6 +63,11 @@ class GdBackend implements Backend
             throw UnsupportedFormat::on($this, $format);
         }
 
+        return $this->encode($this->downscale($canvas), $format);
+    }
+
+    protected function downscale(Canvas $canvas): GdImage
+    {
         $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
         $image = $this->composite($canvas, $pixels, $scale);
@@ -70,7 +75,7 @@ class GdBackend implements Backend
 
         imagecopyresampled($output, $image, 0, 0, 0, 0, $canvas->size, $canvas->size, $pixels, $pixels);
 
-        return $this->encode($output, $format);
+        return $output;
     }
 
     protected function encode(GdImage $image, Format $format): string

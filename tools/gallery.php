@@ -249,7 +249,8 @@ function encode(Matrix $matrix, array $entry, array $combination, string $direct
 
     try {
         file_put_contents("{$directory}/{$file}", (new ImageRenderer($combination['backend'], $format))->render($matrix, $entry['style']));
-        $error = ! ($format instanceof Eps && $ghostscript) || preview("{$directory}/{$file}") ? null : 'Ghostscript could not rasterize the EPS';
+        $previewed = ! ($format instanceof Eps && $ghostscript) || preview("{$directory}/{$file}");
+        $error = $previewed ? null : 'Ghostscript could not rasterize the EPS';
     } catch (Throwable $exception) {
         $error = $exception::class.': '.$exception->getMessage();
     }
