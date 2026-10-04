@@ -7,7 +7,7 @@ namespace DefectiveCode\QrCode\Exceptions;
 use InvalidArgumentException;
 use DefectiveCode\QrCode\EncodeOptions;
 
-final class InvalidOptions extends InvalidArgumentException
+class InvalidOptions extends InvalidArgumentException
 {
     public static function for(EncodeOptions $options): self
     {

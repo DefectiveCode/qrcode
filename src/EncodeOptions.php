@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
-final readonly class EncodeOptions
+readonly class EncodeOptions
 {
     public function __construct(
         public ErrorCorrection $errorCorrection = ErrorCorrection::Medium,

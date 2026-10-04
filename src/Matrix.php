@@ -6,7 +6,7 @@ namespace DefectiveCode\QrCode;
 
 use Illuminate\Support\Collection;
 
-final readonly class Matrix
+readonly class Matrix
 {
     /** @var int<21, 177> */
     public int $size;

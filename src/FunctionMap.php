@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
-final class FunctionMap
+class FunctionMap
 {
     /** @var array<int, self> */
     protected static array $maps = [];
@@ -76,7 +76,7 @@ final class FunctionMap
     /**
      * @return list<int>
      */
-    protected static function alignmentCentres(int $version, int $size): array
+    public static function alignmentCentres(int $version, int $size): array
     {
         if ($version === 1) {
             return [];

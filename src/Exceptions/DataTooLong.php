@@ -7,7 +7,7 @@ namespace DefectiveCode\QrCode\Exceptions;
 use InvalidArgumentException;
 use DefectiveCode\QrCode\EncodeOptions;
 
-final class DataTooLong extends InvalidArgumentException
+class DataTooLong extends InvalidArgumentException
 {
     public static function for(string $data, EncodeOptions $options): self
     {
