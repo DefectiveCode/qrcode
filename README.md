@@ -63,7 +63,7 @@ docker compose run --rm dev cargo run --release --manifest-path native/Cargo.tom
 
 The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`.
 
-PNG renders with GD by default. Imagick and libvips (through `jcupitt/vips`, which needs `ffi.enable=1`) are optional engines; pick one by registering it:
+PNG renders with libvips when it loads (through `jcupitt/vips`, which needs `ffi.enable=1`), otherwise Imagick when the extension is loaded, otherwise GD. Pick an engine explicitly by registering it:
 
 ```php
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
@@ -72,6 +72,8 @@ use DefectiveCode\QrCode\Render\Renderers;
 
 Renderers::register('png', new ImageRenderer(new VipsBackend));
 ```
+
+GD draws a hole only right after the outline it cuts, and can't draw self-crossing outlines; other paths throw `UnsupportedShape`, so use Imagick or libvips for them.
 
 The Docker `dev` image and CI provide GD, Imagick and libvips, so the `imagick` and `vips` test groups run only there:
 

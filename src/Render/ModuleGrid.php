@@ -12,9 +12,14 @@ readonly class ModuleGrid
 {
     public int $size;
 
-    protected function __construct(protected Matrix $matrix)
+    protected string $modules;
+
+    protected function __construct(Matrix $matrix)
     {
         $this->size = $matrix->size;
+        $this->modules = collect(range(0, $this->size ** 2 - 1))
+            ->map(fn (int $index) => $this->visible($matrix, $index % $this->size, intdiv($index, $this->size)) ? '1' : '0')
+            ->implode('');
     }
 
     public static function withoutFinders(Matrix $matrix): self
@@ -24,9 +29,7 @@ readonly class ModuleGrid
 
     public function isDark(int $x, int $y): bool
     {
-        return $x >= 0 && $y >= 0 && $x < $this->size && $y < $this->size
-            && $this->matrix->isDark($x, $y)
-            && $this->matrix->type($x, $y) !== ModuleType::Finder;
+        return $x >= 0 && $y >= 0 && $x < $this->size && $y < $this->size && $this->modules[$y * $this->size + $x] === '1';
     }
 
     /**
@@ -34,20 +37,21 @@ readonly class ModuleGrid
      */
     public function runs(): Collection
     {
-        return collect(range(0, $this->size - 1))->flatMap(fn (int $y) => $this->row($y));
+        return collect(str_split($this->modules, $this->size))->flatMap(fn (string $row, int $y) => $this->row($row, $y));
+    }
+
+    protected function visible(Matrix $matrix, int $x, int $y): bool
+    {
+        return $matrix->isDark($x, $y) && $matrix->type($x, $y) !== ModuleType::Finder;
     }
 
     /**
      * @return Collection<int, Run>
      */
-    protected function row(int $y): Collection
+    protected function row(string $row, int $y): Collection
     {
-        $columns = collect(range(0, $this->size - 1));
-        $ends = $columns->filter(fn (int $x) => $this->isDark($x, $y) && ! $this->isDark($x + 1, $y))->values();
+        preg_match_all('/1+/', $row, $runs, PREG_OFFSET_CAPTURE);
 
-        return $columns
-            ->filter(fn (int $x) => $this->isDark($x, $y) && ! $this->isDark($x - 1, $y))
-            ->values()
-            ->map(fn (int $start, int $index) => new Run($start, $y, $ends[$index] - $start + 1));
+        return collect($runs[0])->map(fn (array $run) => new Run($run[1], $y, strlen($run[0])));
     }
 }

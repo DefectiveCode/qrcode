@@ -16,6 +16,7 @@ use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Operation;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 
 class GdBackend implements Backend
 {
@@ -23,18 +24,14 @@ class GdBackend implements Backend
 
     protected const int TRANSPARENT = 0x7F000000;
 
+    protected const int MAX_PIXELS = 4096;
+
     public function draw(Canvas $canvas): string
     {
-        $scale = max(1, (int) ceil(2 * $canvas->size / $canvas->extent));
+        $scale = max(1, min((int) ceil(2 * $canvas->size / $canvas->extent), intdiv(self::MAX_PIXELS, $canvas->extent)));
         $pixels = $canvas->extent * $scale;
-        $image = $this->image($pixels, $this->color($canvas->background));
+        $image = $this->composite($canvas, $pixels, $scale);
         $output = $this->image($canvas->size, self::TRANSPARENT);
-
-        imagealphablending($image, true);
-
-        collect($canvas->layers)->each(function (Layer $layer) use ($image, $pixels, $scale): void {
-            imagecopy($image, $this->layer($layer, $pixels, $scale), 0, 0, 0, 0, $pixels, $pixels);
-        });
 
         imagecopyresampled($output, $image, 0, 0, 0, 0, $canvas->size, $canvas->size, $pixels, $pixels);
 
@@ -61,16 +58,34 @@ class GdBackend implements Backend
     /**
      * @param  int<1, max>  $pixels
      */
-    protected function layer(Layer $layer, int $pixels, int $scale): GdImage
+    protected function composite(Canvas $canvas, int $pixels, int $scale): GdImage
     {
-        $color = $this->color($layer->paint);
-        $image = $this->image($pixels, self::TRANSPARENT);
+        $image = $this->image($pixels, $this->color($canvas->background));
+        $scratch = $this->image($pixels, self::TRANSPARENT);
 
-        $this->subpaths($layer->path)->each(function (array $points) use ($image, $color, $scale): void {
-            imagefilledpolygon($image, $this->pixels($points, $scale), $this->area($points) > 0 ? $color : self::TRANSPARENT);
+        imagealphablending($image, true);
+
+        collect($canvas->layers)->each(function (Layer $layer) use ($image, $scratch, $pixels, $scale): void {
+            $this->layer($scratch, $layer, $pixels, $scale);
+            imagecopy($image, $scratch, 0, 0, 0, 0, $pixels, $pixels);
         });
 
         return $image;
+    }
+
+    /**
+     * @param  int<1, max>  $pixels
+     */
+    protected function layer(GdImage $scratch, Layer $layer, int $pixels, int $scale): void
+    {
+        $color = $this->color($layer->paint);
+        $subpaths = $this->subpaths($layer->path);
+
+        imagefilledrectangle($scratch, 0, 0, $pixels - 1, $pixels - 1, self::TRANSPARENT);
+
+        $subpaths->each(function (array $points) use ($scratch, $color, $scale): void {
+            imagefilledpolygon($scratch, $this->pixels($points, $scale), $this->area($points) > 0 ? $color : self::TRANSPARENT);
+        });
     }
 
     /**
@@ -78,9 +93,40 @@ class GdBackend implements Backend
      */
     protected function subpaths(Path $path): Collection
     {
-        return collect($path->operations())
+        $subpaths = collect($path->operations())
             ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
             ->map(fn (Collection $subpath) => $subpath->reduce(fn (array $points, Operation $operation) => $this->points($points, $operation), []));
+
+        return $subpaths->every(fn (array $points, int $index) => $this->area($points) > 0 || $this->encloses($subpaths->take($index)->last(fn (array $outline) => $this->area($outline) > 0), $points))
+            ? $subpaths
+            : throw UnsupportedShape::for($path);
+    }
+
+    /**
+     * @param  list<array{float, float}>|null  $outline
+     * @param  list<array{float, float}>  $hole
+     */
+    protected function encloses(?array $outline, array $hole): bool
+    {
+        return $outline !== null && $this->within($this->bounds($hole), $this->bounds($outline));
+    }
+
+    /**
+     * @param  array{float, float, float, float}  $inner
+     * @param  array{float, float, float, float}  $outer
+     */
+    protected function within(array $inner, array $outer): bool
+    {
+        return $outer[0] <= $inner[0] && $outer[1] <= $inner[1] && $inner[2] <= $outer[2] && $inner[3] <= $outer[3];
+    }
+
+    /**
+     * @param  list<array{float, float}>  $points
+     * @return array{float, float, float, float}
+     */
+    protected function bounds(array $points): array
+    {
+        return [min(INF, ...array_column($points, 0)), min(INF, ...array_column($points, 1)), max(-INF, ...array_column($points, 0)), max(-INF, ...array_column($points, 1))];
     }
 
     /**
