@@ -14,7 +14,7 @@ class InvalidGradient extends InvalidArgumentException
     {
         return new self(sprintf(
             'A gradient needs at least 2 stops with offsets from 0 to 1 in ascending order (%s).',
-            collect($gradient->stops)->map(fn (Stop $stop) => $stop->offset)->implode(', '),
+            collect($gradient->stops)->map(fn (Stop $stop) => sprintf('%g', $stop->offset))->implode(', '),
         ));
     }
 

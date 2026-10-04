@@ -43,6 +43,7 @@ class LinearGradientTest extends TestCase
             'one stop' => [[0.0], '0'],
             'out of order' => [[0.0, 0.7, 0.3], '0, 0.7, 0.3'],
             'outside 0 to 1' => [[-0.1, 1.2], '-0.1, 1.2'],
+            'a NaN offset' => [[0.0, NAN], '0, NaN'],
         ];
     }
 
