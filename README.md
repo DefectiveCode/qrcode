@@ -55,17 +55,17 @@ Renderers::engine('avif', new GdBackend);
 
 `jpg` and `tif` are aliases. An unknown name throws `UnknownFormat`, and a setting outside its range throws `InvalidFormat`.
 
-| Format | Settings (default) | Transparency |
-| --- | --- | --- |
-| `Png` | `compression` 0–9 (6), `dpi` (72) | kept |
-| `Jpeg` | `quality` 1–100 (90), `progressive` (false), `dpi` (72) | flattened |
-| `WebP` | `quality` 1–100, or `null` for lossless (null) | kept |
-| `Avif` | `quality` 1–100 (80), `effort` 0–9 (4) | kept |
-| `Gif` | `dither` (false) | flattened |
-| `Tiff` | `compression` `TiffCompression::Deflate`, `Lzw` or `None` (Deflate), `dpi` (72) | kept |
-| `Bmp` | none | flattened |
-| `Svg` | none | kept |
-| `Eps` | none | flattened |
+| Format | Settings (default)                                                              | Transparency |
+| ------ | ------------------------------------------------------------------------------- | ------------ |
+| `Png`  | `compression` 0–9 (6), `dpi` (72)                                               | kept         |
+| `Jpeg` | `quality` 1–100 (90), `progressive` (false), `dpi` (72)                         | flattened    |
+| `WebP` | `quality` 1–100, or `null` for lossless (null)                                  | kept         |
+| `Avif` | `quality` 1–100 (80), `effort` 0–9 (4)                                          | kept         |
+| `Gif`  | `dither` (false)                                                                | flattened    |
+| `Tiff` | `compression` `TiffCompression::Deflate`, `Lzw` or `None` (Deflate), `dpi` (72) | kept         |
+| `Bmp`  | none                                                                            | flattened    |
+| `Svg`  | none                                                                            | kept         |
+| `Eps`  | none                                                                            | flattened    |
 
 JPEG, GIF, BMP and EPS have no transparency, so they flatten onto an opaque copy of the background colour. A transparent background turns solid, and translucent ink is blended over it, so a code never turns black or disappears.
 
@@ -73,17 +73,17 @@ JPEG, GIF, BMP and EPS have no transparency, so they flatten onto an opaque copy
 
 Each format renders on the first installed engine that can really write it: libvips, then Imagick, then GD. SVG and EPS are written by the package itself. `Renderers::engine()` pins an engine for one format, and an engine that can't write it throws `UnsupportedFormat`.
 
-| Format | libvips | Imagick | GD | Built in |
-| --- | --- | --- | --- | --- |
-| `svg` | — | — | — | `SvgBackend` |
-| `png` | ✓ | ✓ | ✓ | — |
-| `jpeg` | ✓ | ✓ | ✓ with `--with-jpeg` | — |
-| `gif` | ✓ (cgif) | ✓ | ✓ | — |
-| `webp` | ✓ | ✓, but ImageMagick 6.9.12 ignores `quality` (lossless works) | ✓ with `--with-webp` | — |
-| `avif` | ✓ with a libheif AV1 encoder plugin | ✓ with a libheif AV1 encoder plugin | ✓ with `--with-avif` | — |
-| `tiff` | ✓ | ✓ | — | — |
-| `bmp` | — | ✓ | ✓ | — |
-| `eps` | — | — | — | `EpsBackend` |
+| Format | libvips                             | Imagick                                                      | GD                   | Built in     |
+| ------ | ----------------------------------- | ------------------------------------------------------------ | -------------------- | ------------ |
+| `svg`  | —                                   | —                                                            | —                    | `SvgBackend` |
+| `png`  | ✓                                   | ✓                                                            | ✓                    | —            |
+| `jpeg` | ✓                                   | ✓                                                            | ✓ with `--with-jpeg` | —            |
+| `gif`  | ✓ (cgif)                            | ✓                                                            | ✓                    | —            |
+| `webp` | ✓                                   | ✓, but ImageMagick 6.9.12 ignores `quality` (lossless works) | ✓ with `--with-webp` | —            |
+| `avif` | ✓ with a libheif AV1 encoder plugin | ✓ with a libheif AV1 encoder plugin                          | ✓ with `--with-avif` | —            |
+| `tiff` | ✓                                   | ✓                                                            | —                    | —            |
+| `bmp`  | —                                   | ✓                                                            | ✓                    | —            |
+| `eps`  | —                                   | —                                                            | —                    | `EpsBackend` |
 
 Run `composer capabilities` to print this table for the current system.
 
