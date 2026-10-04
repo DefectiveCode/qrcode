@@ -9,7 +9,7 @@ use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\ErrorCorrection;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use DefectiveCode\QrCode\Tests\Fixtures\EncoderFixture;
 
 class PhpEncoderTest extends TestCase
@@ -23,33 +23,17 @@ class PhpEncoderTest extends TestCase
         $this->assertSame(Mask::Two, $matrix->mask);
     }
 
-    #[DataProvider('encodedFixtures')]
+    #[DataProviderExternal(EncoderFixture::class, 'encoded')]
     public function testItMatchesTheEncodedFixtures(EncoderFixture $fixture): void
     {
         $this->assertEquals($fixture->matrix, (new PhpEncoder)->encode($fixture->data, $fixture->options()));
     }
 
-    #[DataProvider('rejectedFixtures')]
+    #[DataProviderExternal(EncoderFixture::class, 'rejected')]
     public function testItRejectsTheRejectedFixtures(EncoderFixture $fixture): void
     {
         $this->expectException($fixture->exception());
 
         (new PhpEncoder)->encode($fixture->data, $fixture->options());
-    }
-
-    /**
-     * @return array<string, array{EncoderFixture}>
-     */
-    public static function encodedFixtures(): array
-    {
-        return EncoderFixture::encoded();
-    }
-
-    /**
-     * @return array<string, array{EncoderFixture}>
-     */
-    public static function rejectedFixtures(): array
-    {
-        return EncoderFixture::rejected();
     }
 }

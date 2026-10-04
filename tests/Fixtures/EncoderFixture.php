@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Fixtures;
 
 use Throwable;
+use LogicException;
 use DefectiveCode\QrCode\Mask;
 use DefectiveCode\QrCode\Mode;
 use DefectiveCode\QrCode\Matrix;
@@ -39,9 +40,10 @@ readonly class EncoderFixture
     public function exception(): string
     {
         return match ($this->status) {
+            EncodeStatus::Ok => throw new LogicException("{$this->name} is not rejected."),
             EncodeStatus::DataTooLong => DataTooLong::class,
             EncodeStatus::InvalidOptions => InvalidOptions::class,
-            default => InvalidData::class,
+            EncodeStatus::InvalidData => InvalidData::class,
         };
     }
 

@@ -11,9 +11,11 @@ use DefectiveCode\QrCode\Exceptions\DataTooLong;
 
 class PhpEncoder implements Encoder
 {
+    protected const int MAX_LENGTH = 7089;
+
     public function encode(string $data, EncodeOptions $options): Matrix
     {
-        if (strlen($data) > 7089) {
+        if (strlen($data) > self::MAX_LENGTH) {
             throw DataTooLong::for($data, $options);
         }
 

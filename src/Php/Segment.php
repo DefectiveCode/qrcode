@@ -12,6 +12,8 @@ readonly class Segment
 {
     protected const string ALPHANUMERIC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 
+    protected const string MINUS_SIGN = "\u{2212}";
+
     /**
      * @param  array{int, int, int}  $countWidths
      */
@@ -123,13 +125,18 @@ readonly class Segment
     protected static function kanjiValue(string $character): int
     {
         $encoded = (string) mb_convert_encoding($character, 'CP932', 'UTF-8');
-        $code = strlen($encoded) === 2 && (mb_convert_encoding($encoded, 'UTF-8', 'CP932') === $character || $character === "\u{2212}") ? ord($encoded[0]) << 8 | ord($encoded[1]) : 0;
+        $code = self::roundTrips($character, $encoded) ? ord($encoded[0]) << 8 | ord($encoded[1]) : 0;
 
         return match (true) {
             $code >= 0x8140 && $code <= 0x9FFC => self::kanjiPack($code - 0x8140),
             $code >= 0xE040 && $code <= 0xEBBF => self::kanjiPack($code - 0xC140),
             default => throw InvalidData::for(Mode::Kanji),
         };
+    }
+
+    protected static function roundTrips(string $character, string $encoded): bool
+    {
+        return strlen($encoded) === 2 && (mb_convert_encoding($encoded, 'UTF-8', 'CP932') === $character || $character === self::MINUS_SIGN);
     }
 
     protected static function kanjiPack(int $offset): int
