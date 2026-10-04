@@ -32,12 +32,12 @@ class SvgBackend implements Backend
 
     protected function commands(Path $path): string
     {
-        return collect($path->operations())->map(fn (Operation $operation) => match (true) {
+        return implode('', array_map(fn (Operation $operation) => match (true) {
             $operation instanceof Move => 'M'.$this->numbers($operation->x, $operation->y),
             $operation instanceof Line => 'L'.$this->numbers($operation->x, $operation->y),
             $operation instanceof Curve => 'C'.$this->numbers($operation->x1, $operation->y1, $operation->x2, $operation->y2, $operation->x, $operation->y),
             default => 'Z',
-        })->implode('');
+        }, $path->operations()));
     }
 
     protected function paint(Paint $paint): string
@@ -49,6 +49,6 @@ class SvgBackend implements Backend
 
     protected function numbers(float ...$values): string
     {
-        return collect($values)->map(fn (float $value) => rtrim(rtrim(sprintf('%.3F', $value), '0'), '.'))->implode(' ');
+        return implode(' ', array_map(fn (float $value) => rtrim(rtrim(sprintf('%.3F', $value), '0'), '.'), $values));
     }
 }

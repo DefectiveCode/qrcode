@@ -7,13 +7,21 @@ namespace DefectiveCode\QrCode\Tests\Fixtures;
 use Closure;
 use GdImage;
 use PHPUnit\Framework\Assert;
+use DefectiveCode\QrCode\Mask;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\ModuleGrid;
+use DefectiveCode\QrCode\Render\ModuleShape;
+use DefectiveCode\QrCode\Render\ClassyModule;
+use DefectiveCode\QrCode\Render\DiamondModule;
+use DefectiveCode\QrCode\Render\RoundedModule;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 
 class Raster
@@ -32,6 +40,11 @@ class Raster
     public static function shape(Path $path): Canvas
     {
         return new Canvas(200, 40, Color::white(), [new Layer($path, Color::black())]);
+    }
+
+    public static function lone(ModuleShape $shape): Canvas
+    {
+        return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern('#'))), Color::black())]);
     }
 
     /**
@@ -147,6 +160,36 @@ class Raster
             '2 px per module' => [66, 33],
             '9.09 px per module' => [300, 33],
         ];
+    }
+
+    /**
+     * @return array<string, array{ModuleShape}>
+     */
+    public static function shapes(): array
+    {
+        return [
+            'dots' => [new DotModule],
+            'rounded' => [new RoundedModule],
+            'diamonds' => [new DiamondModule],
+            'classy' => [new ClassyModule],
+        ];
+    }
+
+    /**
+     * @return array<string, array{ModuleShape, int, int}>
+     */
+    public static function shapeSizes(): array
+    {
+        return collect(self::shapes())
+            ->flatMap(fn (array $shape, string $name) => ["{$name}, v1 at 100" => [...$shape, 1, 100], "{$name}, v40 at 1000" => [...$shape, 40, 1000]])
+            ->all();
+    }
+
+    public static function pattern(string ...$rows): Matrix
+    {
+        $grid = collect(range(0, 20))->map(fn (int $y) => str_pad(str_repeat('.', 9).($rows[$y - 9] ?? ''), 21, '.'))->implode('');
+
+        return new Matrix(1, ErrorCorrection::Medium, Mask::Zero, strtr($grid, '.#', "\x00\x01"));
     }
 
     protected static function red(GdImage $image, int $x, int $y): int

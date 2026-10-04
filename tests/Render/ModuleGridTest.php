@@ -9,9 +9,12 @@ use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\ModuleType;
 use DefectiveCode\QrCode\Render\Run;
 use DefectiveCode\QrCode\EncodeOptions;
+use DefectiveCode\QrCode\Render\Module;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Neighbors;
 use DefectiveCode\QrCode\Render\ModuleGrid;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 
 class ModuleGridTest extends TestCase
 {
@@ -48,6 +51,26 @@ class ModuleGridTest extends TestCase
             $grid->runs()->flatMap(fn (Run $run) => collect(range($run->x, $run->x + $run->length - 1))->map(fn (int $x) => [$x, $run->y]))->all(),
         );
         $this->assertTrue($grid->runs()->every(fn (Run $run) => ! $grid->isDark($run->x - 1, $run->y) && ! $grid->isDark($run->x + $run->length, $run->y)));
+    }
+
+    public function testItSplitsEveryModuleIntoDarkAndLight(): void
+    {
+        $grid = ModuleGrid::withoutFinders($this->matrix());
+        $position = fn (Module $module) => [$module->x, $module->y];
+
+        $this->assertSame($grid->modules()->map($position)->all(), $this->modules($this->matrix())->all());
+        $this->assertSame($grid->modules()->filter(fn (Module $module) => $grid->isDark($module->x, $module->y))->map($position)->values()->all(), $grid->darkModules()->map($position)->all());
+        $this->assertSame($grid->modules()->reject(fn (Module $module) => $grid->isDark($module->x, $module->y))->map($position)->values()->all(), $grid->lightModules()->map($position)->all());
+    }
+
+    public function testItGivesEachModuleItsEightNeighbours(): void
+    {
+        $modules = ModuleGrid::withoutFinders(Raster::pattern('##.', '#.#', '..#'))->modules()->keyBy(fn (Module $module) => "{$module->x} {$module->y}");
+
+        $this->assertEquals(new Neighbors(false, true, true, false, false, false, false, false), $modules['9 9']->neighbors);
+        $this->assertEquals(new Neighbors(true, true, false, true, false, true, false, true), $modules['10 10']->neighbors);
+        $this->assertEquals(new Neighbors(false, false, true, false, false, false, false, true), $modules['11 10']->neighbors);
+        $this->assertEquals(new Neighbors(false, false, false, false, false, false, false, false), $modules['20 20']->neighbors);
     }
 
     protected function matrix(): Matrix

@@ -13,6 +13,7 @@ use DefectiveCode\QrCode\Render\Canvas;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
@@ -52,6 +53,25 @@ class ImagickBackendTest extends TestCase
         $vips = Raster::ink(Raster::image((new VipsBackend)->draw($canvas)));
 
         $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw($canvas))), 0.03 * $vips);
+    }
+
+    #[Group('imagick')]
+    #[Group('vips')]
+    #[DataProviderExternal(Raster::class, 'shapes')]
+    public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
+    {
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::lone($shape))));
+
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::lone($shape)))), 0.03 * $vips);
+    }
+
+    #[Group('imagick')]
+    #[DataProviderExternal(Raster::class, 'shapeSizes')]
+    public function testItsShapedModuleCentresMatchTheMatrix(ModuleShape $shape, int $version, int $size): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new ImagickBackend, $matrix, new Style(size: $size, module: $shape)));
     }
 
     #[Group('imagick')]

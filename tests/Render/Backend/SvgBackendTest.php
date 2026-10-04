@@ -14,6 +14,7 @@ use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\ModuleShape;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
@@ -40,6 +41,16 @@ class SvgBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
         $style = new Style;
+        $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style))));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
+    }
+
+    #[DataProviderExternal(Raster::class, 'shapes')]
+    public function testItsShapedPathsRasterizeBackToTheMatrix(ModuleShape $shape): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+        $style = new Style(module: $shape);
         $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style))));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));

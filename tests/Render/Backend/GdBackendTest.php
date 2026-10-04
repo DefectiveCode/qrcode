@@ -11,10 +11,13 @@ use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Render\Canvas;
+use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
+use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
@@ -27,6 +30,23 @@ class GdBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: $size)));
+    }
+
+    #[DataProviderExternal(Raster::class, 'shapeSizes')]
+    public function testItsShapedModuleCentresMatchTheMatrix(ModuleShape $shape, int $version, int $size): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: $size, module: $shape)));
+    }
+
+    #[Group('vips')]
+    #[DataProviderExternal(Raster::class, 'shapes')]
+    public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
+    {
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::lone($shape))));
+
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::lone($shape)))), 0.03 * $vips);
     }
 
     /**

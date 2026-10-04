@@ -13,6 +13,7 @@ use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Curve;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
+use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Operation;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
@@ -20,7 +21,7 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 
 class GdBackend implements Backend
 {
-    protected const int SEGMENTS = 8;
+    protected const int SEGMENTS = 16;
 
     protected const int TRANSPARENT = 0x7F000000;
 
@@ -77,33 +78,40 @@ class GdBackend implements Backend
     protected function layer(GdImage $scratch, Layer $layer, int $pixels, int $scale): void
     {
         $color = $this->color($layer->paint);
-        $subpaths = $this->subpaths($layer->path);
 
+        $this->guard($layer->path);
         imagefilledrectangle($scratch, 0, 0, $pixels - 1, $pixels - 1, self::TRANSPARENT);
 
-        $subpaths->each(function (array $subpath) use ($scratch, $color, $scale): void {
+        $this->subpaths($layer->path)->each(function (array $subpath) use ($scratch, $color, $scale): void {
             imagefilledpolygon($scratch, $this->pixels($subpath['points'], $subpath['area'], $scale), $subpath['area'] > 0 ? $color : self::TRANSPARENT);
         });
     }
 
-    /**
-     * @return Collection<int, array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}>
-     */
-    protected function subpaths(Path $path): Collection
+    protected function guard(Path $path): void
     {
-        $subpaths = collect($path->operations())
-            ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
-            ->map(fn (Collection $subpath) => $subpath->reduce(fn (array $points, Operation $operation) => $this->points($points, $operation), []))
-            ->map(fn (array $points) => ['points' => $points, 'area' => $this->area($points), 'bounds' => $this->bounds($points)]);
+        $outlines = $this->subpaths($path)
+            ->map(fn (array $subpath) => ['count' => count($subpath['points']), 'area' => $subpath['area'], 'bounds' => $subpath['bounds']])
+            ->collect();
 
-        return $subpaths->every(fn (array $subpath, int $index) => count($subpath['points']) >= 3 && ($subpath['area'] > 0 || $this->fits($subpaths->take($index), $subpath)))
-            ? $subpaths
-            : throw UnsupportedShape::for();
+        if (! $outlines->every(fn (array $outline, int $index) => $outline['count'] >= 3 && ($outline['area'] > 0 || $this->fits($outlines->take($index), $outline)))) {
+            throw UnsupportedShape::for();
+        }
     }
 
     /**
-     * @param  Collection<int, array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}>  $earlier
-     * @param  array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}  $hole
+     * @return LazyCollection<int, array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}>
+     */
+    protected function subpaths(Path $path): LazyCollection
+    {
+        return LazyCollection::make($path->operations())
+            ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
+            ->map(fn (LazyCollection $subpath) => $subpath->reduce(fn (array $points, Operation $operation) => $this->points($points, $operation), []))
+            ->map(fn (array $points) => ['points' => $points, 'area' => $this->area($points), 'bounds' => $this->bounds($points)]);
+    }
+
+    /**
+     * @param  Collection<int, array{count: int, area: float, bounds: array{float, float, float, float}}>  $earlier
+     * @param  array{count: int, area: float, bounds: array{float, float, float, float}}  $hole
      */
     protected function fits(Collection $earlier, array $hole): bool
     {

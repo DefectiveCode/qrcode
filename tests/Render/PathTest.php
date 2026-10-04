@@ -11,8 +11,10 @@ use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Close;
 use DefectiveCode\QrCode\Render\Curve;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Quadrant;
 use DefectiveCode\QrCode\Render\Operation;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
 
 class PathTest extends TestCase
 {
@@ -80,6 +82,66 @@ class PathTest extends TestCase
         ], $clockwise->operations());
         $this->assertGreaterThan(0, $this->area($clockwise));
         $this->assertLessThan(0, $this->area($counterClockwise));
+    }
+
+    public function testItDrawsARoundedRectangleWithNoRadiiAsARectangle(): void
+    {
+        $this->assertEquals((new Path)->rectangle(1, 2, 3, 4)->operations(), (new Path)->roundedRectangle(1, 2, 3, 4)->operations());
+        $this->assertEquals((new Path)->rectangle(1, 2, 3, 4, clockwise: false)->operations(), (new Path)->roundedRectangle(1, 2, 3, 4, clockwise: false)->operations());
+    }
+
+    public function testItRoundsOnlyTheCornersGivenARadius(): void
+    {
+        $handle = 0.5 * (1 - 0.5522847498307936);
+        $clockwise = (new Path)->roundedRectangle(0, 0, 2, 2, topLeft: 0.5, bottomRight: 0.5);
+        $counterClockwise = (new Path)->roundedRectangle(0, 0, 2, 2, topLeft: 0.5, bottomRight: 0.5, clockwise: false);
+
+        $this->assertEquals([
+            new Move(0, 0.5),
+            new Curve(0, $handle, $handle, 0, 0.5, 0),
+            new Line(2, 0),
+            new Line(2, 1.5),
+            new Curve(2, 2 - $handle, 2 - $handle, 2, 1.5, 2),
+            new Line(0, 2),
+            new Close,
+        ], $clockwise->operations());
+        $this->assertGreaterThan(0, $this->area($clockwise));
+        $this->assertLessThan(0, $this->area($counterClockwise));
+        $this->assertTrue(SvgPath::of($counterClockwise)->contains(1.95, 0.05));
+        $this->assertFalse(SvgPath::of($counterClockwise)->contains(0.05, 0.05));
+        $this->assertFalse(SvgPath::of($counterClockwise)->contains(1.95, 1.95));
+    }
+
+    #[DataProvider('fillets')]
+    public function testItDrawsAClockwiseFilletIntoEachCorner(Quadrant $quadrant, float $x, float $y): void
+    {
+        $fillet = (new Path)->fillet(3, 3, $quadrant, 0.5);
+
+        $this->assertGreaterThan(0, $this->area($fillet));
+        $this->assertTrue(SvgPath::of($fillet)->contains($x, $y));
+        $this->assertFalse(SvgPath::of($fillet)->contains(3.5, 3.5));
+        $this->assertFalse(SvgPath::of($fillet)->contains(7 - $x, 7 - $y));
+    }
+
+    /**
+     * @return array<string, array{Quadrant, float, float}>
+     */
+    public static function fillets(): array
+    {
+        return [
+            'top left' => [Quadrant::TopLeft, 3.05, 3.05],
+            'top right' => [Quadrant::TopRight, 3.95, 3.05],
+            'bottom right' => [Quadrant::BottomRight, 3.95, 3.95],
+            'bottom left' => [Quadrant::BottomLeft, 3.05, 3.95],
+        ];
+    }
+
+    public function testItDrawsAPolygonThroughItsPoints(): void
+    {
+        $diamond = (new Path)->polygon([[1, 0], [2, 1], [1, 2], [0, 1]]);
+
+        $this->assertEquals([new Move(1, 0), new Line(2, 1), new Line(1, 2), new Line(0, 1), new Close], $diamond->operations());
+        $this->assertSame(4.0, $this->area($diamond));
     }
 
     protected function shape(): Path
