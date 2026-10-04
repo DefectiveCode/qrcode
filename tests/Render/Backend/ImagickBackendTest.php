@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
+use Imagick;
+use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
@@ -11,17 +13,31 @@ use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Render\Formats\Eps;
+use DefectiveCode\QrCode\Render\Formats\Gif;
 use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\ModuleShape;
+use DefectiveCode\QrCode\Render\Formats\Avif;
+use DefectiveCode\QrCode\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Render\Formats\Tiff;
+use DefectiveCode\QrCode\Render\Formats\WebP;
+use DefectiveCode\QrCode\Render\ImageRenderer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use DefectiveCode\QrCode\Render\Backend\ImagickBackend;
+use DefectiveCode\QrCode\Render\Formats\TiffCompression;
 
 class ImagickBackendTest extends TestCase
 {
@@ -122,5 +138,150 @@ class ImagickBackendTest extends TestCase
     public function testItPaintsGradientsAtTheirAnalyticColour(Gradient $gradient): void
     {
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::deltas(new ImagickBackend, $gradient)));
+    }
+
+    #[Group('imagick')]
+    #[DataProvider('formats')]
+    public function testItWritesEachFormatWithModuleCentreParity(Format $format): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 2));
+
+        if (! (new ImagickBackend)->supports($format)) {
+            $this->expectException(UnsupportedFormat::class);
+        }
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), $this->centres($matrix, new Style, $format));
+    }
+
+    #[Group('imagick')]
+    public function testItCompressesPngByLevel(): void
+    {
+        $this->assertGreaterThan(strlen((new ImagickBackend)->draw(Raster::circle(), new Png(9))), strlen((new ImagickBackend)->draw(Raster::circle(), new Png(0))));
+    }
+
+    #[Group('imagick')]
+    public function testItShrinksJpegAtLowerQuality(): void
+    {
+        $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new Jpeg(95))), strlen((new ImagickBackend)->draw(Raster::circle(), new Jpeg(20))));
+    }
+
+    #[Group('imagick')]
+    public function testItWritesAProgressiveJpegOnlyWhenAsked(): void
+    {
+        $this->assertStringContainsString("\xFF\xC2", (new ImagickBackend)->draw(Raster::circle(), new Jpeg(progressive: true)));
+        $this->assertStringNotContainsString("\xFF\xC2", (new ImagickBackend)->draw(Raster::circle(), new Jpeg));
+    }
+
+    #[Group('imagick')]
+    public function testItWritesLosslessWebPByDefault(): void
+    {
+        $webp = (new ImagickBackend)->draw(Raster::circle(), new WebP);
+
+        $this->assertSame('VP8L', substr($webp, 12, 4));
+        $this->assertLessThanOrEqual(1, max(0, ...array_map(fn (int $png, int $lossless) => abs($png - $lossless), $this->pixels((new ImagickBackend)->draw(Raster::circle(), new Png)), $this->pixels($webp))));
+    }
+
+    #[Group('imagick')]
+    public function testItWritesLossyWebPWhenGivenAQuality(): void
+    {
+        $low = (new ImagickBackend)->draw(Raster::circle(), new WebP(20));
+
+        $this->assertStringNotContainsString('VP8L', $low);
+
+        if (Imagick::getVersion()['versionNumber'] < 0x700) {
+            return;
+        }
+
+        $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new WebP(95))), strlen($low));
+    }
+
+    #[Group('imagick')]
+    public function testItShrinksAvifAtLowerQuality(): void
+    {
+        if (! (new ImagickBackend)->supports(new Avif)) {
+            $this->expectException(UnsupportedFormat::class);
+        }
+
+        $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new Avif(95))), strlen((new ImagickBackend)->draw(Raster::circle(), new Avif(20))));
+    }
+
+    #[Group('imagick')]
+    public function testItCompressesTiffWithDeflate(): void
+    {
+        $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new Tiff(TiffCompression::None))), strlen((new ImagickBackend)->draw(Raster::circle(), new Tiff)));
+    }
+
+    #[Group('imagick')]
+    #[DataProvider('resolutions')]
+    public function testItWritesTheDpi(Format $format): void
+    {
+        $this->assertEqualsWithDelta(300.0, $this->dpi((new ImagickBackend)->draw(Raster::circle(), $format)), 1.0);
+    }
+
+    #[Group('imagick')]
+    #[DataProvider('vectors')]
+    public function testItThrowsForVectorFormats(Format $format): void
+    {
+        $this->assertFalse((new ImagickBackend)->supports($format));
+
+        $this->expectException(UnsupportedFormat::class);
+        $this->expectExceptionMessage(sprintf("ImagickBackend can't write %s on this system.", strtoupper($format->name())));
+
+        (new ImagickBackend)->draw(Raster::circle(), $format);
+    }
+
+    /**
+     * @return array<string, array{Format}>
+     */
+    public static function formats(): array
+    {
+        return collect([new Png, new Jpeg, new Gif, new WebP, new Avif, new Tiff, new Bmp])->mapWithKeys(fn (Format $format) => [$format->name() => [$format]])->all();
+    }
+
+    /**
+     * @return array<string, array{Format}>
+     */
+    public static function resolutions(): array
+    {
+        return collect([new Png(dpi: 300), new Jpeg(dpi: 300), new Tiff(dpi: 300)])->mapWithKeys(fn (Format $format) => [$format->name() => [$format]])->all();
+    }
+
+    /**
+     * @return array<string, array{Format}>
+     */
+    public static function vectors(): array
+    {
+        return ['eps' => [new Eps], 'svg' => [new Svg]];
+    }
+
+    protected function centres(Matrix $matrix, Style $style, Format $format): string
+    {
+        $extent = (new Composer)->compose($matrix, $style)->extent;
+        $image = Raster::decode((new ImageRenderer(new ImagickBackend, $format))->render($matrix, $style));
+
+        return Raster::grid($matrix->size, fn (int $x, int $y) => Raster::isDark(
+            $image,
+            (int) (($x + $style->margin + 0.5) * $style->size / $extent),
+            (int) (($y + $style->margin + 0.5) * $style->size / $extent),
+        ));
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected function pixels(string $bytes): array
+    {
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+
+        return $image->exportImagePixels(0, 0, $image->getImageWidth(), $image->getImageHeight(), 'RGBA', Imagick::PIXEL_CHAR);
+    }
+
+    protected function dpi(string $bytes): float
+    {
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+
+        return $image->getImageResolution()['x'] * ($image->getImageUnits() === Imagick::RESOLUTION_PIXELSPERCENTIMETER ? 2.54 : 1.0);
     }
 }
