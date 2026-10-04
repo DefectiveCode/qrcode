@@ -22,6 +22,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install libvips
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips42t64
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:

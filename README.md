@@ -61,7 +61,25 @@ docker compose run --rm -w /app/native dev sh -c 'cargo test && cargo clippy --a
 docker compose run --rm dev cargo run --release --manifest-path native/Cargo.toml --bin fixtures
 ```
 
-The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`. The host can't load the container's Linux library, so run host tests with `composer test -- --exclude-group native`.
+The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`.
+
+PNG renders with GD by default. Imagick and libvips (through `jcupitt/vips`, which needs `ffi.enable=1`) are optional engines; pick one by registering it:
+
+```php
+use DefectiveCode\QrCode\Render\Backend\VipsBackend;
+use DefectiveCode\QrCode\Render\ImageRenderer;
+use DefectiveCode\QrCode\Render\Renderers;
+
+Renderers::register('png', new ImageRenderer(new VipsBackend));
+```
+
+The Docker `dev` image and CI provide GD, Imagick and libvips, so the `imagick` and `vips` test groups run only there:
+
+```sh
+docker compose run --rm dev composer test -- --group imagick,vips
+```
+
+The host can't load the container's Linux library or the optional engines, so run host tests with `composer test -- --exclude-group imagick,vips,native`.
 
 `QRCODE_ENCODER` selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY` overrides the library path, which defaults to `native/target/release/`.
 
