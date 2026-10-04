@@ -13,4 +13,9 @@ class InvalidColor extends InvalidArgumentException
     {
         return new self(sprintf('The color channels must be between 0 and 255 (%d, %d, %d, %d).', $color->red, $color->green, $color->blue, $color->alpha));
     }
+
+    public static function hex(string $hex): self
+    {
+        return new self(sprintf('The hex color must be #rgb, #rrggbb or #rrggbbaa (%s).', $hex));
+    }
 }
