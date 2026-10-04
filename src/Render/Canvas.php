@@ -27,8 +27,8 @@ readonly class Canvas
     /**
      * @return array{int, int, int}
      */
-    public function symbol(): array
+    public function symbol(int $scale = 1): array
     {
-        return [$this->margin, $this->margin, $this->extent - 2 * $this->margin];
+        return [$this->margin * $scale, $this->margin * $scale, ($this->extent - 2 * $this->margin) * $scale];
     }
 }

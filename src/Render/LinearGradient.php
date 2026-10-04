@@ -27,8 +27,9 @@ readonly class LinearGradient extends Gradient
     {
         $cos = cos(deg2rad($this->angle));
         $sin = sin(deg2rad($this->angle));
-        $length = (abs($cos) + abs($sin)) / hypot($cos / $width, $sin / $height);
+        $spread = abs($cos) + abs($sin);
+        $length = $spread / hypot($cos / $width, $sin / $height);
 
-        return [$length, $cos / $width / (abs($cos) + abs($sin)) * $length, $sin / $height / (abs($cos) + abs($sin)) * $length];
+        return [$length, $cos / $width / $spread * $length, $sin / $height / $spread * $length];
     }
 }

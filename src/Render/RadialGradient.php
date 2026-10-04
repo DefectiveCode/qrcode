@@ -8,6 +8,10 @@ use DefectiveCode\QrCode\Exceptions\InvalidGradient;
 
 readonly class RadialGradient extends Gradient
 {
+    protected const float MAX_CENTER = 1000.0;
+
+    protected const float MIN_RADIUS = 0.001;
+
     /**
      * @param  list<Stop>  $stops
      */
@@ -20,7 +24,7 @@ readonly class RadialGradient extends Gradient
     ) {
         parent::__construct($stops, $space);
 
-        if (! (is_finite($this->centerX) && is_finite($this->centerY) && $this->radius > 0 && is_finite($this->radius))) {
+        if (! (abs($this->centerX) <= self::MAX_CENTER && abs($this->centerY) <= self::MAX_CENTER && $this->radius >= self::MIN_RADIUS && is_finite($this->radius))) {
             throw InvalidGradient::circle($this->centerX, $this->centerY, $this->radius);
         }
     }

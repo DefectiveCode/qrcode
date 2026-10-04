@@ -104,7 +104,7 @@ class ImagickBackend implements Backend
             return $mask;
         }
 
-        [$x, $y, $size] = array_map(fn (int $value) => $value * $scale, $canvas->symbol());
+        [$x, $y, $size] = $canvas->symbol($scale);
         $gradient = $paint->space === Space::Symbol
             ? $this->gradient($paint, $right - $left, $bottom - $top, [$x - $left, $y - $top, $size, $size])
             : $this->tiles($layer->path, $paint, $scale, $bounds);

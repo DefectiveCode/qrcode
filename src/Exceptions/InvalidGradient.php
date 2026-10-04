@@ -25,6 +25,6 @@ class InvalidGradient extends InvalidArgumentException
 
     public static function circle(float $centerX, float $centerY, float $radius): self
     {
-        return new self(sprintf('A radial gradient needs a finite centre and a finite radius above 0 (%g, %g, %g).', $centerX, $centerY, $radius));
+        return new self(sprintf('A radial gradient needs a centre within 1000 of the box and a finite radius of at least 0.001 (%g, %g, %g).', $centerX, $centerY, $radius));
     }
 }

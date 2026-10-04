@@ -61,14 +61,9 @@ class Raster
         return new Canvas(270, 9, Color::white(), [new Layer($eye->outer()->translate(1, 1), Color::black()), new Layer($eye->inner()->translate(1, 1), Color::black())]);
     }
 
-    public static function lone(ModuleShape $shape): Canvas
+    public static function modules(ModuleShape $shape, string ...$rows): Canvas
     {
-        return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern('#'))), Color::black())]);
-    }
-
-    public static function joined(ModuleShape $shape): Canvas
-    {
-        return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern('##.', '#.#', '..#'))), Color::black())]);
+        return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern(...$rows))), Color::black())]);
     }
 
     /**

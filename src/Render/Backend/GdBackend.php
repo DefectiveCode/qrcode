@@ -72,15 +72,15 @@ class GdBackend implements Backend
     {
         $image = $this->image($pixels, $pixels, $this->color($canvas->background));
         $scratch = $this->image($pixels, $pixels, self::TRANSPARENT);
-        [$x, $y, $size] = array_map(fn (int $value) => $value * $scale, $canvas->symbol());
+        [$x, $y, $size] = $canvas->symbol($scale);
 
         imagealphablending($image, true);
 
         collect($canvas->layers)
-            ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => $run->every(fn (Layer $previous) => serialize($previous->paint) === serialize($layer->paint)))
+            ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => serialize($run->last()?->paint) === serialize($layer->paint))
             ->each(function (Collection $run) use ($image, $scratch, $pixels, $scale, $x, $y, $size): void {
                 $paint = $run->firstOrFail()->paint;
-                $tile = $paint instanceof Gradient && $paint->space === Space::Symbol ? $this->gradient($paint, $pixels, $pixels, [$x, $y, $size, $size]) : null;
+                $tile = $paint instanceof Gradient && $paint->space === Space::Symbol ? $this->gradient($paint, $pixels, $pixels, [$x, $y, $size, $size], $this->clip($run, $pixels, $scale)) : null;
 
                 $run->each(function (Layer $layer) use ($image, $scratch, $tile, $pixels, $scale): void {
                     $this->layer($scratch, $layer, $tile, $pixels, $scale);
@@ -130,22 +130,22 @@ class GdBackend implements Backend
      */
     protected function shapes(GdImage $scratch, Path $path, Gradient $paint, int $pixels, int $scale): void
     {
-        $canvas = $this->image($pixels, $pixels, self::TRANSPARENT);
+        $source = $this->image($pixels, $pixels, self::TRANSPARENT);
         $shapes = $path->shapes()->map(fn (Path $shape) => [$shape, $shape->box($scale)])->collect();
         $tiles = $shapes
             ->keyBy(fn (array $shape) => "{$shape[1][2]}x{$shape[1][3]}")
             ->map(function (array $shape) use ($paint, $scale): GdImage {
                 [, , $width, $height] = $shape[0]->box($scale);
 
-                return $this->gradient($paint, $width, $height, [0, 0, $width, $height]);
+                return $this->gradient($paint, $width, $height, [0, 0, $width, $height], [0, 0, $width - 1, $height - 1]);
             });
 
-        imagesettile($scratch, $canvas);
+        imagesettile($scratch, $source);
 
-        $shapes->each(function (array $shape) use ($scratch, $canvas, $tiles, $scale): void {
+        $shapes->each(function (array $shape) use ($scratch, $source, $tiles, $scale): void {
             [$outline, [$left, $top, $width, $height]] = $shape;
 
-            imagecopy($canvas, $tiles["{$width}x{$height}"], $left, $top, 0, 0, $width, $height);
+            imagecopy($source, $tiles["{$width}x{$height}"], $left, $top, 0, 0, $width, $height);
             $this->fill($scratch, $outline, $scale, IMG_COLOR_TILED);
         });
 
@@ -156,10 +156,13 @@ class GdBackend implements Backend
      * @param  int<1, max>  $width
      * @param  int<1, max>  $height
      * @param  array{float|int, float|int, float|int, float|int}  $box
+     * @param  array{int, int, int, int}  $clip
      */
-    protected function gradient(Gradient $paint, int $width, int $height, array $box): GdImage
+    protected function gradient(Gradient $paint, int $width, int $height, array $box, array $clip): GdImage
     {
-        $image = $this->image($width, $height, $this->color($paint->colorAt(1.0)));
+        $image = $this->image($width, $height, self::TRANSPARENT);
+
+        imagesetclip($image, ...$clip);
 
         if ($paint instanceof LinearGradient) {
             $this->bands($image, $paint, $box);
@@ -206,16 +209,16 @@ class GdBackend implements Backend
     protected function rings(GdImage $image, RadialGradient $paint, array $box): void
     {
         [$x, $y, $width, $height] = $box;
-        [$right, $bottom] = [imagesx($image), imagesy($image)];
+        [$left, $top, $right, $bottom] = array_map(fn (int $edge, int $offset) => $edge + $offset, imagegetclip($image), [0, 0, 1, 1]);
         [$centreX, $centreY] = [$x + $paint->centerX * $width, $y + $paint->centerY * $height];
         [$radiusX, $radiusY] = [$paint->radius * $width, $paint->radius * $height];
         $steps = (int) max(self::STEPS, min(self::RINGS, ceil(max($radiusX, $radiusY))));
-        $far = max(array_map(fn (array $corner) => hypot(($corner[0] - $centreX) / $radiusX, ($corner[1] - $centreY) / $radiusY), [[0, 0], [$right, 0], [0, $bottom], [$right, $bottom]]));
-        $near = hypot((max(0, min($right, $centreX)) - $centreX) / $radiusX, (max(0, min($bottom, $centreY)) - $centreY) / $radiusY);
+        $far = max(array_map(fn (array $corner) => hypot(($corner[0] - $centreX) / $radiusX, ($corner[1] - $centreY) / $radiusY), [[$left, $top], [$right, $top], [$left, $bottom], [$right, $bottom]]));
+        $near = hypot((max($left, min($right, $centreX)) - $centreX) / $radiusX, (max($top, min($bottom, $centreY)) - $centreY) / $radiusY);
         $outer = (int) min($steps, max(0, ceil($far * $steps - 0.5)));
         $inner = (int) max(0, ceil($near * $steps - 0.5));
 
-        imagefilledrectangle($image, 0, 0, $right - 1, $bottom - 1, $this->color($paint->colorAt($outer / $steps)));
+        imagefilledrectangle($image, $left, $top, $right - 1, $bottom - 1, $this->color($paint->colorAt($outer / $steps)));
 
         if ($outer <= $inner) {
             return;
@@ -229,6 +232,23 @@ class GdBackend implements Backend
                 (int) round($centreY - 0.5 + $point[1] * $radiusY * ($step + 0.5) / $steps),
             ], $unit)), $this->color($paint->colorAt($step / $steps)));
         });
+    }
+
+    /**
+     * @param  Collection<int, Layer>  $run
+     * @param  int<1, max>  $pixels
+     * @return array{int, int, int, int}
+     */
+    protected function clip(Collection $run, int $pixels, int $scale): array
+    {
+        $bounds = $run->reduce(fn (Path $path, Layer $layer) => $path->append($layer->path), new Path)->bounds();
+
+        return [
+            (int) max(0, min($pixels - 1, floor($bounds[0] * $scale))),
+            (int) max(0, min($pixels - 1, floor($bounds[1] * $scale))),
+            (int) max(0, min($pixels - 1, ceil($bounds[2] * $scale))),
+            (int) max(0, min($pixels - 1, ceil($bounds[3] * $scale))),
+        ];
     }
 
     protected function guard(Path $path): void

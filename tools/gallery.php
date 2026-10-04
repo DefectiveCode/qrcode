@@ -73,13 +73,13 @@ $translucent = [
 ];
 
 $gradients = [
-    'linear-0' => ['Linear gradient at 0°', fn (Space $space) => [new LinearGradient($two[0], 0.0, $space), "new LinearGradient({$two[1]}, 0.0, Space::{$space->name})"]],
-    'linear-45' => ['Linear gradient at 45°', fn (Space $space) => [new LinearGradient($two[0], 45.0, $space), "new LinearGradient({$two[1]}, 45.0, Space::{$space->name})"]],
-    'linear-90' => ['Linear gradient at 90°', fn (Space $space) => [new LinearGradient($two[0], 90.0, $space), "new LinearGradient({$two[1]}, 90.0, Space::{$space->name})"]],
-    'linear-315' => ['Linear gradient at 315°', fn (Space $space) => [new LinearGradient($two[0], 315.0, $space), "new LinearGradient({$two[1]}, 315.0, Space::{$space->name})"]],
-    'radial' => ['Radial gradient', fn (Space $space) => [new RadialGradient($two[0], space: $space), "new RadialGradient({$two[1]}, space: Space::{$space->name})"]],
-    'three-stop' => ['Three-stop linear gradient at 45°', fn (Space $space) => [new LinearGradient($three[0], 45.0, $space), "new LinearGradient({$three[1]}, 45.0, Space::{$space->name})"]],
-    'translucent' => ['Translucent linear gradient at 45°', fn (Space $space) => [new LinearGradient($translucent[0], 45.0, $space), "new LinearGradient({$translucent[1]}, 45.0, Space::{$space->name})"]],
+    'linear-0' => ['Linear gradient at 0°', fn (Space $space) => ['paint' => new LinearGradient($two[0], 0.0, $space), 'php' => "new LinearGradient({$two[1]}, 0.0, Space::{$space->name})"]],
+    'linear-45' => ['Linear gradient at 45°', fn (Space $space) => ['paint' => new LinearGradient($two[0], 45.0, $space), 'php' => "new LinearGradient({$two[1]}, 45.0, Space::{$space->name})"]],
+    'linear-90' => ['Linear gradient at 90°', fn (Space $space) => ['paint' => new LinearGradient($two[0], 90.0, $space), 'php' => "new LinearGradient({$two[1]}, 90.0, Space::{$space->name})"]],
+    'linear-315' => ['Linear gradient at 315°', fn (Space $space) => ['paint' => new LinearGradient($two[0], 315.0, $space), 'php' => "new LinearGradient({$two[1]}, 315.0, Space::{$space->name})"]],
+    'radial' => ['Radial gradient', fn (Space $space) => ['paint' => new RadialGradient($two[0], space: $space), 'php' => "new RadialGradient({$two[1]}, space: Space::{$space->name})"]],
+    'three-stop' => ['Three-stop linear gradient at 45°', fn (Space $space) => ['paint' => new LinearGradient($three[0], 45.0, $space), 'php' => "new LinearGradient({$three[1]}, 45.0, Space::{$space->name})"]],
+    'translucent' => ['Translucent linear gradient at 45°', fn (Space $space) => ['paint' => new LinearGradient($translucent[0], 45.0, $space), 'php' => "new LinearGradient({$translucent[1]}, 45.0, Space::{$space->name})"]],
 ];
 
 $module = new DotModule;
@@ -96,11 +96,11 @@ $entries = [
             'style' => new Style(300, module: $modules[$combination[0]][0], eye: new Eye($frames[$combination[1]][0], $balls[$combination[2]][0])),
         ]),
     ...collect($gradients)
-        ->flatMap(fn (array $gradient, string $slug) => collect(Space::cases())->map(fn (Space $space) => [$space, ...$gradient[1]($space)])->map(fn (array $paint) => [
-            'slug' => "{$slug}-".strtolower($paint[0]->name),
-            'description' => "{$gradient[0]} in Space::{$paint[0]->name} on dot modules with a rounded frame and circle ball",
-            'php' => sprintf($styled, "new Fill({$paint[2]})"),
-            'style' => new Style(300, module: $module, eye: $eye, fill: new Fill($paint[1])),
+        ->flatMap(fn (array $gradient, string $slug) => collect(Space::cases())->map(fn (Space $space) => ['space' => $space, ...$gradient[1]($space)])->map(fn (array $variant) => [
+            'slug' => "{$slug}-".strtolower($variant['space']->name),
+            'description' => "{$gradient[0]} in Space::{$variant['space']->name} on dot modules with a rounded frame and circle ball",
+            'php' => sprintf($styled, "new Fill({$variant['php']})"),
+            'style' => new Style(300, module: $module, eye: $eye, fill: new Fill($variant['paint'])),
         ])),
     [
         'slug' => 'per-corner-eyes',

@@ -47,18 +47,18 @@ class GdBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'shapes')]
     public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::lone($shape))));
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'))));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::lone($shape)))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '#')))), 0.03 * $vips);
     }
 
     #[Group('vips')]
     #[DataProviderExternal(Raster::class, 'joins')]
     public function testItInksJoinedShapedModulesLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::joined($shape))));
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'))));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::joined($shape)))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#')))), 0.03 * $vips);
     }
 
     /**
