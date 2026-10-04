@@ -16,18 +16,30 @@ use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 
 class ImagickBackend implements Backend
 {
     protected const int LOOKUP = 256;
 
-    public function draw(Canvas $canvas): string
+    public function supports(Format $format): bool
     {
+        return $format instanceof Png;
+    }
+
+    public function draw(Canvas $canvas, Format $format): string
+    {
+        if (! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
         $locale = (string) setlocale(LC_NUMERIC, '0');
 
         setlocale(LC_NUMERIC, 'C');

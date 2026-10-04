@@ -18,6 +18,8 @@ use DefectiveCode\QrCode\Render\DotModule;
 use DefectiveCode\QrCode\Render\CircleBall;
 use DefectiveCode\QrCode\Render\SquareBall;
 use DefectiveCode\QrCode\Render\CircleFrame;
+use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
@@ -157,10 +159,10 @@ $entries = [
 ];
 
 $engines = [
-    'svg' => ['svg', new ImageRenderer(new SvgBackend)],
-    'vips' => ['png', new ImageRenderer(new VipsBackend)],
-    'imagick' => ['png', new ImageRenderer(new ImagickBackend)],
-    'gd' => ['png', new ImageRenderer(new GdBackend)],
+    'svg' => ['svg', new ImageRenderer(new SvgBackend, new Svg)],
+    'vips' => ['png', new ImageRenderer(new VipsBackend, new Png)],
+    'imagick' => ['png', new ImageRenderer(new ImagickBackend, new Png)],
+    'gd' => ['png', new ImageRenderer(new GdBackend, new Png)],
 ];
 
 $matrix = (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium));

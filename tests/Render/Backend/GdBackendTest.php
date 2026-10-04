@@ -16,6 +16,7 @@ use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
@@ -47,18 +48,18 @@ class GdBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'shapes')]
     public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'))));
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'), new Png)));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '#')))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '#'), new Png))), 0.03 * $vips);
     }
 
     #[Group('vips')]
     #[DataProviderExternal(Raster::class, 'joins')]
     public function testItInksJoinedShapedModulesLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'))));
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png)));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#')))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png))), 0.03 * $vips);
     }
 
     /**
@@ -68,7 +69,7 @@ class GdBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'scales')]
     public function testItInksOneModuleToItsArea(int $size, int $extent): void
     {
-        $image = Raster::image((new GdBackend)->draw(new Canvas($size, $extent, Color::white(), [new Layer((new Path)->rectangle(2, 2, 1, 1), Color::black())])));
+        $image = Raster::image((new GdBackend)->draw(new Canvas($size, $extent, Color::white(), [new Layer((new Path)->rectangle(2, 2, 1, 1), Color::black())]), new Png));
 
         $this->assertEqualsWithDelta(($size / $extent) ** 2, Raster::ink($image), 0.03 * ($size / $extent) ** 2);
     }
@@ -96,14 +97,14 @@ class GdBackendTest extends TestCase
         $this->expectException(UnsupportedShape::class);
         $this->expectExceptionMessage("GD can't draw this path; use the Imagick or libvips engine");
 
-        (new GdBackend)->draw(Raster::shape($path));
+        (new GdBackend)->draw(Raster::shape($path), new Png);
     }
 
     public function testItRejectsASubpathWithFewerThanThreePoints(): void
     {
         $this->expectException(UnsupportedShape::class);
 
-        (new GdBackend)->draw(new Canvas(100, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 8, 8)->move(3, 3)->line(4, 4)->close(), Color::black())]));
+        (new GdBackend)->draw(new Canvas(100, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 8, 8)->move(3, 3)->line(4, 4)->close(), Color::black())]), new Png);
     }
 
     public function testItRejectsAPaintItCannotDraw(): void
@@ -116,7 +117,7 @@ class GdBackendTest extends TestCase
             {
                 return [];
             }
-        })]));
+        })]), new Png);
     }
 
     #[DataProviderExternal(Gradients::class, 'cases')]

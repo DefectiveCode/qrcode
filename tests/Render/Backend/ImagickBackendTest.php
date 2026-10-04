@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
@@ -53,9 +54,9 @@ class ImagickBackendTest extends TestCase
     public function testItInksOneModuleLikeLibvips(int $size, int $extent): void
     {
         $canvas = new Canvas($size, $extent, Color::white(), [new Layer((new Path)->rectangle(2, 2, 1, 1), Color::black())]);
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw($canvas)));
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw($canvas, new Png)));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw($canvas))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw($canvas, new Png))), 0.03 * $vips);
     }
 
     #[Group('imagick')]
@@ -63,9 +64,9 @@ class ImagickBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'shapes')]
     public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'))));
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'), new Png)));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '#')))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '#'), new Png))), 0.03 * $vips);
     }
 
     #[Group('imagick')]
@@ -73,9 +74,9 @@ class ImagickBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'joins')]
     public function testItInksJoinedShapedModulesLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'))));
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png)));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#')))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png))), 0.03 * $vips);
     }
 
     #[Group('imagick')]

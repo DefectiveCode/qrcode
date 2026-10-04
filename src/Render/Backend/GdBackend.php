@@ -16,12 +16,15 @@ use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
 use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 
 class GdBackend implements Backend
 {
@@ -35,8 +38,17 @@ class GdBackend implements Backend
 
     protected const int SIDES = 360;
 
-    public function draw(Canvas $canvas): string
+    public function supports(Format $format): bool
     {
+        return $format instanceof Png;
+    }
+
+    public function draw(Canvas $canvas, Format $format): string
+    {
+        if (! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
         $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
         $image = $this->composite($canvas, $pixels, $scale);

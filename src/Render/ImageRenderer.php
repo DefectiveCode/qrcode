@@ -9,10 +9,12 @@ use DefectiveCode\QrCode\Render\Backend\Backend;
 
 readonly class ImageRenderer implements Renderer
 {
-    public function __construct(protected Backend $backend) {}
+    public function __construct(protected Backend $backend, protected Format $format) {}
 
     public function render(Matrix $matrix, Style $style): string
     {
-        return $this->backend->draw((new Composer)->compose($matrix, $style));
+        $canvas = (new Composer)->compose($matrix, $style);
+
+        return $this->backend->draw($this->format->opaque() ? $canvas->opaque() : $canvas, $this->format);
     }
 }
