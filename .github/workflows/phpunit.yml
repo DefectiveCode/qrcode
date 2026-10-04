@@ -39,6 +39,9 @@ jobs:
         env:
           fail-fast: true
 
+      - name: Print ImageMagick version
+        run: php -r 'echo Imagick::getVersion()["versionString"], PHP_EOL;'
+
       - name: Setup problem matchers
         run: |
           echo "::add-matcher::${{ runner.tool_cache }}/php.json"

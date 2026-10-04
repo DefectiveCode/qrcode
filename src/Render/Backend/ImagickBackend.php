@@ -153,8 +153,13 @@ class ImagickBackend implements Backend
             $image->setOption($option, $value);
         });
         $image->newPseudoImage($width, $height, $paint instanceof LinearGradient ? 'gradient:black-white' : 'radial-gradient:black-white');
-        $image->setImageAlphaChannel(Imagick::ALPHACHANNEL_COPY);
-        $image->clutImage($this->lookup($paint), Imagick::CHANNEL_ALL);
+        $lookup = $this->lookup($paint);
+        $alpha = clone $lookup;
+        $alpha->setImageAlphaChannel(Imagick::ALPHACHANNEL_EXTRACT);
+        $opacity = clone $image;
+        $opacity->clutImage($alpha, Imagick::CHANNEL_DEFAULT);
+        $image->clutImage($lookup, Imagick::CHANNEL_DEFAULT);
+        $image->compositeImage($opacity, Imagick::COMPOSITE_COPYOPACITY, 0, 0);
 
         return $image;
     }
