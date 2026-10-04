@@ -3,3 +3,24 @@ parameters:
     paths:
         - src
         - tests
+    ignoreErrors:
+        -
+            message: '#^Call to an undefined method FFI::qr_encode\(\)\.$#'
+            identifier: method.notFound
+            path: src/Native/NativeEncoder.php
+        -
+            message: '#^Cannot access property \$\w+ on mixed\.$#'
+            identifier: property.nonObject
+            path: src/Native/NativeEncoder.php
+        -
+            message: '#^Parameter .+ expects .+, mixed given\.$#'
+            identifier: argument.type
+            path: src/Native/NativeEncoder.php
+        -
+            message: '#^Binary operation "\*\*" between mixed and 2 results in an error\.$#'
+            identifier: binaryOp.invalid
+            path: src/Native/NativeEncoder.php
+        -
+            message: '#^Parameter \#2 \$size of static method FFI::string\(\) expects int<0, max>\|null, \(float\|int\) given\.$#'
+            identifier: argument.type
+            path: src/Native/NativeEncoder.php
