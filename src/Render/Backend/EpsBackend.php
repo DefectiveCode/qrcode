@@ -36,7 +36,11 @@ class EpsBackend implements Backend
 
     public function draw(Canvas $canvas, Format $format): string
     {
-        return $format instanceof Eps ? implode("\n", [
+        if (! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
+        return implode("\n", [
             '%!PS-Adobe-3.0 EPSF-3.0',
             sprintf('%%%%BoundingBox: 0 0 %d %d', $canvas->size, $canvas->size),
             '%%LanguageLevel: 3',
@@ -45,7 +49,7 @@ class EpsBackend implements Backend
             $this->background($canvas),
             ...array_map(fn (Layer $layer) => $this->layer($layer, $canvas), $canvas->layers),
             '%%EOF',
-        ]) : throw UnsupportedFormat::on($this, $format);
+        ]);
     }
 
     protected function background(Canvas $canvas): string
@@ -59,10 +63,13 @@ class EpsBackend implements Backend
 
         return match (true) {
             $paint instanceof Color => implode("\n", [$this->commands($layer->path), $this->color($this->over($paint, $canvas->background)), 'fill']),
-            $paint instanceof Gradient && $paint->space === Space::Shape => $layer->path->shapes()
-                ->map(fn (Path $shape) => $this->shading($shape, $paint, $canvas))
-                ->implode("\n"),
-            $paint instanceof Gradient => $this->shading($layer->path, $paint, $canvas),
+            $paint instanceof Gradient && $paint->space === Space::Shape => implode("\n", [
+                '1 dict begin',
+                "/S {$this->shading($paint, $canvas->background)} def",
+                ...$layer->path->shapes()->map(fn (Path $shape) => $this->shade($shape, $paint, $canvas, 'S'))->all(),
+                'end',
+            ]),
+            $paint instanceof Gradient => $this->shade($layer->path, $paint, $canvas, $this->shading($paint, $canvas->background)),
             default => throw UnsupportedPaint::for($paint),
         };
     }
@@ -78,20 +85,27 @@ class EpsBackend implements Backend
         return $gradient->space === Space::Symbol ? [$x, $y, $size, $size] : [$left, $top, $right - $left, $bottom - $top];
     }
 
-    protected function shading(Path $path, Gradient $gradient, Canvas $canvas): string
+    protected function shade(Path $path, Gradient $gradient, Canvas $canvas, string $shading): string
     {
-        $box = $this->box($path, $gradient, $canvas);
+        [$x, $y, $width, $height] = $this->box($path, $gradient, $canvas);
 
         return implode("\n", [
             'gsave',
             $this->commands($path),
             'clip',
-            sprintf('[%s] concat', $this->numbers($box[2], 0, 0, $box[3], $box[0], $box[1])),
+            sprintf('[%s] concat', $this->numbers($width, 0, 0, $height, $x, $y)),
+            "{$shading} shfill",
+            'grestore',
+        ]);
+    }
+
+    protected function shading(Gradient $gradient, Color $background): string
+    {
+        return implode("\n", [
             $this->geometry($gradient),
             sprintf('/Function << /FunctionType 0 /Domain [0 1] /Range [0 1 0 1 0 1] /Size [%d] /BitsPerSample 8 /DataSource <', self::SAMPLES),
-            ...str_split($this->samples($gradient, $canvas->background), self::WRAP),
-            '> >> >> shfill',
-            'grestore',
+            ...str_split($this->samples($gradient, $background), self::WRAP),
+            '> >> >>',
         ]);
     }
 
@@ -109,11 +123,9 @@ class EpsBackend implements Backend
 
     protected function axis(LinearGradient $gradient): string
     {
-        $cos = cos(deg2rad($gradient->angle));
-        $sin = sin(deg2rad($gradient->angle));
-        $half = (abs($cos) + abs($sin)) / 2;
+        [$length, $x, $y] = $gradient->axis(1, 1);
 
-        return $this->numbers(0.5 - $cos * $half, 0.5 - $sin * $half, 0.5 + $cos * $half, 0.5 + $sin * $half);
+        return $this->numbers(0.5 - $x * $length / 2, 0.5 - $y * $length / 2, 0.5 + $x * $length / 2, 0.5 + $y * $length / 2);
     }
 
     protected function samples(Gradient $gradient, Color $background): string

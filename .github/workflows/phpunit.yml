@@ -56,8 +56,7 @@ jobs:
       - name: Print encoder capabilities
         run: |
           php -r 'print_r(gd_info());' || true
-          php -r '$image = new Imagick(); $image->newImage(1, 1, "white"); $image->setImageFormat("avif"); echo "Imagick AVIF blob: ", strlen($image->getImageBlob()), " bytes", PHP_EOL;' || true
-          php -r 'require "vendor/autoload.php"; echo "vips AVIF buffer: ", strlen(Jcupitt\Vips\Image::black(1, 1)->writeToBuffer(".avif", ["compression" => "av1"])), " bytes", PHP_EOL;' || true
+          composer capabilities
           grep -i eps /etc/ImageMagick-6/policy.xml || true
 
       - name: Setup Rust

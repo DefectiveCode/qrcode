@@ -16,8 +16,8 @@ readonly class Jpeg implements Format, Resolution
             throw InvalidFormat::for('quality', $quality, 1, 100);
         }
 
-        if (! ($dpi >= 1 && $dpi <= 65535)) {
-            throw InvalidFormat::for('dpi', $dpi, 1, 65535);
+        if (! ($dpi >= 1 && $dpi <= 32766)) {
+            throw InvalidFormat::for('dpi', $dpi, 1, 32766);
         }
     }
 

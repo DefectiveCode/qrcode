@@ -12,8 +12,8 @@ readonly class Tiff implements Format, Resolution
 {
     public function __construct(public TiffCompression $compression = TiffCompression::Deflate, public int $dpi = 72)
     {
-        if (! ($dpi >= 1 && $dpi <= 65535)) {
-            throw InvalidFormat::for('dpi', $dpi, 1, 65535);
+        if (! ($dpi >= 1 && $dpi <= 32766)) {
+            throw InvalidFormat::for('dpi', $dpi, 1, 32766);
         }
     }
 

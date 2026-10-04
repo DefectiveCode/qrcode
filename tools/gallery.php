@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use DefectiveCode\QrCode\Matrix;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Eye;
@@ -191,24 +192,7 @@ $formatEntries = [
     ],
 ];
 
-$installed = collect([new SvgBackend, new EpsBackend, ...(new class extends Renderers
-{
-    /**
-     * @return list<Backend>
-     */
-    public static function installed(): array
-    {
-        return self::engines();
-    }
-})::installed()])->map(fn (Backend $backend) => $backend::class);
-
-$backends = collect([
-    'svg' => new SvgBackend,
-    'eps' => new EpsBackend,
-    'vips' => new VipsBackend,
-    'imagick' => new ImagickBackend,
-    'gd' => new GdBackend,
-])->filter(fn (Backend $backend) => $installed->contains($backend::class));
+$backends = collect([new SvgBackend, new EpsBackend, ...Renderers::engines()])->keyBy(fn (Backend $backend) => strtolower(Str::before(class_basename($backend), 'Backend')));
 
 $formats = [new Svg, new Png, new Jpeg, new Gif, new WebP, new Avif, new Tiff, new Bmp, new Eps];
 
@@ -248,28 +232,29 @@ function render(Matrix $matrix, array $entry, string $name, array $engine, strin
 
 /**
  * @param  array{slug: string, description: string, php: string, style: Style}  $entry
+ * @param  array{format: Format, name: string, backend: Backend, supported: bool}  $combination
  * @return array{slug: string, format: string, engine: string, seconds: float, result: string, error: ?string}
  */
-function encode(Matrix $matrix, array $entry, Format $format, string $name, Backend $backend, bool $supported, string $directory, bool $ghostscript): array
+function encode(Matrix $matrix, array $entry, array $combination, string $directory, bool $ghostscript): array
 {
-    if (! $supported) {
-        return ['slug' => $entry['slug'], 'format' => $format->name(), 'engine' => $name, 'seconds' => 0.0, 'result' => 'unsupported', 'error' => null];
+    $format = $combination['format'];
+    $record = ['slug' => $entry['slug'], 'format' => $format->name(), 'engine' => $combination['name']];
+
+    if (! $combination['supported']) {
+        return [...$record, 'seconds' => 0.0, 'result' => 'unsupported', 'error' => null];
     }
 
-    $file = "{$entry['slug']}-{$format->name()}-{$name}.{$format->name()}";
+    $file = "{$entry['slug']}-{$format->name()}-{$combination['name']}.{$format->name()}";
     $start = hrtime(true);
 
     try {
-        $image = (new ImageRenderer($backend, $format))->render($matrix, $entry['style']);
-    } catch (Throwable $error) {
-        return ['slug' => $entry['slug'], 'format' => $format->name(), 'engine' => $name, 'seconds' => (hrtime(true) - $start) / 1e9, 'result' => 'failed', 'error' => $error::class.': '.$error->getMessage()];
+        file_put_contents("{$directory}/{$file}", (new ImageRenderer($combination['backend'], $format))->render($matrix, $entry['style']));
+        $error = ! ($format instanceof Eps && $ghostscript) || preview("{$directory}/{$file}") ? null : 'Ghostscript could not rasterize the EPS';
+    } catch (Throwable $exception) {
+        $error = $exception::class.': '.$exception->getMessage();
     }
 
-    $seconds = (hrtime(true) - $start) / 1e9;
-    file_put_contents("{$directory}/{$file}", $image);
-    $previewed = ! ($format instanceof Eps && $ghostscript) || preview("{$directory}/{$file}");
-
-    return ['slug' => $entry['slug'], 'format' => $format->name(), 'engine' => $name, 'seconds' => $seconds, 'result' => $previewed ? $file : 'failed', 'error' => $previewed ? null : 'Ghostscript could not rasterize the EPS'];
+    return [...$record, 'seconds' => (hrtime(true) - $start) / 1e9, 'result' => $error === null ? $file : 'failed', 'error' => $error];
 }
 
 function preview(string $eps): bool
@@ -283,7 +268,7 @@ is_dir($directory) || mkdir($directory, 0755, true);
 
 $renders = collect($entries)->flatMap(fn (array $entry) => collect($engines)->map(fn (array $engine, string $name) => render($matrix, $entry, $name, $engine, $directory))->values());
 
-$encodes = collect($formatEntries)->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination['format'], $combination['name'], $combination['backend'], $combination['supported'], $directory, $ghostscript)));
+$encodes = collect($formatEntries)->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination, $directory, $ghostscript)));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [

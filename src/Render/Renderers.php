@@ -50,6 +50,18 @@ class Renderers
         self::$backends[static::format($format)->name()] = $backend;
     }
 
+    /**
+     * @return list<Backend>
+     */
+    public static function engines(): array
+    {
+        return array_values(array_filter([
+            static::vipsLoads() ? new VipsBackend : null,
+            static::imagickLoaded() ? new ImagickBackend : null,
+            static::gdLoaded() ? new GdBackend : null,
+        ]));
+    }
+
     protected static function renderer(Format $format): Renderer
     {
         return new ImageRenderer(self::$backends[$format->name()] ??= static::backend($format), $format);
@@ -60,18 +72,6 @@ class Renderers
         return collect([new SvgBackend, new EpsBackend, ...static::engines()])
             ->first(fn (Backend $backend) => $backend->supports($format))
             ?? throw UnsupportedFormat::anywhere($format);
-    }
-
-    /**
-     * @return list<Backend>
-     */
-    protected static function engines(): array
-    {
-        return array_values(array_filter([
-            static::vipsLoads() ? new VipsBackend : null,
-            static::imagickLoaded() ? new ImagickBackend : null,
-            static::gdLoaded() ? new GdBackend : null,
-        ]));
     }
 
     protected static function format(string $format): Format

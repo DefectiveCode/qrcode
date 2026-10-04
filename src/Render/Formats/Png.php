@@ -16,8 +16,8 @@ readonly class Png implements Format, Resolution
             throw InvalidFormat::for('compression', $compression, 0, 9);
         }
 
-        if (! ($dpi >= 1 && $dpi <= 65535)) {
-            throw InvalidFormat::for('dpi', $dpi, 1, 65535);
+        if (! ($dpi >= 1 && $dpi <= 32766)) {
+            throw InvalidFormat::for('dpi', $dpi, 1, 32766);
         }
     }
 

@@ -55,23 +55,23 @@ Renderers::engine('avif', new GdBackend);
 
 `jpg` and `tif` are aliases. An unknown name throws `UnknownFormat`, and a setting outside its range throws `InvalidFormat`.
 
-| Format | Settings (default)                                                              | Transparency |
-| ------ | ------------------------------------------------------------------------------- | ------------ |
-| `Png`  | `compression` 0–9 (6), `dpi` (72)                                               | kept         |
-| `Jpeg` | `quality` 1–100 (90), `progressive` (false), `dpi` (72)                         | flattened    |
-| `WebP` | `quality` 1–100, or `null` for lossless (null)                                  | kept         |
-| `Avif` | `quality` 1–100 (80), `effort` 0–9 (4)                                          | kept         |
-| `Gif`  | `dither` (false)                                                                | flattened    |
-| `Tiff` | `compression` `TiffCompression::Deflate`, `Lzw` or `None` (Deflate), `dpi` (72) | kept         |
-| `Bmp`  | none                                                                            | flattened    |
-| `Svg`  | none                                                                            | kept         |
-| `Eps`  | none                                                                            | flattened    |
+| Format | Settings (default)                                                                      | Transparency |
+| ------ | --------------------------------------------------------------------------------------- | ------------ |
+| `Png`  | `compression` 0–9 (6), `dpi` 1–32766 (72)                                               | kept         |
+| `Jpeg` | `quality` 1–100 (90), `progressive` (false), `dpi` 1–32766 (72)                         | flattened    |
+| `WebP` | `quality` 1–100, or `null` for lossless (null)                                          | kept         |
+| `Avif` | `quality` 1–100 (80), `effort` 0–9 (4)                                                  | kept         |
+| `Gif`  | `dither` (false)                                                                        | flattened    |
+| `Tiff` | `compression` `TiffCompression::Deflate`, `Lzw` or `None` (Deflate), `dpi` 1–32766 (72) | kept         |
+| `Bmp`  | none                                                                                    | flattened    |
+| `Svg`  | none                                                                                    | kept         |
+| `Eps`  | none                                                                                    | flattened    |
 
 JPEG, GIF, BMP and EPS have no transparency, so they flatten onto an opaque copy of the background colour. A transparent background turns solid, and translucent ink is blended over it, so a code never turns black or disappears.
 
-`size` is always pixels, and `dpi` only labels the file for print. A 600 px code at 300 dpi prints 2 in wide, so pick the size as inches × dpi. EPS is vector, with a BoundingBox of `size` points.
+`size` is always pixels, and `dpi` only labels the file for print. A 600 px code at 300 dpi prints 2 in wide, so pick the size as inches × dpi. WebP can't be larger than 16,383 px. EPS is vector, with a BoundingBox of `size` points.
 
-Each format renders on the first installed engine that can really write it: libvips, then Imagick, then GD. SVG and EPS are written by the package itself. `Renderers::engine()` pins an engine for one format, and an engine that can't write it throws `UnsupportedFormat`.
+Each format renders on the first installed engine that can really write it: libvips, then Imagick, then GD. SVG and EPS are written by the package itself. `Renderers::engines()` lists the installed engines in that order. `Renderers::engine()` pins an engine for one format, and an engine that can't write it throws `UnsupportedFormat`.
 
 | Format | libvips                             | Imagick                                                             | GD                   | Built in     |
 | ------ | ----------------------------------- | ------------------------------------------------------------------- | -------------------- | ------------ |
@@ -134,7 +134,7 @@ Renderers::register('png', new ImageRenderer(new VipsBackend, new Png));
 
 GD throws `UnsupportedShape` for a subpath with fewer than three points, a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths.
 
-GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px, so raise `memory_limit` above PHP's default 128M before GD renders larger than about 3,000 px. Running out of memory is a fatal error, not an exception.
+GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px, so raise `memory_limit` above PHP's default 128M before GD renders larger than about 2,500 px. GIF and BMP need more memory than PNG. Running out of memory is a fatal error, not an exception.
 
 The Docker `dev` image and CI provide GD, Imagick, libvips and Ghostscript, so the `imagick`, `vips` and `eps` test groups run only there:
 
