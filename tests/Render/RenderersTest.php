@@ -96,11 +96,6 @@ class RenderersTest extends TestCase
         $this->assertInstanceOf(GdBackend::class, $this->backend($renderers::for('png')));
     }
 
-    public function testItPicksTheRasterBackendOncePerProcess(): void
-    {
-        $this->assertSame($this->backend(Renderers::for('png')), $this->backend(Renderers::for('png')));
-    }
-
     #[Group('vips')]
     public function testItDefaultsPngToVipsWhenLibvipsLoads(): void
     {

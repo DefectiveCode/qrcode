@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Render;
 
-use InvalidArgumentException;
+use DefectiveCode\QrCode\Exceptions\InvalidColor;
 
 readonly class Color implements Paint
 {
     public function __construct(public int $red, public int $green, public int $blue, public int $alpha = 255)
     {
         if (collect([$red, $green, $blue, $alpha])->contains(fn (int $channel) => $channel < 0 || $channel > 255)) {
-            throw new InvalidArgumentException(sprintf('The color channels must be between 0 and 255 (%d, %d, %d, %d).', $red, $green, $blue, $alpha));
+            throw InvalidColor::for($this);
         }
     }
 

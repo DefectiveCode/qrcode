@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
-use DefectiveCode\QrCode\Matrix;
-use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -17,9 +15,11 @@ use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 class SvgBackendTest extends TestCase
 {
@@ -42,7 +42,23 @@ class SvgBackendTest extends TestCase
         $style = new Style;
         $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style))));
 
-        $this->assertSame($this->grid($matrix), $this->rasterize($paths, $style->margin, $matrix->size));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
+    }
+
+    public function testItDrawsTheCurveOfACircle(): void
+    {
+        $path = SvgPath::all((new SvgBackend)->draw(Raster::circle()))[0];
+
+        $this->assertTrue($path->contains(Raster::INSIDE, Raster::INSIDE));
+        $this->assertFalse($path->contains(Raster::OUTSIDE, Raster::OUTSIDE));
+    }
+
+    #[DataProviderExternal(Raster::class, 'drawable')]
+    public function testItFillsHoleContractShapes(Path $path, string $expected): void
+    {
+        $svg = SvgPath::all((new SvgBackend)->draw(Raster::shape($path)))[0];
+
+        $this->assertSame($expected, collect(Raster::POINTS)->map(fn (array $point) => $svg->contains($point[0], $point[1]) ? '#' : '.')->implode(''));
     }
 
     public function testItRejectsAPaintItCannotDraw(): void
@@ -58,30 +74,5 @@ class SvgBackendTest extends TestCase
     public static function versions(): array
     {
         return ['v1' => [1], 'v7' => [7], 'v40' => [40]];
-    }
-
-    protected function grid(Matrix $matrix): string
-    {
-        return $matrix->rows()->map(fn (Collection $row) => $row->map(fn (bool $dark) => $dark ? '#' : '.')->implode(''))->implode("\n");
-    }
-
-    /**
-     * @param  Collection<int, SvgPath>  $paths
-     */
-    protected function rasterize(Collection $paths, int $margin, int $size): string
-    {
-        return collect(range(0, $size - 1))
-            ->map(fn (int $y) => $this->row($paths->map(fn (SvgPath $path) => $path->crossing($y + $margin + 0.5)), $y + $margin + 0.5, $margin, $size))
-            ->implode("\n");
-    }
-
-    /**
-     * @param  Collection<int, SvgPath>  $paths
-     */
-    protected function row(Collection $paths, float $centreY, int $margin, int $size): string
-    {
-        return collect(range(0, $size - 1))
-            ->map(fn (int $x) => $paths->contains(fn (SvgPath $path) => $path->contains($x + $margin + 0.5, $centreY)) ? '#' : '.')
-            ->implode('');
     }
 }

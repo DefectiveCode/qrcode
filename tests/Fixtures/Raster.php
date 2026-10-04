@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Tests\Fixtures;
+
+use Closure;
+use GdImage;
+use PHPUnit\Framework\Assert;
+use DefectiveCode\QrCode\Matrix;
+use DefectiveCode\QrCode\Render\Path;
+use DefectiveCode\QrCode\Render\Color;
+use DefectiveCode\QrCode\Render\Layer;
+use DefectiveCode\QrCode\Render\Style;
+use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\Backend\Backend;
+
+class Raster
+{
+    public const float INSIDE = 5 + 4 * 0.9 * M_SQRT1_2;
+
+    public const float OUTSIDE = 5 + 4 * 1.1 * M_SQRT1_2;
+
+    public const array POINTS = [[2, 2], [7, 7], [13, 13], [20, 20], [33, 33], [7, 33]];
+
+    public static function circle(): Canvas
+    {
+        return new Canvas(300, 10, Color::white(), [new Layer((new Path)->circle(5, 5, 4), Color::black())]);
+    }
+
+    public static function shape(Path $path): Canvas
+    {
+        return new Canvas(200, 40, Color::white(), [new Layer($path, Color::black())]);
+    }
+
+    /**
+     * @return array{bool, bool}
+     */
+    public static function curve(Backend $backend): array
+    {
+        $image = self::image($backend->draw(self::circle()));
+
+        return [self::isDark($image, (int) (self::INSIDE * 30), (int) (self::INSIDE * 30)), self::isDark($image, (int) (self::OUTSIDE * 30), (int) (self::OUTSIDE * 30))];
+    }
+
+    public static function holes(Backend $backend, Path $path): string
+    {
+        $image = self::image($backend->draw(self::shape($path)));
+
+        return collect(self::POINTS)->map(fn (array $point) => self::isDark($image, $point[0] * 5, $point[1] * 5) ? '#' : '.')->implode('');
+    }
+
+    public static function centres(Backend $backend, Matrix $matrix, Style $style): string
+    {
+        $canvas = (new Composer)->compose($matrix, $style);
+        $image = self::image($backend->draw($canvas));
+
+        Assert::assertSame([$style->size, $style->size], [imagesx($image), imagesy($image)]);
+
+        return self::grid($matrix->size, fn (int $x, int $y) => self::isDark(
+            $image,
+            (int) (($x + $style->margin + 0.5) * $style->size / $canvas->extent),
+            (int) (($y + $style->margin + 0.5) * $style->size / $canvas->extent),
+        ));
+    }
+
+    public static function image(string $png): GdImage
+    {
+        $image = imagecreatefromstring($png);
+
+        Assert::assertInstanceOf(GdImage::class, $image);
+
+        return $image;
+    }
+
+    public static function isDark(GdImage $image, int $x, int $y): bool
+    {
+        return self::red($image, $x, $y) < 128;
+    }
+
+    public static function ink(GdImage $image): float
+    {
+        return collect(range(0, imagesy($image) - 1))->sum(fn (int $y) => collect(range(0, imagesx($image) - 1))->sum(fn (int $x) => (255 - self::red($image, $x, $y)) / 255));
+    }
+
+    /**
+     * @param  Closure(int, int): bool  $dark
+     */
+    public static function grid(int $size, Closure $dark): string
+    {
+        return collect(range(0, $size - 1))
+            ->map(fn (int $y) => collect(range(0, $size - 1))->map(fn (int $x) => $dark($x, $y) ? '#' : '.')->implode(''))
+            ->implode("\n");
+    }
+
+    /**
+     * @return array<string, array{Path, string}>
+     */
+    public static function drawable(): array
+    {
+        return [
+            'A: a ring with a reversed hole' => [(new Path)->rectangle(4, 4, 32, 32)->rectangle(11, 11, 18, 18, false), '.#..##'],
+            'B: a ring with a hole in the same direction' => [(new Path)->rectangle(4, 4, 32, 32)->rectangle(11, 11, 18, 18), '.#####'],
+            'E: three nested squares' => [(new Path)->rectangle(4, 4, 32, 32)->rectangle(10, 10, 20, 20)->rectangle(16, 16, 8, 8), '.#####'],
+            'F: two overlapping squares' => [(new Path)->rectangle(4, 4, 21, 21)->rectangle(15, 15, 21, 21), '.####.'],
+            'two holes in one outline' => [(new Path)->rectangle(4, 4, 32, 32)->rectangle(6, 6, 3, 3, false)->rectangle(17, 17, 6, 6, false), '..#.##'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Path}>
+     */
+    public static function undrawable(): array
+    {
+        return [
+            'C: a lone reversed square' => [(new Path)->rectangle(11, 11, 18, 18, false)],
+            'D: the hole before its outline' => [(new Path)->rectangle(11, 11, 18, 18, false)->rectangle(4, 4, 32, 32)],
+            'a hole outside its outline' => [(new Path)->rectangle(4, 4, 10, 10)->rectangle(20, 20, 10, 10, false)],
+            'a hole across an earlier outline' => [(new Path)->rectangle(4, 4, 21, 21)->rectangle(15, 15, 21, 21)->rectangle(17, 17, 6, 6, false)],
+            'overlapping holes in one outline' => [(new Path)->rectangle(1, 1, 8, 8)->rectangle(2, 2, 4, 4, false)->rectangle(4, 4, 4, 4, false)],
+        ];
+    }
+
+    /**
+     * @return array<string, array{int, int}>
+     */
+    public static function sizes(): array
+    {
+        return [
+            'v1 at 100' => [1, 100],
+            'v1 at 301' => [1, 301],
+            'v1 at 1000' => [1, 1000],
+            'v7 at 301' => [7, 301],
+            'v7 at 1000' => [7, 1000],
+            'v40 at 1000' => [40, 1000],
+        ];
+    }
+
+    /**
+     * @return array<string, array{int<1, max>, int<1, max>}>
+     */
+    public static function scales(): array
+    {
+        return [
+            '1 px per module' => [33, 33],
+            '2 px per module' => [66, 33],
+            '9.09 px per module' => [300, 33],
+        ];
+    }
+
+    protected static function red(GdImage $image, int $x, int $y): int
+    {
+        $index = imagecolorat($image, $x, $y);
+
+        Assert::assertIsInt($index);
+
+        return imagecolorsforindex($image, $index)['red'];
+    }
+}

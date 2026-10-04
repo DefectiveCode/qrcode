@@ -5,20 +5,18 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Render;
 
 use DefectiveCode\QrCode\Matrix;
-use Illuminate\Support\Collection;
-use DefectiveCode\QrCode\Render\Line;
-use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
-use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
-use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\SquareEye;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
+use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
 
 class ComposerTest extends TestCase
 {
@@ -38,11 +36,27 @@ class ComposerTest extends TestCase
     {
         $matrix = $this->matrix($version);
         $style = new Style;
+        $paths = collect((new Composer)->compose($matrix, $style)->layers)->map(fn (Layer $layer) => SvgPath::of($layer->path));
 
-        $this->assertSame(
-            $matrix->rows()->map(fn (Collection $row) => $row->map(fn (bool $dark) => $dark ? '#' : '.')->implode(''))->implode("\n"),
-            $this->rasterize((new Composer)->compose($matrix, $style), $style->margin, $matrix->size),
-        );
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
+    }
+
+    public function testItTurnsEachEyeToFaceItsCorner(): void
+    {
+        $matrix = $this->matrix(1);
+        $style = new Style(eye: new class extends SquareEye
+        {
+            public function inner(): Path
+            {
+                return (new Path)->rectangle(2, 2, 3, 1)->rectangle(2, 3, 1, 1);
+            }
+        });
+        $paths = collect((new Composer)->compose($matrix, $style)->layers)->map(fn (Layer $layer) => SvgPath::of($layer->path));
+        $eye = fn (int $left, int $top) => Raster::grid(7, fn (int $x, int $y) => $paths->contains(fn (SvgPath $path) => $path->contains($left + $x + $style->margin + 0.5, $top + $y + $style->margin + 0.5)));
+
+        $this->assertSame("#######\n#.....#\n#.###.#\n#.#...#\n#.....#\n#.....#\n#######", $eye(0, 0));
+        $this->assertSame("#######\n#.....#\n#..##.#\n#...#.#\n#...#.#\n#.....#\n#######", $eye($matrix->size - 7, 0));
+        $this->assertSame("#######\n#.....#\n#.#...#\n#.#...#\n#.##..#\n#.....#\n#######", $eye(0, $matrix->size - 7));
     }
 
     /**
@@ -56,56 +70,5 @@ class ComposerTest extends TestCase
     protected function matrix(int $version): Matrix
     {
         return (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
-    }
-
-    protected function rasterize(Canvas $canvas, int $margin, int $size): string
-    {
-        $layers = collect($canvas->layers)->map(fn (Layer $layer) => $this->edges($layer->path));
-
-        return collect(range(0, $size - 1))
-            ->map(fn (int $y) => $this->row($layers, $y + $margin + 0.5, $margin, $size))
-            ->implode("\n");
-    }
-
-    /**
-     * @param  Collection<int, Collection<int, array{float, float, float, float}>>  $layers
-     */
-    protected function row(Collection $layers, float $centreY, int $margin, int $size): string
-    {
-        $crossing = $layers->map(fn (Collection $edges) => $edges->filter(fn (array $edge) => ($edge[1] <= $centreY) !== ($edge[3] <= $centreY)));
-
-        return collect(range(0, $size - 1))
-            ->map(fn (int $x) => $crossing->contains(fn (Collection $edges) => $this->winding($edges, $x + $margin + 0.5, $centreY) !== 0) ? '#' : '.')
-            ->implode('');
-    }
-
-    /**
-     * @param  Collection<int, array{float, float, float, float}>  $edges
-     */
-    protected function winding(Collection $edges, float $centreX, float $centreY): int
-    {
-        return $edges
-            ->filter(fn (array $edge) => $centreX < $edge[0] + ($centreY - $edge[1]) * ($edge[2] - $edge[0]) / ($edge[3] - $edge[1]))
-            ->sum(fn (array $edge) => $edge[3] > $edge[1] ? 1 : -1);
-    }
-
-    /**
-     * @return Collection<int, array{float, float, float, float}>
-     */
-    protected function edges(Path $path): Collection
-    {
-        return collect($path->operations())
-            ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
-            ->flatMap(fn (Collection $subpath) => $this->polygon($subpath->flatMap(fn (Operation $operation) => $operation instanceof Move || $operation instanceof Line ? [[$operation->x, $operation->y]] : [])->values()))
-            ->values();
-    }
-
-    /**
-     * @param  Collection<int, array{float, float}>  $points
-     * @return Collection<int, array{float, float, float, float}>
-     */
-    protected function polygon(Collection $points): Collection
-    {
-        return $points->map(fn (array $point, int $index) => [...$point, ...$points[($index + 1) % $points->count()]]);
     }
 }

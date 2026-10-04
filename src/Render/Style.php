@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Render;
 
-use InvalidArgumentException;
+use DefectiveCode\QrCode\Exceptions\InvalidStyle;
 
 readonly class Style
 {
@@ -22,7 +22,7 @@ readonly class Style
         public Fill $fill = new Fill,
     ) {
         if ($size < 1 || $margin < 0) {
-            throw new InvalidArgumentException(sprintf('The style size must be at least 1 and the margin at least 0 (%d, %d).', $size, $margin));
+            throw InvalidStyle::for($size, $margin);
         }
 
         $this->size = $size;

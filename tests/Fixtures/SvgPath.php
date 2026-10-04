@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Fixtures;
 
+use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\Render\Line;
+use DefectiveCode\QrCode\Render\Move;
+use DefectiveCode\QrCode\Render\Path;
+use DefectiveCode\QrCode\Render\Curve;
+use DefectiveCode\QrCode\Render\Operation;
+
 readonly class SvgPath
 {
     protected const int SEGMENTS = 16;
@@ -33,6 +40,26 @@ readonly class SvgPath
         )['edges']);
     }
 
+    public static function of(Path $path): self
+    {
+        return self::parse(collect($path->operations())->map(fn (Operation $operation) => match (true) {
+            $operation instanceof Move => "M{$operation->x} {$operation->y}",
+            $operation instanceof Line => "L{$operation->x} {$operation->y}",
+            $operation instanceof Curve => "C{$operation->x1} {$operation->y1} {$operation->x2} {$operation->y2} {$operation->x} {$operation->y}",
+            default => 'Z',
+        })->implode(''));
+    }
+
+    /**
+     * @param  Collection<int, self>  $paths
+     */
+    public static function rasterize(Collection $paths, int $margin, int $size): string
+    {
+        return collect(range(0, $size - 1))
+            ->map(fn (int $y) => self::row($paths->map(fn (self $path) => $path->crossing($y + $margin + 0.5)), $y + $margin + 0.5, $margin, $size))
+            ->implode("\n");
+    }
+
     public function crossing(float $y): self
     {
         return new self(array_values(array_filter($this->edges, fn (array $edge) => ($edge[1] <= $y) !== ($edge[3] <= $y))));
@@ -43,6 +70,16 @@ readonly class SvgPath
         return collect($this->crossing($y)->edges)
             ->filter(fn (array $edge) => $x < $edge[0] + ($y - $edge[1]) * ($edge[2] - $edge[0]) / ($edge[3] - $edge[1]))
             ->reduce(fn (int $winding, array $edge) => $winding + ($edge[3] > $edge[1] ? 1 : -1), 0) !== 0;
+    }
+
+    /**
+     * @param  Collection<int, self>  $paths
+     */
+    protected static function row(Collection $paths, float $centreY, int $margin, int $size): string
+    {
+        return collect(range(0, $size - 1))
+            ->map(fn (int $x) => $paths->contains(fn (self $path) => $path->contains($x + $margin + 0.5, $centreY)) ? '#' : '.')
+            ->implode('');
     }
 
     /**
