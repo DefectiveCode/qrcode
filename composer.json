@@ -45,6 +45,7 @@
     ],
     "test": "vendor/bin/phpunit",
     "lint": "vendor/bin/pint",
-    "analyse": "vendor/bin/phpstan analyse"
+    "analyse": "vendor/bin/phpstan analyse",
+    "gallery": "@php tools/gallery.php"
   }
 }
