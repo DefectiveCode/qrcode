@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
-use GdImage;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
@@ -168,7 +167,15 @@ class GdBackendTest extends TestCase
 
     public function testItWritesLosslessWebPByDefault(): void
     {
-        $this->assertSame(self::pixels(Raster::image($this->draw(self::canvas(100), new Png))), self::pixels(Raster::image($this->draw(self::canvas(100), new WebP))));
+        $this->assertSame(Raster::pixels(Raster::image($this->draw(self::canvas(100), new Png))), Raster::pixels(Raster::image($this->draw(self::canvas(100), new WebP))));
+    }
+
+    public function testItKeepsAWhiteGifBackgroundUntinted(): void
+    {
+        [$red, $green, $blue] = Raster::rgb(Raster::image($this->draw(self::canvas(), new Gif)), 0, 0);
+
+        $this->assertSame([$red, $red], [$green, $blue]);
+        $this->assertGreaterThanOrEqual(254, $red);
     }
 
     #[DataProvider('resolutions')]
@@ -232,14 +239,6 @@ class GdBackendTest extends TestCase
     protected static function canvas(int $size = 301): Canvas
     {
         return (new Composer)->compose(self::matrix(), new Style(size: $size));
-    }
-
-    /**
-     * @return array<int, int|false>
-     */
-    protected static function pixels(GdImage $image): array
-    {
-        return collect(range(0, imagesy($image) - 1))->flatMap(fn (int $y) => collect(range(0, imagesx($image) - 1))->map(fn (int $x) => imagecolorat($image, $x, $y)))->values()->all();
     }
 
     protected function draw(Canvas $canvas, Format $format): string

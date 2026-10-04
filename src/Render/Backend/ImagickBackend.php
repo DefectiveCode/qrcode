@@ -41,9 +41,9 @@ class ImagickBackend implements Backend
     public function supports(Format $format): bool
     {
         try {
-            $this->encode($this->image(1, 1, new ImagickPixel('white')), $format);
+            $bytes = $this->encode($this->image(1, 1, new ImagickPixel('transparent')), $format);
 
-            return true;
+            return ! $format instanceof Avif || $this->transparent($bytes);
         } catch (UnsupportedFormat) {
             return false;
         }
@@ -51,6 +51,10 @@ class ImagickBackend implements Backend
 
     public function draw(Canvas $canvas, Format $format): string
     {
+        if ($format instanceof Avif && ! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
         $locale = (string) setlocale(LC_NUMERIC, '0');
 
         setlocale(LC_NUMERIC, 'C');
@@ -82,9 +86,23 @@ class ImagickBackend implements Backend
         collect($this->defines($format))->each(function (string $value, string $key) use ($image): void {
             $image->setOption($key, $value);
         });
-        $blob = $this->blob($this->quality($this->resolution($image, $format), $format), $format);
+        $blob = $this->blob($this->settings($this->resolution($image, $format), $format), $format);
 
         return $blob !== '' ? $blob : throw UnsupportedFormat::on($this, $format);
+    }
+
+    protected function transparent(string $bytes): bool
+    {
+        if (function_exists('imagecreatefromavif')) {
+            $image = imagecreatefromstring($bytes);
+
+            return $image !== false && (imagecolorat($image, 0, 0) >> 24 & 0x7F) > 63;
+        }
+
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+
+        return $image->getImagePixelColor(0, 0)->getColorValue(Imagick::COLOR_ALPHA) < 0.5;
     }
 
     protected function blob(Imagick $image, Format $format): string
@@ -122,7 +140,7 @@ class ImagickBackend implements Backend
         return $image;
     }
 
-    protected function quality(Imagick $image, Format $format): Imagick
+    protected function settings(Imagick $image, Format $format): Imagick
     {
         match (true) {
             $format instanceof Jpeg => $this->compress($image, $format->quality)->setInterlaceScheme($format->progressive ? Imagick::INTERLACE_PLANE : Imagick::INTERLACE_NO),

@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
 use Imagick;
 use DefectiveCode\QrCode\Render\Eye;
+use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -27,6 +28,7 @@ use DefectiveCode\QrCode\Render\Formats\Avif;
 use DefectiveCode\QrCode\Render\Formats\Jpeg;
 use DefectiveCode\QrCode\Render\Formats\Tiff;
 use DefectiveCode\QrCode\Render\Formats\WebP;
+use DefectiveCode\QrCode\Render\ImageRenderer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
@@ -175,7 +177,7 @@ class ImagickBackendTest extends TestCase
         $webp = (new ImagickBackend)->draw(Raster::circle(), new WebP);
 
         $this->assertSame('VP8L', substr($webp, 12, 4));
-        $this->assertLessThanOrEqual(1, max(0, ...array_map(fn (int $png, int $lossless) => abs($png - $lossless), $this->pixels((new ImagickBackend)->draw(Raster::circle(), new Png)), $this->pixels($webp))));
+        $this->assertLessThanOrEqual(1, max(0, ...array_map(fn (int $png, int $lossless) => abs($png - $lossless), Raster::pixels(Raster::decode((new ImagickBackend)->draw(Raster::circle(), new Png))), Raster::pixels(Raster::decode($webp)))));
     }
 
     #[Group('imagick')]
@@ -203,6 +205,20 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
+    public function testItKeepsATransparentAvifBackgroundTransparent(): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 2));
+
+        if (! (new ImagickBackend)->supports(new Avif)) {
+            $this->expectException(UnsupportedFormat::class);
+        }
+
+        $image = Raster::image((new ImageRenderer(new ImagickBackend, new Avif))->render($matrix, new Style(fill: new Fill(background: Color::hex('#ffffff00')))));
+
+        $this->assertSame(127, imagecolorat($image, 0, 0) >> 24 & 0x7F);
+    }
+
+    #[Group('imagick')]
     public function testItCompressesTiffWithDeflate(): void
     {
         $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new Tiff(TiffCompression::None))), strlen((new ImagickBackend)->draw(Raster::circle(), new Tiff)));
@@ -212,7 +228,7 @@ class ImagickBackendTest extends TestCase
     #[DataProvider('resolutions')]
     public function testItWritesTheDpi(Format $format): void
     {
-        $this->assertEqualsWithDelta(300.0, $this->dpi((new ImagickBackend)->draw(Raster::circle(), $format)), 1.0);
+        $this->assertEqualsWithDelta([300.0, 300.0], Raster::dpi((new ImagickBackend)->draw(Raster::circle(), $format)), 1.0);
     }
 
     #[Group('imagick')]
@@ -249,24 +265,5 @@ class ImagickBackendTest extends TestCase
     public static function vectors(): array
     {
         return ['eps' => [new Eps], 'svg' => [new Svg]];
-    }
-
-    /**
-     * @return list<int>
-     */
-    protected function pixels(string $bytes): array
-    {
-        $image = new Imagick;
-        $image->readImageBlob($bytes);
-
-        return $image->exportImagePixels(0, 0, $image->getImageWidth(), $image->getImageHeight(), 'RGBA', Imagick::PIXEL_CHAR);
-    }
-
-    protected function dpi(string $bytes): float
-    {
-        $image = new Imagick;
-        $image->readImageBlob($bytes);
-
-        return $image->getImageResolution()['x'] * ($image->getImageUnits() === Imagick::RESOLUTION_PIXELSPERCENTIMETER ? 2.54 : 1.0);
     }
 }

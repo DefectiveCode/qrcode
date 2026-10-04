@@ -43,7 +43,11 @@ class VipsBackend implements Backend
 
     protected function resolution(Image $image, Format $format): Image
     {
-        return $format instanceof Resolution ? $image->copy(['xres' => $format->dpi / 25.4, 'yres' => $format->dpi / 25.4]) : $image;
+        if (! $format instanceof Resolution) {
+            return $image;
+        }
+
+        return $image->copy(['xres' => $format->dpi / 25.4, 'yres' => $format->dpi / 25.4]);
     }
 
     /**

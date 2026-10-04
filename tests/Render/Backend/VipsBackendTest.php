@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
-use GdImage;
-use Imagick;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Style;
@@ -125,7 +123,7 @@ class VipsBackendTest extends TestCase
     #[Group('vips')]
     public function testItWritesLosslessWebPByDefault(): void
     {
-        $this->assertSame($this->pixels(Raster::decode((new VipsBackend)->draw(Raster::circle(), new Png))), $this->pixels(Raster::decode((new VipsBackend)->draw(Raster::circle(), new WebP))));
+        $this->assertSame(Raster::pixels(Raster::decode((new VipsBackend)->draw(Raster::circle(), new Png))), Raster::pixels(Raster::decode((new VipsBackend)->draw(Raster::circle(), new WebP))));
     }
 
     #[Group('imagick')]
@@ -133,12 +131,7 @@ class VipsBackendTest extends TestCase
     #[DataProvider('resolutions')]
     public function testItWritesTheDpi(Format&Resolution $format): void
     {
-        $image = new Imagick;
-        $image->readImageBlob((new VipsBackend)->draw(Raster::circle(), $format));
-        $scale = $image->getImageUnits() === Imagick::RESOLUTION_PIXELSPERCENTIMETER ? 2.54 : 1.0;
-
-        $this->assertEqualsWithDelta($format->dpi, $image->getImageResolution()['x'] * $scale, 1);
-        $this->assertEqualsWithDelta($format->dpi, $image->getImageResolution()['y'] * $scale, 1);
+        $this->assertEqualsWithDelta([$format->dpi, $format->dpi], Raster::dpi((new VipsBackend)->draw(Raster::circle(), $format)), 1);
     }
 
     #[Group('vips')]
@@ -189,15 +182,5 @@ class VipsBackendTest extends TestCase
             'svg' => [new Svg],
             'eps' => [new Eps],
         ];
-    }
-
-    /**
-     * @return array<int, array{int, int, int}>
-     */
-    protected function pixels(GdImage $image): array
-    {
-        return collect(range(0, imagesy($image) - 1))
-            ->flatMap(fn (int $y) => collect(range(0, imagesx($image) - 1))->map(fn (int $x) => Raster::rgb($image, $x, $y)))
-            ->all();
     }
 }

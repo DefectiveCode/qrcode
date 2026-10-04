@@ -77,22 +77,29 @@ class GdBackend implements Backend
     {
         ob_start();
 
-        $written = match (true) {
-            $format instanceof Png => imagepng($this->resolution($image, $format), null, $format->compression),
-            $format instanceof Jpeg => imagejpeg($this->interlace($this->resolution($image, $format), $format), null, $format->quality),
-            $format instanceof WebP => imagewebp($image, null, $format->quality ?? IMG_WEBP_LOSSLESS),
-            $format instanceof Avif => imageavif($image, null, $format->quality, 10 - $format->effort),
-            $format instanceof Gif => imagegif($this->palette($image, $format)),
-            $format instanceof Bmp => imagebmp($image, null, true),
-            default => false,
-        };
-        $bytes = (string) ob_get_clean();
+        try {
+            $written = match (true) {
+                $format instanceof Png => imagepng($this->resolution($image, $format), null, $format->compression),
+                $format instanceof Jpeg => imagejpeg($this->interlace($this->resolution($image, $format), $format), null, $format->quality),
+                $format instanceof WebP => imagewebp($image, null, $format->quality ?? IMG_WEBP_LOSSLESS),
+                $format instanceof Avif => imageavif($image, null, $format->quality, 10 - $format->effort),
+                $format instanceof Gif => imagegif($this->palette($image, $format)),
+                $format instanceof Bmp => imagebmp($image, null, true),
+                default => false,
+            };
+        } finally {
+            $bytes = (string) ob_get_clean();
+        }
 
         return $written ? $bytes : throw UnsupportedFormat::on($this, $format);
     }
 
-    protected function resolution(GdImage $image, Resolution $format): GdImage
+    protected function resolution(GdImage $image, Format $format): GdImage
     {
+        if (! $format instanceof Resolution) {
+            return $image;
+        }
+
         imageresolution($image, $format->dpi, $format->dpi);
 
         return $image;
@@ -107,9 +114,13 @@ class GdBackend implements Backend
 
     protected function palette(GdImage $image, Gif $format): GdImage
     {
-        imagetruecolortopalette($image, $format->dither, 256);
+        $palette = $this->image(imagesx($image), imagesy($image), self::TRANSPARENT);
 
-        return $image;
+        imagecopy($palette, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+        imagetruecolortopalette($palette, $format->dither, 256);
+        imagecolormatch($image, $palette);
+
+        return $palette;
     }
 
     /**

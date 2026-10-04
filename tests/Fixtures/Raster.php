@@ -98,7 +98,7 @@ class Raster
     {
         $canvas = (new Composer)->compose($matrix, $style);
         $bytes = (new ImageRenderer($backend, $format))->render($matrix, $style);
-        $image = $format instanceof Png ? self::image($bytes) : self::decode($bytes);
+        $image = self::decode($bytes);
 
         Assert::assertSame([$style->size, $style->size], [imagesx($image), imagesy($image)]);
 
@@ -129,6 +129,29 @@ class Raster
         $image->setImageFormat('png');
 
         return self::image($image->getImageBlob());
+    }
+
+    /**
+     * @return array{float, float}
+     */
+    public static function dpi(string $bytes): array
+    {
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+        $scale = $image->getImageUnits() === Imagick::RESOLUTION_PIXELSPERCENTIMETER ? 2.54 : 1.0;
+        $resolution = $image->getImageResolution();
+
+        return [$resolution['x'] * $scale, $resolution['y'] * $scale];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public static function pixels(GdImage $image): array
+    {
+        return collect(range(0, imagesy($image) - 1))
+            ->flatMap(fn (int $y) => collect(range(0, imagesx($image) - 1))->flatMap(fn (int $x) => array_values(self::color($image, $x, $y))))
+            ->all();
     }
 
     public static function isDark(GdImage $image, int $x, int $y): bool
@@ -264,13 +287,21 @@ class Raster
      */
     public static function rgb(GdImage $image, int $x, int $y): array
     {
+        $color = self::color($image, $x, $y);
+
+        return [$color['red'], $color['green'], $color['blue']];
+    }
+
+    /**
+     * @return array{red: int, green: int, blue: int, alpha: int}
+     */
+    protected static function color(GdImage $image, int $x, int $y): array
+    {
         $index = imagecolorat($image, $x, $y);
 
         Assert::assertIsInt($index);
 
-        $color = imagecolorsforindex($image, $index);
-
-        return [$color['red'], $color['green'], $color['blue']];
+        return imagecolorsforindex($image, $index);
     }
 
     protected static function red(GdImage $image, int $x, int $y): int
