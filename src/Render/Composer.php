@@ -18,6 +18,7 @@ class Composer
                 new Layer($style->module->path(ModuleGrid::withoutFinders($matrix))->translate($style->margin, $style->margin), $style->fill->foreground),
                 ...$this->eyes($matrix, $style),
             ],
+            margin: $style->margin,
         );
     }
 
