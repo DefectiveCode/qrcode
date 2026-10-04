@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Render\Backend;
 
-use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Line;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
@@ -41,39 +40,13 @@ class SvgBackend implements Backend
         $fill = $this->paint($layer->paint);
 
         return ($layer->paint instanceof LinearGradient || $layer->paint instanceof RadialGradient) && $layer->paint->space === Space::Shape
-            ? $this->shapes($layer->path)->map(fn (Path $shape) => $this->element($shape, $fill))->implode('')
+            ? $layer->path->shapes()->map(fn (Path $shape) => $this->element($shape, $fill))->implode('')
             : $this->element($layer->path, $fill);
     }
 
     protected function element(Path $path, string $fill): string
     {
         return sprintf('<path d="%s" %s/>', $this->commands($path), $fill);
-    }
-
-    /**
-     * @return Collection<int, Path>
-     */
-    protected function shapes(Path $path): Collection
-    {
-        return collect($path->operations())
-            ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
-            ->chunkWhile(fn (Collection $subpath) => $this->area($subpath) <= 0)
-            ->map(fn (Collection $shape) => new Path($shape->flatMap(fn (Collection $subpath) => $subpath)->values()->all()))
-            ->values();
-    }
-
-    /**
-     * @param  Collection<int, Operation>  $subpath
-     */
-    protected function area(Collection $subpath): float
-    {
-        $points = $subpath->flatMap(fn (Operation $operation) => match (true) {
-            $operation instanceof Move, $operation instanceof Line => [[$operation->x, $operation->y]],
-            $operation instanceof Curve => [[$operation->x1, $operation->y1], [$operation->x2, $operation->y2], [$operation->x, $operation->y]],
-            default => [],
-        })->values();
-
-        return $points->reduce(fn (float $area, array $point, int $index) => $area + $point[0] * $points[($index + 1) % $points->count()][1] - $points[($index + 1) % $points->count()][0] * $point[1], 0.0);
     }
 
     protected function definitions(Canvas $canvas): string

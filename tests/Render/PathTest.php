@@ -144,6 +144,20 @@ class PathTest extends TestCase
         $this->assertSame(4.0, $this->area($diamond));
     }
 
+    public function testItGroupsEachOutlineWithTheHolesThatFollowIt(): void
+    {
+        $ring = (new Path)->rectangle(0, 0, 4, 4)->rectangle(1, 1, 1, 1, false)->rectangle(2, 2, 1, 1, false);
+        $square = (new Path)->rectangle(5, 0, 2, 2);
+
+        $this->assertEquals([$ring, $square], $ring->append($square)->shapes()->all());
+    }
+
+    public function testItMeasuresTheSignedAreaAndBoundsOfItsPoints(): void
+    {
+        $this->assertSame([24.0, -24.0], [(new Path)->rectangle(1, 2, 3, 4)->area(), (new Path)->rectangle(1, 2, 3, 4, false)->area()]);
+        $this->assertSame([3.0, 3.0, 7.0, 7.0], (new Path)->circle(5, 5, 2)->bounds());
+    }
+
     protected function shape(): Path
     {
         return (new Path)->move(0, 0)->line(3, 0)->curve(3, 1, 2, 2, 1, 2)->close();

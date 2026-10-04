@@ -9,16 +9,23 @@ use ImagickDraw;
 use ImagickPixel;
 use DefectiveCode\QrCode\Render\Line;
 use DefectiveCode\QrCode\Render\Move;
+use DefectiveCode\QrCode\Render\Path;
+use DefectiveCode\QrCode\Render\Stop;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Curve;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
+use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\LinearGradient;
+use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 
 class ImagickBackend implements Backend
 {
+    protected const int LOOKUP = 256;
+
     public function draw(Canvas $canvas): string
     {
         $locale = (string) setlocale(LC_NUMERIC, '0');
@@ -38,8 +45,8 @@ class ImagickBackend implements Backend
         $pixels = $canvas->extent * $scale;
         $image = $this->image($pixels, $pixels, $this->pixel($canvas->background));
 
-        collect($canvas->layers)->each(function (Layer $layer) use ($image, $scale, $pixels): void {
-            $this->layer($image, $layer, $scale, $this->bounds($layer, $scale, $pixels));
+        collect($canvas->layers)->each(function (Layer $layer) use ($image, $canvas, $scale, $pixels): void {
+            $this->layer($image, $layer, $canvas, $scale, $this->bounds($layer, $scale, $pixels));
         });
 
         $image->scaleImage($canvas->size, $canvas->size);
@@ -59,7 +66,7 @@ class ImagickBackend implements Backend
     /**
      * @param  array{int, int, int, int}  $bounds
      */
-    protected function layer(Imagick $image, Layer $layer, int $scale, array $bounds): void
+    protected function layer(Imagick $image, Layer $layer, Canvas $canvas, int $scale, array $bounds): void
     {
         [$left, $top, $right, $bottom] = $bounds;
         $fill = $this->pixel($layer->paint);
@@ -82,7 +89,109 @@ class ImagickBackend implements Backend
 
         $mask->drawImage($draw);
         $mask->evaluateImage(Imagick::EVALUATE_THRESHOLDBLACK, Imagick::getQuantum() * $fill->getColorValue(Imagick::COLOR_ALPHA) - 1, Imagick::CHANNEL_ALPHA);
-        $image->compositeImage($mask, Imagick::COMPOSITE_OVER, $left, $top);
+        $image->compositeImage($this->paint($mask, $layer, $canvas, $scale, $bounds), Imagick::COMPOSITE_OVER, $left, $top);
+    }
+
+    /**
+     * @param  array{int, int, int, int}  $bounds
+     */
+    protected function paint(Imagick $mask, Layer $layer, Canvas $canvas, int $scale, array $bounds): Imagick
+    {
+        [$left, $top, $right, $bottom] = $bounds;
+        $paint = $layer->paint;
+        $symbol = ($canvas->extent - 2 * $canvas->margin) * $scale;
+
+        if (! $paint instanceof LinearGradient && ! $paint instanceof RadialGradient) {
+            return $mask;
+        }
+
+        $gradient = $paint->space === Space::Symbol
+            ? $this->gradient($paint, $right - $left, $bottom - $top, [$canvas->margin * $scale - $left, $canvas->margin * $scale - $top, $symbol, $symbol])
+            : $this->tiles($layer->path, $paint, $scale, $bounds);
+
+        $gradient->compositeImage($mask, Imagick::COMPOSITE_DSTIN, 0, 0);
+
+        return $gradient;
+    }
+
+    /**
+     * @param  array{int, int, int, int}  $bounds
+     */
+    protected function tiles(Path $path, LinearGradient|RadialGradient $paint, int $scale, array $bounds): Imagick
+    {
+        [$left, $top, $right, $bottom] = $bounds;
+        $boxes = $path->shapes()->map(fn (Path $shape) => $this->box($shape->bounds(), $scale))->collect();
+        $tiles = $boxes->keyBy(fn (array $box) => "{$box[2]}x{$box[3]}")->map(fn (array $box) => $this->gradient($paint, $box[2], $box[3], [0, 0, $box[2], $box[3]]));
+        $image = $this->image($right - $left, $bottom - $top, new ImagickPixel('transparent'));
+
+        $boxes->each(function (array $box) use ($image, $tiles, $left, $top): void {
+            $image->compositeImage($tiles["{$box[2]}x{$box[3]}"], Imagick::COMPOSITE_COPY, $box[0] - $left, $box[1] - $top);
+        });
+
+        return $image;
+    }
+
+    /**
+     * @param  array{float, float, float, float}  $bounds
+     * @return array{int, int, int<1, max>, int<1, max>}
+     */
+    protected function box(array $bounds, int $scale): array
+    {
+        [$left, $top, $right, $bottom] = array_map(fn (float $value) => (int) round($value * $scale), $bounds);
+
+        return [$left, $top, max(1, $right - $left), max(1, $bottom - $top)];
+    }
+
+    /**
+     * @param  array{float|int, float|int, float|int, float|int}  $box
+     */
+    protected function gradient(LinearGradient|RadialGradient $paint, int $width, int $height, array $box): Imagick
+    {
+        $image = new Imagick;
+
+        collect($this->options($paint, $box))->each(function (string $value, string $option) use ($image): void {
+            $image->setOption($option, $value);
+        });
+        $image->newPseudoImage($width, $height, $paint instanceof LinearGradient ? 'gradient:black-white' : 'radial-gradient:black-white');
+        $image->setImageAlphaChannel(Imagick::ALPHACHANNEL_COPY);
+        $image->clutImage($this->lookup($paint), Imagick::CHANNEL_ALL);
+
+        return $image;
+    }
+
+    /**
+     * @param  array{float|int, float|int, float|int, float|int}  $box
+     * @return array<string, string>
+     */
+    protected function options(LinearGradient|RadialGradient $paint, array $box): array
+    {
+        [$x, $y, $width, $height] = $box;
+
+        if ($paint instanceof RadialGradient) {
+            return [
+                'gradient:center' => sprintf('%F,%F', $x + $paint->centerX * $width - 0.5, $y + $paint->centerY * $height - 0.5),
+                'gradient:radii' => sprintf('%F,%F', $paint->radius * $width, $paint->radius * $height),
+            ];
+        }
+
+        $cos = cos(deg2rad($paint->angle));
+        $sin = sin(deg2rad($paint->angle));
+        $length = (abs($cos) + abs($sin)) / hypot($cos / $width, $sin / $height);
+        $half = [$cos / $width / (abs($cos) + abs($sin)) * $length ** 2 / 2, $sin / $height / (abs($cos) + abs($sin)) * $length ** 2 / 2];
+
+        return ['gradient:vector' => sprintf('%F,%F,%F,%F', $x + $width / 2 - 0.5 - $half[0], $y + $height / 2 - 0.5 - $half[1], $x + $width / 2 - 0.5 + $half[0], $y + $height / 2 - 0.5 + $half[1])];
+    }
+
+    protected function lookup(LinearGradient|RadialGradient $paint): Imagick
+    {
+        $lookup = $this->image(self::LOOKUP, 1, new ImagickPixel('transparent'));
+
+        $lookup->importImagePixels(0, 0, self::LOOKUP, 1, 'RGBA', Imagick::PIXEL_CHAR, collect(range(0, self::LOOKUP - 1))
+            ->map(fn (int $index) => Stop::colorAt($paint->stops, $index / (self::LOOKUP - 1)))
+            ->flatMap(fn (Color $color) => [$color->red, $color->green, $color->blue, $color->alpha])
+            ->all());
+
+        return $lookup;
     }
 
     /**
@@ -90,7 +199,7 @@ class ImagickBackend implements Backend
      */
     protected function bounds(Layer $layer, int $scale, int $pixels): array
     {
-        $bounds = collect($layer->path->operations())->reduce(fn (array $bounds, Operation $operation) => $this->extend($bounds, $operation), [INF, INF, -INF, -INF]);
+        $bounds = $layer->path->bounds();
 
         return [
             (int) max(0, min($pixels, floor($bounds[0] * $scale))),
@@ -98,19 +207,6 @@ class ImagickBackend implements Backend
             (int) max(0, min($pixels, ceil($bounds[2] * $scale))),
             (int) max(0, min($pixels, ceil($bounds[3] * $scale))),
         ];
-    }
-
-    /**
-     * @param  array{float, float, float, float}  $bounds
-     * @return array{float, float, float, float}
-     */
-    protected function extend(array $bounds, Operation $operation): array
-    {
-        return match (true) {
-            $operation instanceof Move, $operation instanceof Line => [min($bounds[0], $operation->x), min($bounds[1], $operation->y), max($bounds[2], $operation->x), max($bounds[3], $operation->y)],
-            $operation instanceof Curve => [min($bounds[0], $operation->x1, $operation->x2, $operation->x), min($bounds[1], $operation->y1, $operation->y2, $operation->y), max($bounds[2], $operation->x1, $operation->x2, $operation->x), max($bounds[3], $operation->y1, $operation->y2, $operation->y)],
-            default => $bounds,
-        };
     }
 
     protected function operation(ImagickDraw $draw, Operation $operation, int $scale): void
@@ -125,8 +221,10 @@ class ImagickBackend implements Backend
 
     protected function pixel(Paint $paint): ImagickPixel
     {
-        return $paint instanceof Color
-            ? new ImagickPixel(sprintf('rgba(%d, %d, %d, %F)', $paint->red, $paint->green, $paint->blue, $paint->alpha / 255))
-            : throw UnsupportedPaint::for($paint);
+        return match (true) {
+            $paint instanceof Color => new ImagickPixel(sprintf('rgba(%d, %d, %d, %F)', $paint->red, $paint->green, $paint->blue, $paint->alpha / 255)),
+            $paint instanceof LinearGradient, $paint instanceof RadialGradient => new ImagickPixel('white'),
+            default => throw UnsupportedPaint::for($paint),
+        };
     }
 }

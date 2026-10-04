@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Render;
 
 use Closure;
+use Illuminate\Support\LazyCollection;
 
 readonly class Path
 {
@@ -21,6 +22,41 @@ readonly class Path
     public function operations(): array
     {
         return $this->operations;
+    }
+
+    /**
+     * @return LazyCollection<int, Path>
+     */
+    public function subpaths(): LazyCollection
+    {
+        return LazyCollection::make($this->operations)
+            ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
+            ->map(fn (LazyCollection $subpath) => new self($subpath->values()->all()));
+    }
+
+    /**
+     * @return LazyCollection<int, Path>
+     */
+    public function shapes(): LazyCollection
+    {
+        return $this->subpaths()
+            ->chunkWhile(fn (Path $subpath) => $subpath->area() <= 0)
+            ->map(fn (LazyCollection $shape) => new self($shape->flatMap(fn (Path $subpath) => $subpath->operations)->values()->all()));
+    }
+
+    public function area(): float
+    {
+        $points = $this->points();
+
+        return collect($points)->reduce(fn (float $area, array $point, int $index) => $area + $point[0] * $points[($index + 1) % count($points)][1] - $points[($index + 1) % count($points)][0] * $point[1], 0.0);
+    }
+
+    /**
+     * @return array{float, float, float, float}
+     */
+    public function bounds(): array
+    {
+        return collect($this->operations)->reduce(fn (array $bounds, Operation $operation) => $this->extend($bounds, $operation), [INF, INF, -INF, -INF]);
     }
 
     public function move(float $x, float $y): self
@@ -152,6 +188,31 @@ readonly class Path
             'start' => [$x - $radius * $inX, $y - $radius * $inY],
             'curve' => $radius > 0 ? [new Curve($x - $handle * $inX, $y - $handle * $inY, $x + $handle * $outX, $y + $handle * $outY, $x + $radius * $outX, $y + $radius * $outY)] : [],
         ];
+    }
+
+    /**
+     * @param  array{float, float, float, float}  $bounds
+     * @return array{float, float, float, float}
+     */
+    protected function extend(array $bounds, Operation $operation): array
+    {
+        return match (true) {
+            $operation instanceof Move, $operation instanceof Line => [min($bounds[0], $operation->x), min($bounds[1], $operation->y), max($bounds[2], $operation->x), max($bounds[3], $operation->y)],
+            $operation instanceof Curve => [min($bounds[0], $operation->x1, $operation->x2, $operation->x), min($bounds[1], $operation->y1, $operation->y2, $operation->y), max($bounds[2], $operation->x1, $operation->x2, $operation->x), max($bounds[3], $operation->y1, $operation->y2, $operation->y)],
+            default => $bounds,
+        };
+    }
+
+    /**
+     * @return list<array{float, float}>
+     */
+    protected function points(): array
+    {
+        return array_merge(...array_map(fn (Operation $operation) => match (true) {
+            $operation instanceof Move, $operation instanceof Line => [[$operation->x, $operation->y]],
+            $operation instanceof Curve => [[$operation->x1, $operation->y1], [$operation->x2, $operation->y2], [$operation->x, $operation->y]],
+            default => [],
+        }, $this->operations));
     }
 
     /**
