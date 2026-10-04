@@ -97,9 +97,18 @@ class GdBackend implements Backend
             ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
             ->map(fn (Collection $subpath) => $subpath->reduce(fn (array $points, Operation $operation) => $this->points($points, $operation), []));
 
-        return $subpaths->every(fn (array $points, int $index) => $this->area($points) > 0 || $this->encloses($subpaths->take($index)->last(fn (array $outline) => $this->area($outline) > 0), $points))
+        return $subpaths->every(fn (array $points, int $index) => $this->area($points) > 0 || $this->fits($subpaths->take($index)->filter(fn (array $outline) => $this->area($outline) > 0), $points))
             ? $subpaths
             : throw UnsupportedShape::for($path);
+    }
+
+    /**
+     * @param  Collection<int, list<array{float, float}>>  $outlines
+     * @param  list<array{float, float}>  $hole
+     */
+    protected function fits(Collection $outlines, array $hole): bool
+    {
+        return $this->encloses($outlines->last(), $hole) && $outlines->slice(0, -1)->every(fn (array $outline) => ! $this->overlaps($this->bounds($hole), $this->bounds($outline)));
     }
 
     /**
@@ -118,6 +127,15 @@ class GdBackend implements Backend
     protected function within(array $inner, array $outer): bool
     {
         return $outer[0] <= $inner[0] && $outer[1] <= $inner[1] && $inner[2] <= $outer[2] && $inner[3] <= $outer[3];
+    }
+
+    /**
+     * @param  array{float, float, float, float}  $first
+     * @param  array{float, float, float, float}  $second
+     */
+    protected function overlaps(array $first, array $second): bool
+    {
+        return $first[0] < $second[2] && $second[0] < $first[2] && $first[1] < $second[3] && $second[1] < $first[3];
     }
 
     /**

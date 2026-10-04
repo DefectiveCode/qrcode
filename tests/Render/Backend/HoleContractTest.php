@@ -71,6 +71,7 @@ class HoleContractTest extends TestCase
             'B: a ring with a hole in the same direction' => [(new Path)->rectangle(4, 4, 32, 32)->rectangle(11, 11, 18, 18), '.#####'],
             'E: three nested squares' => [(new Path)->rectangle(4, 4, 32, 32)->rectangle(10, 10, 20, 20)->rectangle(16, 16, 8, 8), '.#####'],
             'F: two overlapping squares' => [(new Path)->rectangle(4, 4, 21, 21)->rectangle(15, 15, 21, 21), '.####.'],
+            'two holes in one outline' => [(new Path)->rectangle(4, 4, 32, 32)->rectangle(6, 6, 3, 3, false)->rectangle(17, 17, 6, 6, false), '..#.##'],
         ];
     }
 
@@ -83,6 +84,7 @@ class HoleContractTest extends TestCase
             'C: a lone reversed square' => [(new Path)->rectangle(11, 11, 18, 18, false)],
             'D: the hole before its outline' => [(new Path)->rectangle(11, 11, 18, 18, false)->rectangle(4, 4, 32, 32)],
             'a hole outside its outline' => [(new Path)->rectangle(4, 4, 10, 10)->rectangle(20, 20, 10, 10, false)],
+            'a hole across an earlier outline' => [(new Path)->rectangle(4, 4, 21, 21)->rectangle(15, 15, 21, 21)->rectangle(17, 17, 6, 6, false)],
         ];
     }
 

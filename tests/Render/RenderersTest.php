@@ -25,6 +25,7 @@ class RenderersTest extends TestCase
     protected function tearDown(): void
     {
         (new ReflectionProperty(Renderers::class, 'renderers'))->setValue(null, []);
+        (new ReflectionProperty(Renderers::class, 'raster'))->setValue(null, null);
 
         parent::tearDown();
     }
@@ -87,6 +88,11 @@ class RenderersTest extends TestCase
         };
 
         $this->assertInstanceOf(GdBackend::class, $this->backend($renderers::for('png')));
+    }
+
+    public function testItPicksTheRasterBackendOncePerProcess(): void
+    {
+        $this->assertSame($this->backend(Renderers::for('png')), $this->backend(Renderers::for('png')));
     }
 
     #[Group('vips')]

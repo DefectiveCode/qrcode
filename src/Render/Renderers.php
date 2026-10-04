@@ -18,6 +18,8 @@ class Renderers
     /** @var array<string, Renderer> */
     protected static array $renderers = [];
 
+    protected static ?Backend $raster = null;
+
     public static function register(string $format, Renderer $renderer): void
     {
         self::$renderers[$format] = $renderer;
@@ -35,7 +37,7 @@ class Renderers
     {
         return [
             'svg' => new ImageRenderer(new SvgBackend),
-            'png' => new ImageRenderer(static::raster()),
+            'png' => new ImageRenderer(self::$raster ??= static::raster()),
         ];
     }
 
