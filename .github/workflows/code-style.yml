@@ -31,6 +31,21 @@ jobs:
         env:
           fail-fast: true
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - name: Rustfmt
+        run: cargo fmt --check
+        working-directory: native
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+        working-directory: native
+
       - name: Install PHP dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
