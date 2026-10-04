@@ -16,6 +16,7 @@ use DefectiveCode\QrCode\Render\Renderers;
 use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Exceptions\UnknownFormat;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
+use DefectiveCode\QrCode\Exceptions\NoRasterEngine;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Render\Backend\ImagickBackend;
@@ -94,6 +95,33 @@ class RenderersTest extends TestCase
         };
 
         $this->assertInstanceOf(GdBackend::class, $this->backend($renderers::for('png')));
+    }
+
+    public function testItThrowsForPngWithoutAnyEngineButStillRendersSvg(): void
+    {
+        $renderers = new class extends Renderers
+        {
+            protected static function vipsLoads(): bool
+            {
+                return false;
+            }
+
+            protected static function imagickLoaded(): bool
+            {
+                return false;
+            }
+
+            protected static function gdLoaded(): bool
+            {
+                return false;
+            }
+        };
+
+        $this->assertStringStartsWith('<svg', $renderers::for('svg')->render($this->matrix(), new Style));
+
+        $this->expectException(NoRasterEngine::class);
+
+        $renderers::for('png');
     }
 
     #[Group('vips')]

@@ -24,11 +24,9 @@ class GdBackend implements Backend
 
     protected const int TRANSPARENT = 0x7F000000;
 
-    protected const int MAX_PIXELS = 2048;
-
     public function draw(Canvas $canvas): string
     {
-        $scale = max(1, min((int) ceil(2 * $canvas->size / $canvas->extent), intdiv(self::MAX_PIXELS, $canvas->extent)));
+        $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
         $image = $this->composite($canvas, $pixels, $scale);
         $output = $this->image($canvas->size, self::TRANSPARENT);
@@ -198,7 +196,7 @@ class GdBackend implements Backend
         $count = count($scaled);
 
         return collect($scaled)->flatMap(fn (array $point, int $index) => [
-            $this->right($area, $scaled[($index + $count - 1) % $count], $point, $scaled[($index + 1) % $count]) ? $point[0] - 1 : $point[0],
+            $this->onRightEdge($area, $scaled[($index + $count - 1) % $count], $point, $scaled[($index + 1) % $count]) ? $point[0] - 1 : $point[0],
             $point[1] === $bottom ? $point[1] - 1 : $point[1],
         ])->all();
     }
@@ -208,7 +206,7 @@ class GdBackend implements Backend
      * @param  array{int, int}  $point
      * @param  array{int, int}  $next
      */
-    protected function right(float $area, array $previous, array $point, array $next): bool
+    protected function onRightEdge(float $area, array $previous, array $point, array $next): bool
     {
         return $area * ($point[1] - $previous[1]) > 0 || $area * ($next[1] - $point[1]) > 0;
     }

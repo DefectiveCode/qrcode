@@ -34,7 +34,7 @@ class GdBackendTest extends TestCase
      * @param  int<1, max>  $extent
      */
     #[DataProviderExternal(Raster::class, 'scales')]
-    public function testItInksOneModuleLikeLibvips(int $size, int $extent): void
+    public function testItInksOneModuleToItsArea(int $size, int $extent): void
     {
         $image = Raster::image((new GdBackend)->draw(new Canvas($size, $extent, Color::white(), [new Layer((new Path)->rectangle(2, 2, 1, 1), Color::black())])));
 

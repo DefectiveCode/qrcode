@@ -19,8 +19,6 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 
 class ImagickBackend implements Backend
 {
-    protected const int MAX_PIXELS = 2048;
-
     public function draw(Canvas $canvas): string
     {
         $locale = (string) setlocale(LC_NUMERIC, '0');
@@ -36,7 +34,7 @@ class ImagickBackend implements Backend
 
     protected function png(Canvas $canvas): string
     {
-        $scale = max(1, min((int) ceil(2 * $canvas->size / $canvas->extent), intdiv(self::MAX_PIXELS, $canvas->extent)));
+        $scale = $canvas->supersample();
         $draw = new ImagickDraw;
         $draw->translate(-0.5, -0.5);
         $draw->scale($scale, $scale);

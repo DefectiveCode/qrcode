@@ -99,7 +99,7 @@ readonly class SvgPath
 
     /**
      * @param  array{start: array{float, float}, point: array{float, float}, edges: list<array{float, float, float, float}>}  $state
-     * @param  list<array{float, float}>  $points
+     * @param  non-empty-list<array{float, float}>  $points
      * @return array{start: array{float, float}, point: array{float, float}, edges: list<array{float, float, float, float}>}
      */
     protected static function to(array $state, array $points): array
@@ -108,7 +108,7 @@ readonly class SvgPath
 
         return [
             'start' => $state['start'],
-            'point' => $points[count($points) - 1],
+            'point' => array_last($points),
             'edges' => [...$state['edges'], ...array_map(fn (array $start, array $end) => [...$start, ...$end], array_slice($from, 0, -1), $points)],
         ];
     }

@@ -53,7 +53,7 @@ class Renderers
         }
 
         try {
-            return Config::version() !== '' && Image::findLoadBuffer('<svg xmlns="http://www.w3.org/2000/svg"/>') !== null;
+            return Config::version() !== '' && Image::findLoadBuffer('<svg xmlns="http://www.w3.org/2000/svg"/>') === 'VipsForeignLoadSvgBuffer';
         } catch (VipsException) {
             return false;
         }
