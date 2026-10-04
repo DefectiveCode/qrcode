@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
 use Imagick;
-use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
@@ -17,7 +16,6 @@ use DefectiveCode\QrCode\Render\Format;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
-use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Eps;
@@ -29,7 +27,6 @@ use DefectiveCode\QrCode\Render\Formats\Avif;
 use DefectiveCode\QrCode\Render\Formats\Jpeg;
 use DefectiveCode\QrCode\Render\Formats\Tiff;
 use DefectiveCode\QrCode\Render\Formats\WebP;
-use DefectiveCode\QrCode\Render\ImageRenderer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
@@ -150,7 +147,7 @@ class ImagickBackendTest extends TestCase
             $this->expectException(UnsupportedFormat::class);
         }
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), $this->centres($matrix, new Style, $format));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new ImagickBackend, $matrix, new Style, $format));
     }
 
     #[Group('imagick')]
@@ -252,18 +249,6 @@ class ImagickBackendTest extends TestCase
     public static function vectors(): array
     {
         return ['eps' => [new Eps], 'svg' => [new Svg]];
-    }
-
-    protected function centres(Matrix $matrix, Style $style, Format $format): string
-    {
-        $extent = (new Composer)->compose($matrix, $style)->extent;
-        $image = Raster::decode((new ImageRenderer(new ImagickBackend, $format))->render($matrix, $style));
-
-        return Raster::grid($matrix->size, fn (int $x, int $y) => Raster::isDark(
-            $image,
-            (int) (($x + $style->margin + 0.5) * $style->size / $extent),
-            (int) (($y + $style->margin + 0.5) * $style->size / $extent),
-        ));
     }
 
     /**

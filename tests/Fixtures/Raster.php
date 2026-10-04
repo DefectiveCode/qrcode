@@ -16,6 +16,7 @@ use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\EyeBall;
 use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Composer;
@@ -33,6 +34,7 @@ use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
 use DefectiveCode\QrCode\Render\RoundedFrame;
 use DefectiveCode\QrCode\Render\DiamondModule;
+use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Render\RoundedModule;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 
@@ -92,10 +94,11 @@ class Raster
         return collect(self::EYE_POINTS)->map(fn (array $point) => self::isDark($image, (int) ($point[0] * 30), (int) ($point[1] * 30)) ? '#' : '.')->implode('');
     }
 
-    public static function centres(Backend $backend, Matrix $matrix, Style $style): string
+    public static function centres(Backend $backend, Matrix $matrix, Style $style, Format $format = new Png): string
     {
         $canvas = (new Composer)->compose($matrix, $style);
-        $image = self::image($backend->draw($canvas, new Png));
+        $bytes = (new ImageRenderer($backend, $format))->render($matrix, $style);
+        $image = $format instanceof Png ? self::image($bytes) : self::decode($bytes);
 
         Assert::assertSame([$style->size, $style->size], [imagesx($image), imagesy($image)]);
 
@@ -117,6 +120,10 @@ class Raster
 
     public static function decode(string $bytes): GdImage
     {
+        if (! extension_loaded('imagick')) {
+            return self::image($bytes);
+        }
+
         $image = new Imagick;
         $image->readImageBlob($bytes);
         $image->setImageFormat('png');

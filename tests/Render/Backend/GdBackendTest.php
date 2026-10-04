@@ -144,14 +144,12 @@ class GdBackendTest extends TestCase
     public function testItWritesEachFormatWithTheMatrixAtItsModuleCentres(Format $format): void
     {
         $matrix = self::matrix();
-        $canvas = self::canvas();
-        $image = Raster::image($this->draw($canvas, $format));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::grid($matrix->size, fn (int $x, int $y) => Raster::isDark(
-            $image,
-            (int) (($x + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
-            (int) (($y + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
-        )));
+        if (! (new GdBackend)->supports($format)) {
+            $this->expectException(UnsupportedFormat::class);
+        }
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: 301), $format));
     }
 
     #[DataProvider('smaller')]

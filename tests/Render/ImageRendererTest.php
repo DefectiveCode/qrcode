@@ -10,12 +10,17 @@ use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
+use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\Formats\Gif;
 use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\Formats\Jpeg;
 use DefectiveCode\QrCode\Render\ImageRenderer;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Render\Backend\Backend;
+use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 
 class ImageRendererTest extends TestCase
 {
@@ -27,6 +32,34 @@ class ImageRendererTest extends TestCase
     public function testItKeepsTheBackgroundAlphaForAFormatWithAlpha(): void
     {
         $this->assertSame('250 240 230 0', $this->background(new Png));
+    }
+
+    #[Group('imagick')]
+    #[Group('vips')]
+    public function testItWritesATransparentBackgroundToJpegAsItsOpaqueColour(): void
+    {
+        $jpeg = (new ImageRenderer(new VipsBackend, new Jpeg))->render(
+            (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions),
+            new Style(fill: new Fill(background: new Color(255, 255, 255, 0))),
+        );
+
+        $this->assertSame([255, 255, 255], Raster::rgb(Raster::decode($jpeg), 0, 0));
+    }
+
+    #[Group('imagick')]
+    #[Group('vips')]
+    public function testItKeepsTranslucentInkVisibleInAGif(): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions);
+        $style = new Style(size: 300, fill: new Fill(foreground: new Color(0, 0, 0, 110), background: new Color(255, 255, 255, 0)));
+        $extent = (new Composer)->compose($matrix, $style)->extent;
+        $image = Raster::decode((new ImageRenderer(new VipsBackend, new Gif))->render($matrix, $style));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::grid($matrix->size, fn (int $x, int $y) => Raster::rgb(
+            $image,
+            (int) (($x + $style->margin + 0.5) * $style->size / $extent),
+            (int) (($y + $style->margin + 0.5) * $style->size / $extent),
+        )[0] < 200));
     }
 
     protected function background(Format $format): string
