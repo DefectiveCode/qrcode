@@ -13,8 +13,9 @@ parameters:
             identifier: property.nonObject
             path: src/Native/NativeEncoder.php
         -
-            message: '#^Parameter .+ expects .+, mixed given\.$#'
+            message: '#^Parameter (\#1 \$value of static method DefectiveCode\\QrCode\\(EncodeStatus|ErrorCorrection|Mask)::from\(\)|\$version of class DefectiveCode\\QrCode\\Matrix constructor) expects .+, mixed given\.$#'
             identifier: argument.type
+            count: 4
             path: src/Native/NativeEncoder.php
         -
             message: '#^Binary operation "\*\*" between mixed and 2 results in an error\.$#'

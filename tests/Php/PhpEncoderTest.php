@@ -44,7 +44,7 @@ class PhpEncoderTest extends TestCase
     #[DataProvider('encodedFixtures')]
     public function testItMatchesTheEncodedFixtures(EncoderFixture $fixture): void
     {
-        $this->assertEquals($fixture->matrix, (new PhpEncoder)->encode($fixture->data, $fixture->options));
+        $this->assertEquals($fixture->matrix, (new PhpEncoder)->encode($fixture->data, $fixture->options()));
     }
 
     #[DataProvider('rejectedFixtures')]
@@ -56,7 +56,7 @@ class PhpEncoderTest extends TestCase
             default => InvalidData::class,
         });
 
-        (new PhpEncoder)->encode($fixture->data, $fixture->options);
+        (new PhpEncoder)->encode($fixture->data, $fixture->options());
     }
 
     /**

@@ -13,13 +13,21 @@ use DefectiveCode\QrCode\ErrorCorrection;
 
 readonly class EncoderFixture
 {
+    /**
+     * @param  array{errorCorrection: ErrorCorrection, mode: Mode, version: ?int, mask: ?Mask, eci: ?int, boostErrorCorrection: bool}  $options
+     */
     public function __construct(
         public string $name,
         public string $data,
-        public EncodeOptions $options,
+        public array $options,
         public EncodeStatus $status,
         public ?Matrix $matrix,
     ) {}
+
+    public function options(): EncodeOptions
+    {
+        return new EncodeOptions(...$this->options);
+    }
 
     /**
      * @return array<string, array{EncoderFixture}>
@@ -38,23 +46,23 @@ readonly class EncoderFixture
     {
         [$data, $mode, $errorCorrection, $minVersion, $maxVersion, $mask, $boost, $eci, $status, $version, $outErrorCorrection, $outMask, $modules] = explode("\t", $line);
 
-        $options = new EncodeOptions(
-            errorCorrection: ErrorCorrection::from((int) $errorCorrection),
-            mode: Mode::from((int) $mode),
-            version: $minVersion === $maxVersion ? (int) $minVersion : null,
-            mask: Mask::tryFrom((int) $mask),
-            eci: (int) $eci ?: null,
-            boostErrorCorrection: $boost === '1',
-        );
+        $options = [
+            'errorCorrection' => ErrorCorrection::from((int) $errorCorrection),
+            'mode' => Mode::from((int) $mode),
+            'version' => $minVersion === $maxVersion ? (int) $minVersion : null,
+            'mask' => Mask::tryFrom((int) $mask),
+            'eci' => (int) $eci ?: null,
+            'boostErrorCorrection' => $boost === '1',
+        ];
         $status = EncodeStatus::from((int) $status);
 
         return new self(
             name: sprintf(
                 '%s %s %s mask %s #%d',
-                strtolower($options->mode->name),
+                strtolower($options['mode']->name),
                 $status === EncodeStatus::Ok ? "v{$version}" : $status->name,
-                $options->errorCorrection->name[0],
-                $options->mask->value ?? 'auto',
+                $options['errorCorrection']->name[0],
+                $options['mask']->value ?? 'auto',
                 $index,
             ),
             data: pack('H*', $data),

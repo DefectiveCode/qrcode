@@ -40,7 +40,7 @@ class NativeEncoder implements Encoder
                 modules: FFI::string($this->modules, $result->size ** 2),
             ),
             EncodeStatus::DataTooLong => throw DataTooLong::for($data, $options),
-            EncodeStatus::InvalidOptions => throw InvalidOptions::for($options),
+            EncodeStatus::InvalidOptions => throw InvalidOptions::for($options->version, $options->eci),
             EncodeStatus::InvalidData => throw InvalidData::for($options->mode),
         };
     }

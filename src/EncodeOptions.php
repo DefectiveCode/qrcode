@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
+use DefectiveCode\QrCode\Exceptions\InvalidOptions;
+
 readonly class EncodeOptions
 {
     public function __construct(
@@ -13,7 +15,15 @@ readonly class EncodeOptions
         public ?Mask $mask = null,
         public ?int $eci = null,
         public bool $boostErrorCorrection = true,
-    ) {}
+    ) {
+        if ($version !== null && ($version < 1 || $version > 40)) {
+            throw InvalidOptions::for($version, $eci);
+        }
+
+        if ($eci !== null && ($eci < 0 || $eci > 999_999)) {
+            throw InvalidOptions::for($version, $eci);
+        }
+    }
 
     /**
      * @return array{error_correction: int, mode: int, min_version: int, max_version: int, mask: int, boost_error_correction: bool, eci: int}

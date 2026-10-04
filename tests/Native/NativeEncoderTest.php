@@ -21,7 +21,7 @@ class NativeEncoderTest extends TestCase
     #[DataProvider('encodedFixtures')]
     public function testItMatchesTheEncodedFixtures(EncoderFixture $fixture): void
     {
-        $this->assertEquals($fixture->matrix, (new NativeEncoder(Library::open()))->encode($fixture->data, $fixture->options));
+        $this->assertEquals($fixture->matrix, (new NativeEncoder(Library::open()))->encode($fixture->data, $fixture->options()));
     }
 
     #[DataProvider('rejectedFixtures')]
@@ -33,7 +33,7 @@ class NativeEncoderTest extends TestCase
             default => InvalidData::class,
         });
 
-        (new NativeEncoder(Library::open()))->encode($fixture->data, $fixture->options);
+        (new NativeEncoder(Library::open()))->encode($fixture->data, $fixture->options());
     }
 
     /**
