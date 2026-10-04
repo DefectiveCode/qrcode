@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use DefectiveCode\QrCode\Matrix;
+use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Stop;
@@ -10,19 +11,28 @@ use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Render\EyeFill;
 use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Renderer;
 use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\Renderers;
 use DefectiveCode\QrCode\Render\CircleBall;
 use DefectiveCode\QrCode\Render\SquareBall;
 use DefectiveCode\QrCode\Render\CircleFrame;
+use DefectiveCode\QrCode\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Render\Formats\Eps;
+use DefectiveCode\QrCode\Render\Formats\Gif;
 use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
+use DefectiveCode\QrCode\Render\Formats\Avif;
+use DefectiveCode\QrCode\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Render\Formats\Tiff;
+use DefectiveCode\QrCode\Render\Formats\WebP;
 use DefectiveCode\QrCode\Render\RoundedFrame;
 use DefectiveCode\QrCode\Render\SquareModule;
 use DefectiveCode\QrCode\Render\DiamondModule;
@@ -30,7 +40,9 @@ use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Render\RoundedModule;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
+use DefectiveCode\QrCode\Render\Backend\Backend;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
+use DefectiveCode\QrCode\Render\Backend\EpsBackend;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Render\Backend\ImagickBackend;
@@ -158,6 +170,52 @@ $entries = [
     ],
 ];
 
+$formatEntries = [
+    [
+        'slug' => 'format-default',
+        'description' => 'The default style, black on white',
+        'php' => 'new Style(size: 300)',
+        'style' => new Style(300),
+    ],
+    [
+        'slug' => 'format-translucent-gradient',
+        'description' => 'A translucent linear 45° gradient over a transparent background, square modules',
+        'php' => "new Style(size: 300, fill: new Fill(new LinearGradient({$translucent[1]}, 45.0), Color::hex('#ffffff00')))",
+        'style' => new Style(300, fill: new Fill(new LinearGradient($translucent[0], 45.0), Color::hex('#ffffff00'))),
+    ],
+    [
+        'slug' => 'format-dot-circle-eyes',
+        'description' => 'Dot modules with a circle eye frame and a circle eye ball, black on white',
+        'php' => 'new Style(size: 300, module: new DotModule, eye: new Eye(new CircleFrame, new CircleBall))',
+        'style' => new Style(300, module: new DotModule, eye: new Eye(new CircleFrame, new CircleBall)),
+    ],
+];
+
+$installed = collect([new SvgBackend, new EpsBackend, ...(new class extends Renderers
+{
+    /**
+     * @return list<Backend>
+     */
+    public static function installed(): array
+    {
+        return self::engines();
+    }
+})::installed()])->map(fn (Backend $backend) => $backend::class);
+
+$backends = collect([
+    'svg' => new SvgBackend,
+    'eps' => new EpsBackend,
+    'vips' => new VipsBackend,
+    'imagick' => new ImagickBackend,
+    'gd' => new GdBackend,
+])->filter(fn (Backend $backend) => $installed->contains($backend::class));
+
+$formats = [new Svg, new Png, new Jpeg, new Gif, new WebP, new Avif, new Tiff, new Bmp, new Eps];
+
+$combinations = collect($formats)->flatMap(fn (Format $format) => $backends->map(fn (Backend $backend, string $name) => ['format' => $format, 'name' => $name, 'backend' => $backend, 'supported' => $backend->supports($format)])->values());
+
+$ghostscript = trim((string) shell_exec('command -v gs')) !== '';
+
 $engines = [
     'svg' => ['svg', new ImageRenderer(new SvgBackend, new Svg)],
     'vips' => ['png', new ImageRenderer(new VipsBackend, new Png)],
@@ -188,19 +246,62 @@ function render(Matrix $matrix, array $entry, string $name, array $engine, strin
     return ['slug' => $entry['slug'], 'engine' => $name, 'seconds' => $seconds, 'error' => null];
 }
 
+/**
+ * @param  array{slug: string, description: string, php: string, style: Style}  $entry
+ * @return array{slug: string, format: string, engine: string, seconds: float, result: string, error: ?string}
+ */
+function encode(Matrix $matrix, array $entry, Format $format, string $name, Backend $backend, bool $supported, string $directory, bool $ghostscript): array
+{
+    if (! $supported) {
+        return ['slug' => $entry['slug'], 'format' => $format->name(), 'engine' => $name, 'seconds' => 0.0, 'result' => 'unsupported', 'error' => null];
+    }
+
+    $file = "{$entry['slug']}-{$format->name()}-{$name}.{$format->name()}";
+    $start = hrtime(true);
+
+    try {
+        $image = (new ImageRenderer($backend, $format))->render($matrix, $entry['style']);
+    } catch (Throwable $error) {
+        return ['slug' => $entry['slug'], 'format' => $format->name(), 'engine' => $name, 'seconds' => (hrtime(true) - $start) / 1e9, 'result' => 'failed', 'error' => $error::class.': '.$error->getMessage()];
+    }
+
+    $seconds = (hrtime(true) - $start) / 1e9;
+    file_put_contents("{$directory}/{$file}", $image);
+    $previewed = ! ($format instanceof Eps && $ghostscript) || preview("{$directory}/{$file}");
+
+    return ['slug' => $entry['slug'], 'format' => $format->name(), 'engine' => $name, 'seconds' => $seconds, 'result' => $previewed ? $file : 'failed', 'error' => $previewed ? null : 'Ghostscript could not rasterize the EPS'];
+}
+
+function preview(string $eps): bool
+{
+    exec(sprintf('gs -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -sDEVICE=png16m -r72 -sOutputFile=%s %s', escapeshellarg("{$eps}.png"), escapeshellarg($eps)), result_code: $code);
+
+    return $code === 0;
+}
+
 is_dir($directory) || mkdir($directory, 0755, true);
 
 $renders = collect($entries)->flatMap(fn (array $entry) => collect($engines)->map(fn (array $engine, string $name) => render($matrix, $entry, $name, $engine, $directory))->values());
 
+$encodes = collect($formatEntries)->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination['format'], $combination['name'], $combination['backend'], $combination['supported'], $directory, $ghostscript)));
+
 file_put_contents("{$directory}/index.json", json_encode(
-    collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
+    [
+        ...collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
+        ...collect($formatEntries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+    ],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
 ));
 
 $failures = $renders->whereNotNull('error');
+$broken = $encodes->where('result', 'failed');
+$written = $encodes->whereNotIn('result', ['unsupported', 'failed']);
 
-echo sprintf("%d styles, %d images written, %d failed\n", count($entries), $renders->count() - $failures->count(), $failures->count());
+echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
+echo $encodes->groupBy('format')->map(fn (Collection $results, string $format) => sprintf("%-8s %3d written, %3d unsupported, %d failed\n", $format, $results->whereNotIn('result', ['unsupported', 'failed'])->count(), $results->where('result', 'unsupported')->count(), $results->where('result', 'failed')->count()))->implode('');
 echo collect($engines)->keys()->map(fn (string $engine) => sprintf("%-8s %7.2fs\n", $engine, $renders->where('engine', $engine)->sum(fn (array $render) => $render['seconds'])))->implode('');
+echo $ghostscript ? '' : "gs not found, skipped the EPS previews\n";
 echo $failures->map(fn (array $failure) => "FAILED {$failure['slug']} on {$failure['engine']}: {$failure['error']}\n")->implode('');
+echo $broken->map(fn (array $failure) => "FAILED {$failure['slug']} {$failure['format']} on {$failure['engine']}: {$failure['error']}\n")->implode('');
 
-exit($failures->isEmpty() ? 0 : 1);
+exit($failures->isEmpty() && $broken->isEmpty() ? 0 : 1);
