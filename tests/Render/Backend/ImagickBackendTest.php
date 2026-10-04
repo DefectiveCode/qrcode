@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
+use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -94,5 +95,12 @@ class ImagickBackendTest extends TestCase
     public function testItFillsHoleContractShapes(Path $path, string $expected): void
     {
         $this->assertSame($expected, Raster::holes(new ImagickBackend, $path));
+    }
+
+    #[Group('imagick')]
+    #[DataProviderExternal(Raster::class, 'eyes')]
+    public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
+    {
+        $this->assertSame(Raster::EYE, Raster::rings(new ImagickBackend, $eye));
     }
 }

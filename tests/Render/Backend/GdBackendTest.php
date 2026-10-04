@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
+use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -72,6 +73,12 @@ class GdBackendTest extends TestCase
         $this->assertSame($expected, Raster::holes(new GdBackend, $path));
     }
 
+    #[DataProviderExternal(Raster::class, 'eyes')]
+    public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
+    {
+        $this->assertSame(Raster::EYE, Raster::rings(new GdBackend, $eye));
+    }
+
     #[DataProviderExternal(Raster::class, 'undrawable')]
     public function testItRejectsAShapeItCannotDraw(Path $path): void
     {
@@ -92,6 +99,12 @@ class GdBackendTest extends TestCase
     {
         $this->expectException(UnsupportedPaint::class);
 
-        (new GdBackend)->draw(new Canvas(300, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 1, 1), new class implements Paint {})]));
+        (new GdBackend)->draw(new Canvas(300, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 1, 1), new class implements Paint
+        {
+            public function colors(): array
+            {
+                return [];
+            }
+        })]));
     }
 }

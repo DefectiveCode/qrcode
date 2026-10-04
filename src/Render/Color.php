@@ -35,4 +35,12 @@ readonly class Color implements Paint
     {
         return new self(255, 255, 255);
     }
+
+    /**
+     * @return list<Color>
+     */
+    public function colors(): array
+    {
+        return [$this];
+    }
 }

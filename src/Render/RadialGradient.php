@@ -22,4 +22,12 @@ readonly class RadialGradient implements Paint
             throw InvalidGradient::for($this);
         }
     }
+
+    /**
+     * @return list<Color>
+     */
+    public function colors(): array
+    {
+        return array_map(fn (Stop $stop) => $stop->color, $this->stops);
+    }
 }

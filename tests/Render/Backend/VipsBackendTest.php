@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
+use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
@@ -61,5 +62,12 @@ class VipsBackendTest extends TestCase
     public function testItFillsHoleContractShapes(Path $path, string $expected): void
     {
         $this->assertSame($expected, Raster::holes(new VipsBackend, $path));
+    }
+
+    #[Group('vips')]
+    #[DataProviderExternal(Raster::class, 'eyes')]
+    public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
+    {
+        $this->assertSame(Raster::EYE, Raster::rings(new VipsBackend, $eye));
     }
 }

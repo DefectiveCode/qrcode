@@ -20,6 +20,13 @@ class LinearGradientTest extends TestCase
         $this->assertSame($stops, (new LinearGradient($stops))->stops);
     }
 
+    public function testItsColorsAreItsStopColors(): void
+    {
+        $gradient = new LinearGradient([new Stop(0.0, Color::black()), new Stop(0.5, Color::hex('#1e3a8a')), new Stop(1.0, Color::white())]);
+
+        $this->assertEquals([Color::black(), Color::hex('#1e3a8a'), Color::white()], $gradient->colors());
+    }
+
     /**
      * @param  list<float>  $offsets
      */

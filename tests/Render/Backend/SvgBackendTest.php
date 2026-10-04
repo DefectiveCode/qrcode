@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
+use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -72,11 +73,25 @@ class SvgBackendTest extends TestCase
         $this->assertSame($expected, collect(Raster::POINTS)->map(fn (array $point) => $svg->contains($point[0], $point[1]) ? '#' : '.')->implode(''));
     }
 
+    #[DataProviderExternal(Raster::class, 'eyes')]
+    public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
+    {
+        $paths = collect(SvgPath::all((new SvgBackend)->draw(Raster::eye($eye))));
+
+        $this->assertSame(Raster::EYE, collect(Raster::EYE_POINTS)->map(fn (array $point) => $paths->contains(fn (SvgPath $path) => $path->contains($point[0], $point[1])) ? '#' : '.')->implode(''));
+    }
+
     public function testItRejectsAPaintItCannotDraw(): void
     {
         $this->expectException(UnsupportedPaint::class);
 
-        (new SvgBackend)->draw(new Canvas(300, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 1, 1), new class implements Paint {})]));
+        (new SvgBackend)->draw(new Canvas(300, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 1, 1), new class implements Paint
+        {
+            public function colors(): array
+            {
+                return [];
+            }
+        })]));
     }
 
     /**

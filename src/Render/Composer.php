@@ -26,18 +26,16 @@ class Composer
      */
     protected function eyes(Matrix $matrix, Style $style): array
     {
-        return collect([
-            [0, 0, 0],
-            [$matrix->size - 7, 0, 90],
-            [0, $matrix->size - 7, 270],
-        ])->flatMap(fn (array $corner) => [
-            new Layer($this->place($style->eye->outer(), ...$corner, margin: $style->margin), $style->fill->foreground),
-            new Layer($this->place($style->eye->inner(), ...$corner, margin: $style->margin), $style->fill->foreground),
+        return collect(Corner::cases())->flatMap(fn (Corner $corner) => [
+            new Layer($this->place($style->eye->outer(), $corner, $matrix, $style), $style->fill->frameFor($corner)),
+            new Layer($this->place($style->eye->inner(), $corner, $matrix, $style), $style->fill->ballFor($corner)),
         ])->all();
     }
 
-    protected function place(Path $path, int $x, int $y, int $degrees, int $margin): Path
+    protected function place(Path $path, Corner $corner, Matrix $matrix, Style $style): Path
     {
-        return $path->rotate($degrees, 3.5, 3.5)->translate($x + $margin, $y + $margin);
+        [$x, $y, $degrees] = $corner->placement($matrix->size);
+
+        return $path->rotate($degrees, 3.5, 3.5)->translate($x + $style->margin, $y + $style->margin);
     }
 }
