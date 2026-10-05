@@ -10,7 +10,7 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 
 class Composer
 {
-    public const int HALFTONE_CAP = 10;
+    public const int HALFTONE_CAP = 16;
 
     public function compose(Matrix $matrix, Style $style): Canvas
     {
