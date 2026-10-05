@@ -83,14 +83,14 @@ class VariedDotsModuleTest extends TestCase
     public static function invalid(): array
     {
         return [
-            'a min of NAN' => [fn () => new VariedDotsModule(min: NAN), 'The shape min must be from 0.5 to 1 (NaN).'],
-            'a min below the floor' => [fn () => new VariedDotsModule(min: 0.49), 'The shape min must be from 0.5 to 1 (0.49).'],
-            'a min over a module' => [fn () => new VariedDotsModule(min: 1.01), 'The shape min must be from 0.5 to 1 (1.01).'],
-            'a max of NAN' => [fn () => new VariedDotsModule(max: NAN), 'The shape max must be from 0.5 to 1 (NaN).'],
+            'a min of NAN' => [fn () => new VariedDotsModule(min: NAN), 'The shape min must be from 0.6 to 1 (NaN).'],
+            'a min below the floor' => [fn () => new VariedDotsModule(min: 0.59), 'The shape min must be from 0.6 to 1 (0.59).'],
+            'a min over a module' => [fn () => new VariedDotsModule(min: 1.01), 'The shape min must be from 0.6 to 1 (1.01).'],
+            'a max of NAN' => [fn () => new VariedDotsModule(max: NAN), 'The shape max must be from 0.6 to 1 (NaN).'],
             'a max below the min' => [fn () => new VariedDotsModule(min: 0.8, max: 0.79), 'The shape max must be from 0.8 to 1 (0.79).'],
-            'a max over a module' => [fn () => new VariedDotsModule(max: 1.01), 'The shape max must be from 0.5 to 1 (1.01).'],
-            'a uniform size below the average floor' => [fn () => new VariedDotsModule(min: 0.5, max: 0.5), 'The shape average size must be from 0.75 to 1 (0.5).'],
-            'a range averaging below the floor' => [fn () => new VariedDotsModule(min: 0.5, max: 0.9), 'The shape average size must be from 0.75 to 1 (0.7).'],
+            'a max over a module' => [fn () => new VariedDotsModule(max: 1.01), 'The shape max must be from 0.6 to 1 (1.01).'],
+            'a uniform size below the average floor' => [fn () => new VariedDotsModule(min: 0.6, max: 0.6), 'The shape average size must be from 0.75 to 1 (0.6).'],
+            'a range averaging below the floor' => [fn () => new VariedDotsModule(min: 0.6, max: 0.8), 'The shape average size must be from 0.75 to 1 (0.7).'],
         ];
     }
 

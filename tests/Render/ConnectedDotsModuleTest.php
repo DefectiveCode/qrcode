@@ -58,9 +58,9 @@ class ConnectedDotsModuleTest extends TestCase
             'a size of NAN' => [fn () => new ConnectedDotsModule(NAN), 'The shape size must be from 0.7 to 1 (NaN).'],
             'a size below the floor' => [fn () => new ConnectedDotsModule(0.69), 'The shape size must be from 0.7 to 1 (0.69).'],
             'a size wider than a module' => [fn () => new ConnectedDotsModule(1.01), 'The shape size must be from 0.7 to 1 (1.01).'],
-            'a bridge of NAN' => [fn () => new ConnectedDotsModule(bridge: NAN), 'The shape bridge must be from 0.1 to 0.8 (NaN).'],
-            'a bridge below the floor' => [fn () => new ConnectedDotsModule(bridge: 0.09), 'The shape bridge must be from 0.1 to 0.8 (0.09).'],
-            'a bridge wider than the dot' => [fn () => new ConnectedDotsModule(0.8, 0.81), 'The shape bridge must be from 0.1 to 0.8 (0.81).'],
+            'a bridge of NAN' => [fn () => new ConnectedDotsModule(bridge: NAN), 'The shape bridge must be from 0.2 to 0.8 (NaN).'],
+            'a bridge below the floor' => [fn () => new ConnectedDotsModule(bridge: 0.19), 'The shape bridge must be from 0.2 to 0.8 (0.19).'],
+            'a bridge wider than the dot' => [fn () => new ConnectedDotsModule(0.8, 0.81), 'The shape bridge must be from 0.2 to 0.8 (0.81).'],
         ];
     }
 }

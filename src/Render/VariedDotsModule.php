@@ -8,10 +8,10 @@ use DefectiveCode\QrCode\Exceptions\InvalidShape;
 
 class VariedDotsModule implements ModuleShape
 {
-    public function __construct(protected int $seed = 0, protected float $min = 0.5, protected float $max = 1.0)
+    public function __construct(protected int $seed = 0, protected float $min = 0.6, protected float $max = 1.0)
     {
-        if (! ($min >= 0.5 && $min <= 1)) {
-            throw InvalidShape::between('min', $min, 0.5, 1);
+        if (! ($min >= 0.6 && $min <= 1)) {
+            throw InvalidShape::between('min', $min, 0.6, 1);
         }
 
         if (! ($max >= $min && $max <= 1)) {
