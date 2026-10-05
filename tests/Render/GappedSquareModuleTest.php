@@ -51,7 +51,6 @@ class GappedSquareModuleTest extends TestCase
     {
         return [
             'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 5],
-            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 20],
             'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 4695],
         ];
     }

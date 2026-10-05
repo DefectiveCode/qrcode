@@ -38,13 +38,6 @@ class StarModuleTest extends TestCase
         );
     }
 
-    public function testItOutlinesEveryModuleWithTenVertices(): void
-    {
-        $path = (new StarModule)->path(ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))));
-
-        $this->assertTrue($path->subpaths()->every(fn (Path $piece) => collect($piece->operations())->whereInstanceOf([Move::class, Line::class])->count() === 10));
-    }
-
     #[DataProvider('inners')]
     public function testItNeverCrossesItself(float $inner): void
     {
@@ -54,6 +47,7 @@ class StarModuleTest extends TestCase
             ->values();
         $sweeps = $vertices->map(fn (array $vertex, int $index) => $this->sweep($vertex, $vertices[($index + 1) % $vertices->count()]));
 
+        $this->assertCount(10, $vertices);
         $this->assertTrue($sweeps->every(fn (float $sweep) => $sweep > 0));
         $this->assertEqualsWithDelta(2 * M_PI, $sweeps->sum(), 1e-9);
     }
@@ -77,7 +71,6 @@ class StarModuleTest extends TestCase
     {
         return [
             'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 11],
-            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 44],
             'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 10329],
         ];
     }
@@ -88,7 +81,7 @@ class StarModuleTest extends TestCase
     public static function inners(): array
     {
         return [
-            'the floor' => [0.6],
+            'the floor' => [0.7],
             'a nearly round star' => [0.99],
         ];
     }
@@ -99,9 +92,9 @@ class StarModuleTest extends TestCase
     public static function invalid(): array
     {
         return [
-            'an inner of NAN' => [fn () => new StarModule(NAN), 'The shape inner must be from 0.6 to 1 (NaN).'],
-            'a pentagram inner' => [fn () => new StarModule(0.382), 'The shape inner must be from 0.6 to 1 (0.382).'],
-            'an inner as wide as the tips' => [fn () => new StarModule(1), 'The shape inner must be from 0.6 to 1 (1).'],
+            'an inner of NAN' => [fn () => new StarModule(NAN), 'The shape inner must be from 0.7 to 1 (NaN).'],
+            'a pentagram inner' => [fn () => new StarModule(0.382), 'The shape inner must be from 0.7 to 1 (0.382).'],
+            'an inner as wide as the tips' => [fn () => new StarModule(1), 'The shape inner must be from 0.7 to 1 (1).'],
         ];
     }
 

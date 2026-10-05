@@ -14,8 +14,8 @@ class ConnectedDotsModule implements ModuleShape
             throw InvalidShape::between('size', $size, 0.7, 1);
         }
 
-        if (! ($bridge > 0 && $bridge <= $size)) {
-            throw InvalidShape::for('bridge', $bridge, $size);
+        if (! ($bridge >= 0.1 && $bridge <= $size)) {
+            throw InvalidShape::between('bridge', $bridge, 0.1, $size);
         }
     }
 

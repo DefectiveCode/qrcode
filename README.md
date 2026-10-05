@@ -98,36 +98,36 @@ use DefectiveCode\QrCode\Render\BarsModule;
 use DefectiveCode\QrCode\Render\StarModule;
 
 $bars = new Style(size: 600, module: new BarsModule(Direction::Vertical));
-$stars = new Style(size: 600, module: new StarModule(inner: 0.7));
+$stars = new Style(size: 600, module: new StarModule(inner: 0.8));
 ```
 
 A parameter outside its range throws `InvalidShape`. The new shapes reject sizes below their floor, the smallest size that scanned. Scan counts are Apple Vision decodes of 18 renders at the floor and v25: 400, 480 and 600 px on GD, Imagick and libvips, with two payloads.
 
-| Class                 | Parameters (default)                                        | Floor                 | Scan notes                                            |
-| --------------------- | ----------------------------------------------------------- | --------------------- | ----------------------------------------------------- |
-| `SquareModule`        | none                                                        | —                     | scans at every version                                |
-| `DotModule`           | `size` above 0 to 1 (0.84)                                  | —                     | fails Vision at v40                                   |
-| `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                               | —                     | passes Vision at v40                                  |
-| `DiamondModule`       | `size` above 0 to 1 (0.9)                                   | —                     | fails Vision at v40, and on Imagick at v25 and 600 px |
-| `ClassyModule`        | `radius` above 0 to 0.5 (0.5)                               | —                     | passes Vision at v40                                  |
-| `GappedSquareModule`  | `size` 0.7–1 (0.8)                                          | `size` 0.7            | 18/18; fails Vision at v40                            |
-| `BarsModule`          | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9) | `width` 0.84          | 18/18, and passes Vision at v40                       |
-| `ClassyRoundedModule` | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)          | —                     | decodes at v10 and v25 on every engine                |
-| `LeafModule`          | `radius` 0.5–1 (1.0)                                        | `radius` 0.5          | decodes at v10 and v25 on every engine                |
-| `ConnectedDotsModule` | `size` 0.7–1 (0.8), `bridge` above 0 to `size` (0.3)        | `size` 0.7            | 18/18; fails Vision at v40                            |
-| `SquircleModule`      | `size` 0.8–1 (0.9)                                          | `size` 0.8            | 18/18; marginal at v40                                |
-| `VariedDotsModule`    | `seed` (0), `min` 0.5–1 (0.5), `max` `min`–1 (1.0)          | `min` 0.5             | 18/18; fails Vision at v40                            |
-| `StarModule`          | `inner` 0.6 to below 1 (0.6)                                | `inner` 0.6           | 17/18; fails Vision at v40                            |
-| `HeartModule`         | `size` 0.9–1 (0.95)                                         | `size` 0.9            | 18/18; fails Vision at v40                            |
-| `PlusModule`          | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)              | `size` 0.9, `arm` 1/3 | 18/18; fails Vision at v40                            |
-| `HexagonModule`       | `size` 0.9–1 (0.95)                                         | `size` 0.9            | 18/18; fails Vision at v40                            |
-| `TriangleModule`      | `size` 0.9–1 (1.0)                                          | `size` 0.9            | 17/18; fails Vision at v40                            |
+| Class                 | Parameters (default)                                        | Floor                                      | Scan notes                                                                |
+| --------------------- | ----------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- |
+| `SquareModule`        | none                                                        | —                                          | scans at every version                                                    |
+| `DotModule`           | `size` above 0 to 1 (0.84)                                  | —                                          | fails Vision at v40                                                       |
+| `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40                                                      |
+| `DiamondModule`       | `size` above 0 to 1 (0.9)                                   | —                                          | fails Vision at v40, and on Imagick at v25 and 600 px                     |
+| `ClassyModule`        | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40                                                      |
+| `GappedSquareModule`  | `size` 0.7–1 (0.8)                                          | `size` 0.7                                 | 18/18; fails Vision at v40                                                |
+| `BarsModule`          | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9) | `width` 0.84                               | 18/18, and passes Vision at v40                                           |
+| `ClassyRoundedModule` | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)          | —                                          | decodes at v10 and v25 on every engine                                    |
+| `LeafModule`          | `radius` 0.5–1 (1.0)                                        | `radius` 0.5                               | decodes at v10 and v25 on every engine                                    |
+| `ConnectedDotsModule` | `size` 0.7–1 (0.8), `bridge` 0.1 to `size` (0.3)            | `size` 0.7, `bridge` 0.1                   | 18/18; fails Vision at v40                                                |
+| `SquircleModule`      | `size` 0.8–1 (0.9)                                          | `size` 0.8                                 | 18/18; marginal at v40                                                    |
+| `VariedDotsModule`    | `seed` (0), `min` 0.5–1 (0.5), `max` `min`–1 (1.0)          | `min` 0.5, average of `min` and `max` 0.75 | marginal at v10–v25 on GD (71/72 on random payloads); fails Vision at v40 |
+| `StarModule`          | `inner` 0.7 to below 1 (0.7)                                | `inner` 0.7                                | 17/18; fails Vision at v40                                                |
+| `HeartModule`         | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                |
+| `PlusModule`          | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)              | `size` 0.9, `arm` 1/3                      | 18/18; fails Vision at v40                                                |
+| `HexagonModule`       | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                |
+| `TriangleModule`      | `size` 0.9–1 (1.0)                                          | `size` 0.9                                 | 17/18; fails Vision at v40                                                |
 
 Check a styled code with the scanners your users have:
 
-- `DotModule` and `DiamondModule` fail Apple Vision at v40, while ZXing reads them.
+- Every shape built from separate modules fails Apple Vision at v40, while ZXing reads them. Only `SquareModule`, `RoundedModule`, `ClassyModule` and `BarsModule` pass, and `SquircleModule` is marginal.
 - `DiamondModule` is already marginal at v25: Imagick's 600 px render fails to decode.
-- `StarModule` and `TriangleModule` pass 17 of 18 renders at v25.
+- `StarModule` and `TriangleModule` pass 17 of 18 renders at v25, and `VariedDotsModule` is marginal at v10–v25 on GD, passing 71 of 72 renders on random payloads.
 - Every shape except `SquareModule` is marginal at v25 below 400 px, so render dense codes at 400 px or more.
 - Connected shapes (`ConnectedDotsModule`, `BarsModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule`) look best with `Space::Symbol` gradients, the default. `Space::Shape` paints each piece on its own, so every dot and bridge, or every bar, gets its own gradient.
 
@@ -180,7 +180,7 @@ Renderers::register('png', new ImageRenderer(new VipsBackend, new Png));
 
 GD throws `UnsupportedShape` for a subpath with fewer than three points, a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths. GD's polygon fill draws sharp tips, such as `TriangleModule`'s, up to about 5% heavier than libvips, which doesn't affect scanning.
 
-GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px. Under PHP's default 128M `memory_limit`, GD renders GIF up to about 2,500 px, BMP up to about 3,200 px and other formats up to about 3,500 px, so raise the limit before rendering larger. Shape matters too: at v40 and 1,000 px, GD peaks at about 97 MB for `ConnectedDotsModule`, 92 MB for `PlusModule` and 80 MB for `StarModule`, against 65 MB for `DotModule`. Render those shapes at high versions and large sizes with libvips or Imagick, or raise `memory_limit` in apps with a heavy baseline. Running out of memory is a fatal error, not an exception.
+GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px. Under PHP's default 128M `memory_limit`, GD renders `SquareModule` codes as GIF up to about 2,500 px, BMP up to about 3,200 px and other formats up to about 3,500 px, so raise the limit before rendering larger. Other shapes lower that ceiling: at v40, a PNG fails at 3,000 px for `ConnectedDotsModule`, which still renders at 2,500 px, and at 3,300 px for `PlusModule`, `StarModule`, `VariedDotsModule` and `DotModule`. At v40 and 1,000 px, GD peaks at about 97 MB for `ConnectedDotsModule`, 92 MB for `PlusModule` and 80 MB for `StarModule`, against 65 MB for `DotModule`. Render those shapes at high versions and large sizes with libvips or Imagick, or raise `memory_limit` in apps with a heavy baseline. Running out of memory is a fatal error, not an exception. These figures hold for PHP builds with bundled GD, such as the official Docker images; a system libgd does not count image memory against `memory_limit`.
 
 The Docker `dev` image and CI provide GD, Imagick, libvips and Ghostscript, so the `imagick`, `vips` and `eps` test groups run only there:
 

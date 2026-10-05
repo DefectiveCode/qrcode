@@ -8,10 +8,10 @@ use DefectiveCode\QrCode\Exceptions\InvalidShape;
 
 class StarModule implements ModuleShape
 {
-    public function __construct(protected float $inner = 0.6)
+    public function __construct(protected float $inner = 0.7)
     {
-        if (! ($inner >= 0.6 && $inner < 1)) {
-            throw InvalidShape::between('inner', $inner, 0.6, 1);
+        if (! ($inner >= 0.7 && $inner < 1)) {
+            throw InvalidShape::between('inner', $inner, 0.7, 1);
         }
     }
 

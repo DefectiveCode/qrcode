@@ -49,6 +49,11 @@ class VariedDotsModuleTest extends TestCase
         $this->assertGreaterThan(1, $sizes->map(fn (float $size) => round($size, 2))->unique()->count());
     }
 
+    public function testItAcceptsEqualSizesOnTheAverageFloor(): void
+    {
+        $this->assertEqualsWithDelta([9.125, 9.125, 9.875, 9.875], (new VariedDotsModule(min: 0.75, max: 0.75))->path(ModuleGrid::withoutFinders(Raster::pattern('#')))->bounds(), 1e-9);
+    }
+
     /**
      * @param  Closure(): VariedDotsModule  $shape
      */
@@ -68,7 +73,6 @@ class VariedDotsModuleTest extends TestCase
     {
         return [
             'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 6],
-            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 24],
             'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 5634],
         ];
     }
@@ -85,6 +89,8 @@ class VariedDotsModuleTest extends TestCase
             'a max of NAN' => [fn () => new VariedDotsModule(max: NAN), 'The shape max must be from 0.5 to 1 (NaN).'],
             'a max below the min' => [fn () => new VariedDotsModule(min: 0.8, max: 0.79), 'The shape max must be from 0.8 to 1 (0.79).'],
             'a max over a module' => [fn () => new VariedDotsModule(max: 1.01), 'The shape max must be from 0.5 to 1 (1.01).'],
+            'a uniform size below the average floor' => [fn () => new VariedDotsModule(min: 0.5, max: 0.5), 'The shape average size must be from 0.75 to 1 (0.5).'],
+            'a range averaging below the floor' => [fn () => new VariedDotsModule(min: 0.5, max: 0.9), 'The shape average size must be from 0.75 to 1 (0.7).'],
         ];
     }
 

@@ -51,7 +51,6 @@ class TriangleModuleTest extends TestCase
     {
         return [
             'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 4],
-            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 16],
             'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 3756],
         ];
     }

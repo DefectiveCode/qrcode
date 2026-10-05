@@ -41,8 +41,6 @@ use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 class GdBackendTest extends TestCase
 {
-    protected const float INK_TOLERANCE = 0.06;
-
     #[DataProviderExternal(Raster::class, 'sizes')]
     public function testItsModuleCentresMatchTheMatrix(int $version, int $size): void
     {
@@ -65,7 +63,7 @@ class GdBackendTest extends TestCase
     {
         $vips = Raster::meanInk(new VipsBackend, Raster::crop($shape, '#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '#')), self::INK_TOLERANCE * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '#')), 0.06 * $vips);
     }
 
     #[Group('vips')]
@@ -74,7 +72,7 @@ class GdBackendTest extends TestCase
     {
         $vips = Raster::meanInk(new VipsBackend, Raster::crop($shape, '##.', '#.#', '..#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '##.', '#.#', '..#')), self::INK_TOLERANCE * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '##.', '#.#', '..#')), 0.06 * $vips);
     }
 
     /**

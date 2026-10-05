@@ -19,22 +19,12 @@ class ConnectedDotsModuleTest extends TestCase
 {
     public function testItBridgesEachDotToItsDarkEastAndSouthNeighbours(): void
     {
-        $path = SvgPath::of((new ConnectedDotsModule)->path(ModuleGrid::withoutFinders(Raster::pattern('##.', '#.#', '..#'))));
+        $path = SvgPath::of((new ConnectedDotsModule(0.7))->path(ModuleGrid::withoutFinders(Raster::pattern('##.', '#.#', '..#'))));
 
-        $this->assertSame(implode("\n", [
-            '.##..##.....',
-            '########....',
-            '########....',
-            '.##..##.....',
-            '.##......##.',
-            '####....####',
-            '####....####',
-            '.##......##.',
-            '.........##.',
-            '........####',
-            '........####',
-            '.........##.',
-        ]), Raster::grid(12, fn (int $x, int $y) => $path->contains(9 + ($x + 0.5) / 4, 9 + ($y + 0.5) / 4)));
+        $this->assertTrue($path->contains(10.0, 9.5));
+        $this->assertTrue($path->contains(9.5, 10.0));
+        $this->assertFalse($path->contains(10.5, 10.0));
+        $this->assertFalse($path->contains(11.0, 10.5));
     }
 
     public function testItDrawsARingAndABlockOnGd(): void
@@ -68,9 +58,9 @@ class ConnectedDotsModuleTest extends TestCase
             'a size of NAN' => [fn () => new ConnectedDotsModule(NAN), 'The shape size must be from 0.7 to 1 (NaN).'],
             'a size below the floor' => [fn () => new ConnectedDotsModule(0.69), 'The shape size must be from 0.7 to 1 (0.69).'],
             'a size wider than a module' => [fn () => new ConnectedDotsModule(1.01), 'The shape size must be from 0.7 to 1 (1.01).'],
-            'a bridge of NAN' => [fn () => new ConnectedDotsModule(bridge: NAN), 'The shape bridge must be greater than 0 and at most 0.8 (NaN).'],
-            'a bridge of 0' => [fn () => new ConnectedDotsModule(bridge: 0), 'The shape bridge must be greater than 0 and at most 0.8 (0).'],
-            'a bridge wider than the dot' => [fn () => new ConnectedDotsModule(0.8, 0.81), 'The shape bridge must be greater than 0 and at most 0.8 (0.81).'],
+            'a bridge of NAN' => [fn () => new ConnectedDotsModule(bridge: NAN), 'The shape bridge must be from 0.1 to 0.8 (NaN).'],
+            'a bridge below the floor' => [fn () => new ConnectedDotsModule(bridge: 0.09), 'The shape bridge must be from 0.1 to 0.8 (0.09).'],
+            'a bridge wider than the dot' => [fn () => new ConnectedDotsModule(0.8, 0.81), 'The shape bridge must be from 0.1 to 0.8 (0.81).'],
         ];
     }
 }

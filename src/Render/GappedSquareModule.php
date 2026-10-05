@@ -17,11 +17,6 @@ class GappedSquareModule implements ModuleShape
 
     public function path(ModuleGrid $grid): Path
     {
-        return new Path($grid->darkModules()->flatMap(fn (Module $module) => $this->square($module->x, $module->y, (1 - $this->size) / 2)->operations())->all());
-    }
-
-    protected function square(float $x, float $y, float $inset): Path
-    {
-        return (new Path)->rectangle($x + $inset, $y + $inset, $this->size, $this->size);
+        return new Path($grid->darkModules()->flatMap(fn (Module $module) => (new Path)->rectangle($module->x + (1 - $this->size) / 2, $module->y + (1 - $this->size) / 2, $this->size, $this->size)->operations())->all());
     }
 }

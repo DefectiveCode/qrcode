@@ -17,6 +17,10 @@ class VariedDotsModule implements ModuleShape
         if (! ($max >= $min && $max <= 1)) {
             throw InvalidShape::between('max', $max, $min, 1);
         }
+
+        if (! (($min + $max) / 2 >= 0.75)) {
+            throw InvalidShape::between('average size', ($min + $max) / 2, 0.75, 1);
+        }
     }
 
     public function path(ModuleGrid $grid): Path

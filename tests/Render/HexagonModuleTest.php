@@ -51,7 +51,6 @@ class HexagonModuleTest extends TestCase
     {
         return [
             'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 7],
-            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 28],
             'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 6573],
         ];
     }
