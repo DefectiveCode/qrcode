@@ -166,6 +166,58 @@ class ImagePaintTest extends TestCase
         ];
     }
 
+    /**
+     * @param  list<array{int, int}>  $inside
+     * @param  list<array{int, int}>  $outside
+     */
+    #[DataProvider('placements')]
+    public function testItPlacesAScaledImageOnATransparentTexture(float $x, float $y, array $inside, array $outside): void
+    {
+        $paint = ImagePaint::fromBytes(self::bytes(16, 16, fn () => 0xFF0000), scale: 0.5, x: $x, y: $y);
+        $png = imagecreatefromstring($paint->png) ?: self::fail('The placed PNG does not decode.');
+        $texture = $paint->texture(Color::white(), 25);
+
+        $this->assertSame([ImagePaint::SIZE, ImagePaint::SIZE], [imagesx($png), imagesy($png)]);
+        $this->assertSame(array_fill(0, count($inside), 0xFF0000), array_map(fn (array $point) => imagecolorat($png, ...$point), $inside));
+        $this->assertSame(array_fill(0, count($outside), 0x7F000000), array_map(fn (array $point) => imagecolorat($png, ...$point), $outside));
+        $this->assertSame(array_fill(0, count($outside), 0x000000), array_map(fn (array $point) => imagecolorat($texture, ...$point), $outside));
+    }
+
+    /**
+     * @return array<string, array{float, float, list<array{int, int}>, list<array{int, int}>}>
+     */
+    public static function placements(): array
+    {
+        return [
+            'centred' => [0.5, 0.5, [[64, 64], [128, 128], [191, 191]], [[63, 128], [192, 128], [128, 63], [128, 192]]],
+            'off-centre' => [0.7, 0.3, [[115, 13], [178, 76], [242, 140]], [[114, 76], [243, 76], [178, 12], [178, 141]]],
+            'clipped at the edge' => [1.0, 0.0, [[192, 0], [255, 0], [255, 63]], [[191, 0], [255, 64], [0, 255]]],
+        ];
+    }
+
+    #[DataProvider('placementGuards')]
+    public function testItRejectsAScaleOrPositionOutsideTheRange(float $scale, float $x, float $y, string $message): void
+    {
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage($message);
+
+        new ImagePaint(self::bytes(4, 4, fn () => 0xFF0000), scale: $scale, x: $x, y: $y);
+    }
+
+    /**
+     * @return array<string, array{float, float, float, string}>
+     */
+    public static function placementGuards(): array
+    {
+        return [
+            'scale 0' => [0.0, 0.5, 0.5, 'The image scale must be above 0 and at most 1 (0)'],
+            'scale 1.1' => [1.1, 0.5, 0.5, 'The image scale must be above 0 and at most 1 (1.1)'],
+            'scale NaN' => [NAN, 0.5, 0.5, 'The image scale must be above 0 and at most 1'],
+            'x below 0' => [1.0, -0.1, 0.5, 'The image position must be from 0 to 1 on each axis (-0.1, 0.5)'],
+            'y above 1' => [1.0, 0.5, 1.1, 'The image position must be from 0 to 1 on each axis (0.5, 1.1)'],
+        ];
+    }
+
     public function testItPaintsOneFlatAverageColorPerMosaicModule(): void
     {
         $color = fn (int $x, int $y) => (($x + $y) % 3 === 0 ? 63 << 24 : 0) | (($x * 7 + $y * 3) % 61) << 16 | (($x * $y) % 61) << 8 | ($x + 2 * $y) % 61;

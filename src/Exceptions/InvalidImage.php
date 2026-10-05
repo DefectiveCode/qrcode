@@ -27,4 +27,14 @@ class InvalidImage extends InvalidArgumentException
     {
         return new self(sprintf('The image contrast must be from 3 to 21 (%g).', $contrast));
     }
+
+    public static function scale(float $scale): self
+    {
+        return new self(sprintf('The image scale must be above 0 and at most 1 (%g).', $scale));
+    }
+
+    public static function position(float $x, float $y): self
+    {
+        return new self(sprintf('The image position must be from 0 to 1 on each axis (%g, %g).', $x, $y));
+    }
 }

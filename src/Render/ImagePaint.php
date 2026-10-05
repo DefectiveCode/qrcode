@@ -22,27 +22,42 @@ readonly class ImagePaint implements Paint
 
     protected const int TRANSPARENT = 0x7F000000;
 
+    public string $png;
+
     public function __construct(
-        public string $png,
+        string $png,
         public ImageStyle $style = ImageStyle::Texture,
         public Fit $fit = Fit::Cover,
         public float $contrast = 4.5,
         public bool $tint = false,
         public Tone $tone = Tone::Dark,
+        public float $scale = 1.0,
+        public float $x = 0.5,
+        public float $y = 0.5,
     ) {
         if (! ($contrast >= 3 && $contrast <= 21)) {
             throw InvalidImage::contrast($contrast);
         }
+
+        if (! ($scale > 0 && $scale <= 1)) {
+            throw InvalidImage::scale($scale);
+        }
+
+        if (! ($x >= 0 && $x <= 1 && $y >= 0 && $y <= 1)) {
+            throw InvalidImage::position($x, $y);
+        }
+
+        $this->png = self::png(self::placed(self::fitted(self::decode($png), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
     }
 
-    public static function fromPath(string $path, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false): self
+    public static function fromPath(string $path, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
-        return self::fromBytes(file_get_contents($path) ?: throw InvalidImage::unreadable($path), $style, $fit, $contrast, $tint);
+        return self::fromBytes(file_get_contents($path) ?: throw InvalidImage::unreadable($path), $style, $fit, $contrast, $tint, $scale, $x, $y);
     }
 
-    public static function fromBytes(string $bytes, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false): self
+    public static function fromBytes(string $bytes, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
-        return new self(self::png(self::fitted(self::decode($bytes), $fit)), $style, $fit, $contrast, $tint);
+        return new self($bytes, $style, $fit, $contrast, $tint, scale: $scale, x: $x, y: $y);
     }
 
     /**
@@ -63,7 +78,7 @@ readonly class ImagePaint implements Paint
      */
     public function texture(Color $background, int $modules): GdImage
     {
-        $image = self::fitted(self::decode($this->png), $this->fit);
+        $image = self::decode($this->png);
 
         return $this->style === ImageStyle::Mosaic
             ? $this->blocks($this->clamp($this->average($image, $modules), $background), $modules * self::BLOCK)
@@ -88,24 +103,37 @@ readonly class ImagePaint implements Paint
         return imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable($mime);
     }
 
-    protected static function fitted(GdImage $image, Fit $fit): GdImage
+    /**
+     * @param  int<1, max>  $size
+     */
+    protected static function fitted(GdImage $image, Fit $fit, int $size): GdImage
     {
         $width = imagesx($image);
         $height = imagesy($image);
         $side = min($width, $height);
-        $containedWidth = (int) round($width * self::SIZE / max($width, $height));
-        $containedHeight = (int) round($height * self::SIZE / max($width, $height));
-        $fitted = self::canvas(self::SIZE);
+        $containedWidth = (int) round($width * $size / max($width, $height));
+        $containedHeight = (int) round($height * $size / max($width, $height));
+        $fitted = self::canvas($size);
 
         [$x, $y, $fittedWidth, $fittedHeight, $sourceX, $sourceY, $sourceWidth, $sourceHeight] = match ($fit) {
-            Fit::Cover => [0, 0, self::SIZE, self::SIZE, intdiv($width - $side, 2), intdiv($height - $side, 2), $side, $side],
-            Fit::Contain => [intdiv(self::SIZE - $containedWidth, 2), intdiv(self::SIZE - $containedHeight, 2), $containedWidth, $containedHeight, 0, 0, $width, $height],
-            Fit::Stretch => [0, 0, self::SIZE, self::SIZE, 0, 0, $width, $height],
+            Fit::Cover => [0, 0, $size, $size, intdiv($width - $side, 2), intdiv($height - $side, 2), $side, $side],
+            Fit::Contain => [intdiv($size - $containedWidth, 2), intdiv($size - $containedHeight, 2), $containedWidth, $containedHeight, 0, 0, $width, $height],
+            Fit::Stretch => [0, 0, $size, $size, 0, 0, $width, $height],
         };
 
         imagecopyresampled($fitted, $image, $x, $y, $sourceX, $sourceY, $fittedWidth, $fittedHeight, $sourceWidth, $sourceHeight);
 
         return $fitted;
+    }
+
+    protected static function placed(GdImage $image, float $x, float $y): GdImage
+    {
+        $side = imagesx($image);
+        $placed = self::canvas(self::SIZE);
+
+        imagecopy($placed, $image, (int) round($x * self::SIZE - $side / 2), (int) round($y * self::SIZE - $side / 2), 0, 0, $side, $side);
+
+        return $placed;
     }
 
     protected static function png(GdImage $image): string
