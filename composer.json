@@ -46,7 +46,10 @@
     "test": "vendor/bin/phpunit",
     "lint": "vendor/bin/pint",
     "analyse": "vendor/bin/phpstan analyse --memory-limit=1G",
-    "gallery": "@php tools/gallery.php",
+    "gallery": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php tools/gallery.php"
+    ],
     "capabilities": "@php tools/capabilities.php"
   }
 }

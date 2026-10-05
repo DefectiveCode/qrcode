@@ -16,12 +16,15 @@ use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Render\EyeFill;
 use DefectiveCode\QrCode\ErrorCorrection;
+use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Renderer;
 use DefectiveCode\QrCode\Render\Direction;
 use DefectiveCode\QrCode\Render\DotModule;
 use DefectiveCode\QrCode\Render\Renderers;
 use DefectiveCode\QrCode\Render\BarsModule;
 use DefectiveCode\QrCode\Render\CircleBall;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\LeafModule;
 use DefectiveCode\QrCode\Render\PlusModule;
 use DefectiveCode\QrCode\Render\SquareBall;
@@ -50,6 +53,7 @@ use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Render\SquircleModule;
 use DefectiveCode\QrCode\Render\TriangleModule;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 use DefectiveCode\QrCode\Render\VariedDotsModule;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
@@ -247,6 +251,58 @@ $scanEntries = collect($modules)
     ])->values())
     ->all();
 
+$images = [
+    'logo' => Raster::picture('logo'),
+    'gradient' => Raster::picture('gradient'),
+    'photo' => Raster::picture('photo'),
+];
+
+$imageStyles = [
+    'texture' => [ImageStyle::Texture, false, 'ImageStyle::Texture'],
+    'texture-tint' => [ImageStyle::Texture, true, 'ImageStyle::Texture, tint: true'],
+    'mosaic' => [ImageStyle::Mosaic, false, 'ImageStyle::Mosaic'],
+    'mosaic-tint' => [ImageStyle::Mosaic, true, 'ImageStyle::Mosaic, tint: true'],
+    'halftone' => [ImageStyle::Halftone, false, 'ImageStyle::Halftone'],
+];
+
+$imageShapes = collect($modules)->only(['square', 'dot', 'leaf', 'classy']);
+
+$imageMatrices = collect([7, 10, 25])->mapWithKeys(fn (int $version) => [$version => (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium, version: $version))]);
+
+$imageEntries = collect($images)
+    ->flatMap(fn (string $png, string $image) => collect($imageStyles)->map(fn (array $paint, string $look) => [
+        'image' => $image,
+        'look' => $look,
+        'paint' => ImagePaint::fromBytes($png, $paint[0], tint: $paint[1]),
+        'php' => "ImagePaint::fromPath('{$image}.png', {$paint[2]})",
+    ])->values())
+    ->flatMap(fn (array $variant) => $imageShapes
+        ->filter(fn (array $shape, string $name) => $variant['paint']->style !== ImageStyle::Halftone || $name === 'square')
+        ->map(fn (array $shape, string $name) => [...$variant, 'name' => $name, 'shape' => $shape])
+        ->values())
+    ->flatMap(fn (array $variant) => $imageMatrices->map(fn (Matrix $imageMatrix, int $version) => [
+        'slug' => "image-{$variant['image']}-{$variant['look']}-{$variant['name']}-v{$version}",
+        'description' => "The {$variant['image']} image as {$variant['look']} on {$variant['name']} modules at version {$version} and 600 px",
+        'php' => "new Style(size: 600, module: {$variant['shape'][1]}, fill: new Fill({$variant['php']}))",
+        'style' => new Style(600, module: $variant['shape'][0], fill: new Fill($variant['paint'])),
+        'matrix' => $imageMatrix,
+        'supported' => $variant['paint']->style !== ImageStyle::Halftone || $version <= Composer::HALFTONE_CAP,
+    ])->values())
+    ->concat(collect([
+        'placed-half' => [0.5, 0.5, 0.5, 'scale: 0.5'],
+        'placed-corner' => [0.4, 0.7, 0.3, 'scale: 0.4, x: 0.7, y: 0.3'],
+    ])
+        ->flatMap(fn (array $placement, string $placed) => $imageShapes->only(['square', 'dot'])->map(fn (array $shape, string $name) => ['placement' => $placement, 'placed' => $placed, 'shape' => $shape, 'name' => $name])->values())
+        ->flatMap(fn (array $variant) => $imageMatrices->only([7])->map(fn (Matrix $imageMatrix, int $version) => [
+            'slug' => "image-logo-{$variant['placed']}-{$variant['name']}-v{$version}",
+            'description' => "The logo image as texture-tint at {$variant['placement'][3]} on {$variant['name']} modules at version {$version} and 600 px",
+            'php' => "new Style(size: 600, module: {$variant['shape'][1]}, fill: new Fill(ImagePaint::fromPath('logo.png', ImageStyle::Texture, tint: true, {$variant['placement'][3]})))",
+            'style' => new Style(600, module: $variant['shape'][0], fill: new Fill(ImagePaint::fromBytes($images['logo'], tint: true, scale: $variant['placement'][0], x: $variant['placement'][1], y: $variant['placement'][2]))),
+            'matrix' => $imageMatrix,
+            'supported' => true,
+        ])->values()))
+    ->all();
+
 $scanCombinations = $combinations->filter(fn (array $combination) => in_array("{$combination['format']->name()}-{$combination['name']}", ['svg-svg', 'png-vips', 'png-imagick', 'png-gd', 'eps-eps'], true))->values();
 
 /**
@@ -311,12 +367,13 @@ $renders = collect($entries)->flatMap(fn (array $entry) => collect($engines)->ma
 
 $encodes = collect($formatEntries)
     ->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination, $directory, $ghostscript)))
-    ->concat(collect($scanEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
+    ->concat(collect($scanEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
+    ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, [...$combination, 'supported' => $combination['supported'] && $entry['supported']], $directory, $ghostscript))));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [
         ...collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
-        ...collect([...$formatEntries, ...$scanEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
     ],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
 ));
@@ -325,7 +382,7 @@ $failures = $renders->whereNotNull('error');
 $broken = $encodes->where('result', 'failed');
 $written = $encodes->whereNotIn('result', ['unsupported', 'failed']);
 
-echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
+echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
 echo $encodes->groupBy('format')->map(fn (Collection $results, string $format) => sprintf("%-8s %3d written, %3d unsupported, %d failed\n", $format, $results->whereNotIn('result', ['unsupported', 'failed'])->count(), $results->where('result', 'unsupported')->count(), $results->where('result', 'failed')->count()))->implode('');
 echo collect($engines)->keys()->map(fn (string $engine) => sprintf("%-8s %7.2fs\n", $engine, $renders->where('engine', $engine)->sum(fn (array $render) => $render['seconds'])))->implode('');
 echo $ghostscript ? '' : "gs not found, skipped the EPS previews\n";

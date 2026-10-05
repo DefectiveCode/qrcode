@@ -133,6 +133,66 @@ Check a styled code with the scanners your users have:
 
 `composer gallery` renders every shape with every eye, and its Scan section renders every shape at v10 and v25 on each engine at 600 px.
 
+## Image paint
+
+`ImagePaint` colours the code itself with a logo or picture, across the whole symbol. Use it as the `Fill` foreground:
+
+```php
+use DefectiveCode\QrCode\Render\Fit;
+use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Style;
+use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
+
+$texture = new Style(size: 600, module: new DotModule, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true)));
+$mosaic = new Style(size: 600, fill: new Fill(ImagePaint::fromBytes($bytes, ImageStyle::Mosaic, Fit::Contain, contrast: 7)));
+$halftone = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('photo.jpg', ImageStyle::Halftone)));
+$corner = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true, scale: 0.4, x: 0.7, y: 0.3)));
+```
+
+`fromPath()` and `fromBytes()` take the same settings:
+
+- `style`: `ImageStyle::Texture` (default), `ImageStyle::Mosaic` or `ImageStyle::Halftone`.
+- `fit`: how the image fills the square symbol. `Fit::Cover` (default) crops it to its centre square, `Fit::Contain` keeps all of it and leaves the bands empty, and `Fit::Stretch` distorts it to a square.
+- `contrast`: the minimum WCAG contrast of every dark pixel, 3–21 (4.5).
+- `tint`: also colours the light modules (false).
+- `scale`: the image's width as a fraction of the symbol's, above 0 to 1 (1).
+- `x` and `y`: the image's centre as a fraction of the symbol, 0–1 (0.5). An image placed near an edge is clipped there.
+
+Outside the range, `contrast`, `scale`, `x` and `y` throw `InvalidImage`. The paint decodes, fits and places the image when it is created, so bad bytes throw from `fromPath()`, `fromBytes()` or `new ImagePaint`, not later at render time.
+
+The eyes use the same image as the dark modules. An `EyeFill` overrides them, as with any other paint.
+
+| Style                   | Look                                                                                                   | Scan guard                                                                                                                  | Shapes                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `Texture`               | the image inside the dark modules, light modules in the background colour                              | every pixel darkened to `contrast` against the background, with a BT.601 luma gap of at least 90                            | all                                          |
+| `Texture`, `tint: true` | the image across the whole symbol                                                                      | light pixels lifted to luminance 0.75 or more, and dark pixels clamped against that floor                                   | all                                          |
+| `Mosaic`, ± `tint`      | pixel art, one flat colour per module                                                                  | each module's average colour, clamped the same way                                                                          | all                                          |
+| `Halftone`              | screen print: the image around every module, with a pure black or background centre half a module wide | the tinted clamps on the image; up to version 16 (`Composer::HALFTONE_CAP`), and a higher version throws `UnsupportedShape` | `SquareModule` only, else `UnsupportedShape` |
+
+`Halftone` is always tinted. The paint never rejects an image for its colours: it clamps them. Its `colors()` is black, so `Fill` rejects a background that black can't reach 3:1 against. A render throws `InsufficientContrast` when black can't reach `contrast` against the background, or against the 0.75 floor when tinted.
+
+Check image codes with the scanners your users have:
+
+- From v20 up, saturated images that change hue, such as rainbows or bright brand colours side by side, can fail Apple Vision even though every pixel passes the guard. ZXing still reads them, and so does Vision once the render is greyscale. Keep these codes below v20, raise `contrast` (7 matched black on white at v25), or test them on an iPhone.
+- `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. Keep dotted image codes at v10 or below.
+- `contrast: 3` is only safe up to v10. At v25 it lost 20 points of clean Vision decodes, and 40 points of blurred ZXing decodes, against black on white.
+
+Input is untrusted by default:
+
+- Only PNG, JPEG, GIF and WebP are accepted, and the magic bytes are checked before decoding. SVG, PDF, PostScript, TIFF, BMP and anything else throw `InvalidImage`.
+- The header must claim 1 to 4,096 px on each side. This is checked before decoding, so an oversized image is never decoded.
+- An animated GIF or WebP uses its first frame.
+- GD decodes the image on every engine, so `ImagePaint` needs `ext-gd` even when libvips or Imagick renders the code, and GD must be built with JPEG or WebP support to read those formats.
+- The image is fitted and placed on a 256 × 256 texture and stored as PNG bytes, so the paint is serializable.
+
+Each engine fills the modules with the clamped texture. SVG embeds it as a base64 PNG in a `<pattern>`, using the SVG 2 `href`, so the file is no longer pure vector: a tinted v25 photo at 600 px is about 370 KB. libvips renders that SVG. EPS embeds the texture with `colorimage`.
+
+Transparent areas of the image, `Fit::Contain`'s empty bands and the area outside a scaled image render as a plain QR: black dark modules and light modules in the background colour. `Fit::Cover` crops a wide or tall image, so a logo can lose its edges, while `Fit::Contain` keeps the whole image but shows those plain-QR bands. Square marks work best with either fit, so crop or pad a logo to a square first.
+
+`composer gallery`'s Image section renders a four-colour logo, a saturated hue gradient and a noisy photo in every style, on `SquareModule`, `DotModule`, `LeafModule` and `ClassyModule`, at v7, v10 and v25 on each engine at 600 px. `Halftone` renders on `SquareModule` only, and at v25 it is listed as unsupported. The section also places the tinted logo at `scale: 0.5`, and at `scale: 0.4, x: 0.7, y: 0.3`, on `SquareModule` and `DotModule` at v7.
+
 ## Development
 
 Use PHP 8.5 or newer, Composer 2, and Bun 1.4.2. Install development dependencies with the discovery hook enabled:
