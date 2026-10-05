@@ -18,9 +18,4 @@ class UnsupportedShape extends InvalidArgumentException
     {
         return new self(sprintf('The Halftone image style needs SquareModule (%s given).', $shape::class));
     }
-
-    public static function halftoneVersion(int $version, int $cap): self
-    {
-        return new self(sprintf('The Halftone image style scans up to version %d (version %d given).', $cap, $version));
-    }
 }

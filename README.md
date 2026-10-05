@@ -125,13 +125,40 @@ A parameter outside its range throws `InvalidShape`. The new shapes reject sizes
 
 Check a styled code with the scanners your users have:
 
-- Every shape built from separate modules fails Apple Vision at v40, while ZXing reads them. Only `SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule` pass. `BarsModule` is marginal, passing 6 of 8 renders with one payload missing at 1,400 px, and so is `SquircleModule`.
+- Every shape built from separate modules fails Apple Vision at v40, while ZXing reads them. Only `SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule` pass. `BarsModule` is marginal, passing 6 of 8 renders with one payload missing at 1,400 px, and so is `SquircleModule`. The [scan limits](#scan-limits) stop these shapes well below v40.
 - `DiamondModule` is already marginal at v25: Imagick's 600 px render fails to decode.
 - `TriangleModule` passes 17 of 18 renders at v25.
 - Every shape except `SquareModule` is marginal at v25 below 400 px, so render dense codes at 400 px or more.
 - Connected shapes (`ConnectedDotsModule`, `BarsModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule`) look best with `Space::Symbol` gradients, the default. `Space::Shape` paints each piece on its own, so every dot and bridge, or every bar, gets its own gradient.
 
 `composer gallery` renders every shape with every eye, and its Scan section renders every shape at v10 and v25 on each engine at 600 px.
+
+### Scan limits
+
+Shapes built from separate modules stop scanning on Apple Vision, the iPhone camera's decoder, above a certain version. Rendering a code above its shape's limit throws `ScanLimitExceeded`, an `UnsupportedShape`:
+
+| Shape                 | Max version |
+| --------------------- | ----------- |
+| `DotModule`           | 16          |
+| `DiamondModule`       | 16          |
+| `StarModule`          | 16          |
+| `HeartModule`         | 16          |
+| `PlusModule`          | 16          |
+| `HexagonModule`       | 16          |
+| `TriangleModule`      | 16          |
+| `ConnectedDotsModule` | 16          |
+| `BarsModule`          | 16          |
+| `VariedDotsModule`    | 18          |
+| `GappedSquareModule`  | 19          |
+| `SquircleModule`      | 19          |
+
+`SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule`, `LeafModule` and custom `ModuleShape`s have no limit. `BarsModule` takes the horizontal limit in both directions. The `Halftone` image style has its own limit, version 16 (`Composer::HALFTONE_CAP`).
+
+The limits are measured at each shape's default parameters on Apple Vision, clean and blurred, across every fill and engine. ZXing reads beyond them. To render above a limit anyway, add `ignoreScanLimits: true` to the Style:
+
+```php
+$dots = new Style(size: 600, module: new DotModule, ignoreScanLimits: true);
+```
 
 ## Image paint
 
@@ -164,19 +191,19 @@ Outside the range, `contrast`, `scale`, `x` and `y` throw `InvalidImage`. The pa
 
 The eyes use the same image as the dark modules. An `EyeFill` overrides them, as with any other paint.
 
-| Style                   | Look                                                                                                   | Scan guard                                                                                                                  | Shapes                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `Texture`               | the image inside the dark modules, light modules in the background colour                              | every pixel darkened to `contrast` against the background, with a BT.601 luma gap of at least 90                            | all                                          |
-| `Texture`, `tint: true` | the image across the whole symbol                                                                      | light pixels lifted to luminance 0.75 or more, and dark pixels clamped against that floor                                   | all                                          |
-| `Mosaic`, ± `tint`      | pixel art, one flat colour per module                                                                  | each module's average colour, clamped the same way                                                                          | all                                          |
-| `Halftone`              | screen print: the image around every module, with a pure black or background centre half a module wide | the tinted clamps on the image; up to version 16 (`Composer::HALFTONE_CAP`), and a higher version throws `UnsupportedShape` | `SquareModule` only, else `UnsupportedShape` |
+| Style                   | Look                                                                                                   | Scan guard                                                                                                                                                     | Shapes                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `Texture`               | the image inside the dark modules, light modules in the background colour                              | every pixel darkened to `contrast` against the background, with a BT.601 luma gap of at least 90                                                               | all                                          |
+| `Texture`, `tint: true` | the image across the whole symbol                                                                      | light pixels lifted to luminance 0.75 or more, and dark pixels clamped against that floor                                                                      | all                                          |
+| `Mosaic`, ± `tint`      | pixel art, one flat colour per module                                                                  | each module's average colour, clamped the same way                                                                                                             | all                                          |
+| `Halftone`              | screen print: the image around every module, with a pure black or background centre half a module wide | the tinted clamps on the image; up to version 16 (`Composer::HALFTONE_CAP`), and a higher version throws `ScanLimitExceeded` (see [Scan limits](#scan-limits)) | `SquareModule` only, else `UnsupportedShape` |
 
 `Halftone` is always tinted. The paint never rejects an image for its colours: it clamps them. Its `colors()` is black, so `Fill` rejects a background that black can't reach 3:1 against. A render throws `InsufficientContrast` when black can't reach `contrast` against the background, or against the 0.75 floor when tinted.
 
 Check image codes with the scanners your users have:
 
 - From v20 up, saturated images that change hue, such as rainbows or bright brand colours side by side, can fail Apple Vision even though every pixel passes the guard. ZXing still reads them, and so does Vision once the render is greyscale. Keep these codes below v20, raise `contrast` (7 matched black on white at v25), or test them on an iPhone.
-- `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. Keep dotted image codes at v10 or below.
+- `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. Keep dotted image codes at v10 or below. Above v16, `DotModule` throws `ScanLimitExceeded` (see [Scan limits](#scan-limits)).
 - `contrast: 3` is only safe up to v10. At v25 it lost 20 points of clean Vision decodes, and 40 points of blurred ZXing decodes, against black on white.
 
 Input is untrusted by default:
@@ -191,7 +218,7 @@ Each engine fills the modules with the clamped texture. SVG embeds it as a base6
 
 Transparent areas of the image, `Fit::Contain`'s empty bands and the area outside a scaled image render as a plain QR: black dark modules and light modules in the background colour. `Fit::Cover` crops a wide or tall image, so a logo can lose its edges, while `Fit::Contain` keeps the whole image but shows those plain-QR bands. Square marks work best with either fit, so crop or pad a logo to a square first.
 
-`composer gallery`'s Image section renders a four-colour logo, a saturated hue gradient and a noisy photo in every style, on `SquareModule`, `DotModule`, `LeafModule` and `ClassyModule`, at v7, v10 and v25 on each engine at 600 px. `Halftone` renders on `SquareModule` only, and at v25 it is listed as unsupported. The section also places the tinted logo at `scale: 0.5`, and at `scale: 0.4, x: 0.7, y: 0.3`, on `SquareModule` and `DotModule` at v7.
+`composer gallery`'s Image section renders a four-colour logo, a saturated hue gradient and a noisy photo in every style, on `SquareModule`, `DotModule`, `LeafModule` and `ClassyModule`, at v7, v10 and v25 on each engine at 600 px. `Halftone` renders on `SquareModule` only. Entries above a scan limit, such as `Halftone` and `DotModule` at v25, render with `ignoreScanLimits: true` and say so in their description, as do the Scan section's. The section also places the tinted logo at `scale: 0.5`, and at `scale: 0.4, x: 0.7, y: 0.3`, on `SquareModule` and `DotModule` at v7.
 
 ## Development
 

@@ -7,13 +7,31 @@ namespace DefectiveCode\QrCode\Render;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\ModuleType;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
+use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 
 class Composer
 {
     public const int HALFTONE_CAP = 16;
 
+    public const array SCAN_LIMITS = [
+        DotModule::class => 16,
+        DiamondModule::class => 16,
+        StarModule::class => 16,
+        HeartModule::class => 16,
+        PlusModule::class => 16,
+        HexagonModule::class => 16,
+        TriangleModule::class => 16,
+        ConnectedDotsModule::class => 16,
+        VariedDotsModule::class => 18,
+        GappedSquareModule::class => 19,
+        SquircleModule::class => 19,
+        BarsModule::class => 16,
+    ];
+
     public function compose(Matrix $matrix, Style $style): Canvas
     {
+        $this->limit($matrix, $style);
+
         $paint = $style->fill->foreground;
 
         return new Canvas(
@@ -29,6 +47,15 @@ class Composer
             ],
             margin: $style->margin,
         );
+    }
+
+    protected function limit(Matrix $matrix, Style $style): void
+    {
+        $limit = self::SCAN_LIMITS[$style->module::class] ?? null;
+
+        if (! $style->ignoreScanLimits && $limit !== null && $matrix->version > $limit) {
+            throw ScanLimitExceeded::shape($style->module, $matrix->version, $limit);
+        }
     }
 
     protected function modules(Matrix $matrix, Style $style): Path
@@ -59,8 +86,8 @@ class Composer
             throw UnsupportedShape::halftoneShape($style->module);
         }
 
-        if ($matrix->version > self::HALFTONE_CAP) {
-            throw UnsupportedShape::halftoneVersion($matrix->version, self::HALFTONE_CAP);
+        if (! $style->ignoreScanLimits && $matrix->version > self::HALFTONE_CAP) {
+            throw ScanLimitExceeded::halftone($matrix->version, self::HALFTONE_CAP);
         }
 
         return [

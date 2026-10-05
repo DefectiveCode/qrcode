@@ -58,7 +58,7 @@ class VipsBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size, module: $shape)));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size, module: $shape, ignoreScanLimits: true)));
     }
 
     #[Group('imagick')]

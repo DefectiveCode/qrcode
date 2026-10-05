@@ -21,10 +21,19 @@ use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\DotModule;
 use DefectiveCode\QrCode\Render\ImagePaint;
 use DefectiveCode\QrCode\Render\ImageStyle;
+use DefectiveCode\QrCode\Render\LeafModule;
+use DefectiveCode\QrCode\Render\ModuleGrid;
+use DefectiveCode\QrCode\Render\ModuleShape;
+use DefectiveCode\QrCode\Render\ClassyModule;
+use DefectiveCode\QrCode\Render\SquareModule;
+use DefectiveCode\QrCode\Render\RoundedModule;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Render\SquircleModule;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
+use DefectiveCode\QrCode\Render\ClassyRoundedModule;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
+use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 
 class ComposerTest extends TestCase
 {
@@ -141,10 +150,17 @@ class ComposerTest extends TestCase
 
         $this->assertCount(10, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP), new Style(fill: new Fill($paint)))->layers);
 
-        $this->expectException(UnsupportedShape::class);
-        $this->expectExceptionMessage('version '.(Composer::HALFTONE_CAP + 1));
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage(sprintf('The Halftone image style scans reliably up to version %d (version %d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(fill: new Fill(ImagePaint::fromPath($path, ImageStyle::Halftone)), ignoreScanLimits: true).', Composer::HALFTONE_CAP, Composer::HALFTONE_CAP + 1));
 
         (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP + 1), new Style(fill: new Fill($paint)));
+    }
+
+    public function testItComposesHalftoneAboveTheCapWhenScanLimitsAreIgnored(): void
+    {
+        $paint = new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone);
+
+        $this->assertCount(10, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP + 1), new Style(fill: new Fill($paint), ignoreScanLimits: true))->layers);
     }
 
     public function testItRejectsHalftoneForShapesOtherThanSquare(): void
@@ -164,12 +180,83 @@ class ComposerTest extends TestCase
         $this->assertSame(array_fill(0, 6, $paint), array_map(fn (Layer $layer) => $layer->paint, array_slice($layers, -6)));
     }
 
+    #[DataProvider('capped')]
+    public function testItRejectsAShapeAboveItsScanLimit(ModuleShape $shape): void
+    {
+        $limit = Composer::SCAN_LIMITS[$shape::class];
+
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage(sprintf('%1$s scans reliably on iPhone cameras up to version %2$d (version %3$d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new %1$s, ignoreScanLimits: true).', class_basename($shape), $limit, $limit + 1));
+
+        (new Composer)->compose($this->matrix($limit + 1), new Style(module: $shape));
+    }
+
+    #[DataProvider('capped')]
+    public function testItComposesAShapeAboveItsScanLimitWhenScanLimitsAreIgnored(ModuleShape $shape): void
+    {
+        $this->assertCount(7, (new Composer)->compose($this->matrix(Composer::SCAN_LIMITS[$shape::class] + 1), new Style(module: $shape, ignoreScanLimits: true))->layers);
+    }
+
+    #[DataProvider('capped')]
+    public function testItComposesAShapeAtItsScanLimit(ModuleShape $shape): void
+    {
+        $this->assertCount(7, (new Composer)->compose($this->matrix(Composer::SCAN_LIMITS[$shape::class]), new Style(module: $shape))->layers);
+    }
+
+    #[DataProvider('uncapped')]
+    public function testItComposesAnUncappedShapeAtVersion40(ModuleShape $shape): void
+    {
+        $this->assertCount(7, (new Composer)->compose($this->matrix(40), new Style(module: $shape))->layers);
+    }
+
+    public function testItSetsNoScanLimitForACustomShape(): void
+    {
+        $shape = new class implements ModuleShape
+        {
+            public function path(ModuleGrid $grid): Path
+            {
+                return new Path;
+            }
+        };
+
+        $this->assertCount(7, (new Composer)->compose($this->matrix(40), new Style(module: $shape))->layers);
+    }
+
+    public function testItsScanLimitIsCaughtAsAnUnsupportedShape(): void
+    {
+        $this->expectException(UnsupportedShape::class);
+
+        (new Composer)->compose($this->matrix(40), new Style(module: new DotModule));
+    }
+
     /**
      * @return array<string, array{int}>
      */
     public static function versions(): array
     {
         return ['v1' => [1], 'v7' => [7], 'v40' => [40]];
+    }
+
+    /**
+     * @return array<string, array{ModuleShape}>
+     */
+    public static function capped(): array
+    {
+        return ['dots' => [new DotModule], 'squircles' => [new SquircleModule]];
+    }
+
+    /**
+     * @return array<string, array{ModuleShape}>
+     */
+    public static function uncapped(): array
+    {
+        return [
+            'squares' => [new SquareModule],
+            'rounded' => [new RoundedModule],
+            'classy' => [new ClassyModule],
+            'classy rounded' => [new ClassyRoundedModule],
+            'leaves' => [new LeafModule],
+        ];
     }
 
     /**

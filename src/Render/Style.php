@@ -20,6 +20,7 @@ readonly class Style
         public ModuleShape $module = new SquareModule,
         public EyeShape $eye = new Eye,
         public Fill $fill = new Fill,
+        public bool $ignoreScanLimits = false,
     ) {
         if ($size < 1 || $margin < 0) {
             throw InvalidStyle::for($size, $margin);

@@ -36,6 +36,7 @@ use DefectiveCode\QrCode\Render\Formats\Gif;
 use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\HeartModule;
+use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
@@ -239,14 +240,18 @@ $engines = [
 
 $matrix = (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium));
 
+$limit = fn (ModuleShape $shape, ?ImagePaint $paint = null): int => $paint?->style === ImageStyle::Halftone ? Composer::HALFTONE_CAP : Composer::SCAN_LIMITS[$shape::class] ?? 40;
+$beyond = fn (int $version, int $limit): string => $version > $limit ? ", above its scan limit of version {$limit}, so rendered with ignoreScanLimits: true" : '';
+$ignore = fn (int $version, int $limit): string => $version > $limit ? ', ignoreScanLimits: true' : '';
+
 $scanMatrices = collect([10, 25])->mapWithKeys(fn (int $version) => [$version => (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium, version: $version))]);
 
 $scanEntries = collect($modules)
     ->flatMap(fn (array $shape, string $name) => $scanMatrices->map(fn (Matrix $scanMatrix, int $version) => [
         'slug' => "scan-{$name}-v{$version}",
-        'description' => "{$name} modules at version {$version} and 600 px, for the scan check",
-        'php' => "new Style(size: 600, module: {$shape[1]})",
-        'style' => new Style(600, module: $shape[0]),
+        'description' => "{$name} modules at version {$version} and 600 px, for the scan check".$beyond($version, $limit($shape[0])),
+        'php' => "new Style(size: 600, module: {$shape[1]}".$ignore($version, $limit($shape[0])).')',
+        'style' => new Style(600, module: $shape[0], ignoreScanLimits: $version > $limit($shape[0])),
         'matrix' => $scanMatrix,
     ])->values())
     ->all();
@@ -282,11 +287,10 @@ $imageEntries = collect($images)
         ->values())
     ->flatMap(fn (array $variant) => $imageMatrices->map(fn (Matrix $imageMatrix, int $version) => [
         'slug' => "image-{$variant['image']}-{$variant['look']}-{$variant['name']}-v{$version}",
-        'description' => "The {$variant['image']} image as {$variant['look']} on {$variant['name']} modules at version {$version} and 600 px",
-        'php' => "new Style(size: 600, module: {$variant['shape'][1]}, fill: new Fill({$variant['php']}))",
-        'style' => new Style(600, module: $variant['shape'][0], fill: new Fill($variant['paint'])),
+        'description' => "The {$variant['image']} image as {$variant['look']} on {$variant['name']} modules at version {$version} and 600 px".$beyond($version, $limit($variant['shape'][0], $variant['paint'])),
+        'php' => "new Style(size: 600, module: {$variant['shape'][1]}, fill: new Fill({$variant['php']})".$ignore($version, $limit($variant['shape'][0], $variant['paint'])).')',
+        'style' => new Style(600, module: $variant['shape'][0], fill: new Fill($variant['paint']), ignoreScanLimits: $version > $limit($variant['shape'][0], $variant['paint'])),
         'matrix' => $imageMatrix,
-        'supported' => $variant['paint']->style !== ImageStyle::Halftone || $version <= Composer::HALFTONE_CAP,
     ])->values())
     ->concat(collect([
         'placed-half' => [0.5, 0.5, 0.5, 'scale: 0.5'],
@@ -299,7 +303,6 @@ $imageEntries = collect($images)
             'php' => "new Style(size: 600, module: {$variant['shape'][1]}, fill: new Fill(ImagePaint::fromPath('logo.png', ImageStyle::Texture, tint: true, {$variant['placement'][3]})))",
             'style' => new Style(600, module: $variant['shape'][0], fill: new Fill(ImagePaint::fromBytes($images['logo'], tint: true, scale: $variant['placement'][0], x: $variant['placement'][1], y: $variant['placement'][2]))),
             'matrix' => $imageMatrix,
-            'supported' => true,
         ])->values()))
     ->all();
 
@@ -368,7 +371,7 @@ $renders = collect($entries)->flatMap(fn (array $entry) => collect($engines)->ma
 $encodes = collect($formatEntries)
     ->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination, $directory, $ghostscript)))
     ->concat(collect($scanEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
-    ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, [...$combination, 'supported' => $combination['supported'] && $entry['supported']], $directory, $ghostscript))));
+    ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [
