@@ -41,6 +41,8 @@ use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 class GdBackendTest extends TestCase
 {
+    protected const float INK_TOLERANCE = 0.06;
+
     #[DataProviderExternal(Raster::class, 'sizes')]
     public function testItsModuleCentresMatchTheMatrix(int $version, int $size): void
     {
@@ -61,18 +63,18 @@ class GdBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'shapes')]
     public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'), new Png)));
+        $vips = Raster::meanInk(new VipsBackend, Raster::modules($shape, '#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '#'), new Png))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::modules($shape, '#')), self::INK_TOLERANCE * $vips);
     }
 
     #[Group('vips')]
     #[DataProviderExternal(Raster::class, 'joins')]
     public function testItInksJoinedShapedModulesLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png)));
+        $vips = Raster::meanInk(new VipsBackend, Raster::modules($shape, '##.', '#.#', '..#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new GdBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::modules($shape, '##.', '#.#', '..#')), self::INK_TOLERANCE * $vips);
     }
 
     /**

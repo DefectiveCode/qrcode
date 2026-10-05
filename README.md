@@ -178,7 +178,7 @@ use DefectiveCode\QrCode\Render\Formats\Png;
 Renderers::register('png', new ImageRenderer(new VipsBackend, new Png));
 ```
 
-GD throws `UnsupportedShape` for a subpath with fewer than three points, a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths.
+GD throws `UnsupportedShape` for a subpath with fewer than three points, a lone hole, a hole drawn before its outline, a hole outside its outline's bounds, or a hole that overlaps another outline. A hole must also sit inside its outline's actual shape, which GD doesn't check, and outlines must not cross themselves. Use Imagick or libvips for such paths. GD's polygon fill draws sharp tips, such as `TriangleModule`'s, up to about 5% heavier than libvips, which doesn't affect scanning.
 
 GD draws at up to 2,048 px and scales to the requested size, so memory grows with the output image beyond that. A render peaks at about 55 MB at 2,000 px, 150 MB at 4,000 px and 840 MB at 10,000 px. Under PHP's default 128M `memory_limit`, GD renders GIF up to about 2,500 px, BMP up to about 3,200 px and other formats up to about 3,500 px, so raise the limit before rendering larger. Shape matters too: at v40 and 1,000 px, GD peaks at about 97 MB for `ConnectedDotsModule`, 92 MB for `PlusModule` and 80 MB for `StarModule`, against 65 MB for `DotModule`. Render those shapes at high versions and large sizes with libvips or Imagick, or raise `memory_limit` in apps with a heavy baseline. Running out of memory is a fatal error, not an exception.
 

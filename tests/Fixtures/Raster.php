@@ -63,6 +63,10 @@ class Raster
 
     public const string EYE = '####....#';
 
+    public const int PHASES = 32;
+
+    public const array R2 = [0.7548776662466927, 0.5698402909980532];
+
     public static function circle(): Canvas
     {
         return new Canvas(300, 10, Color::white(), [new Layer((new Path)->circle(5, 5, 4), Color::black())]);
@@ -175,6 +179,15 @@ class Raster
     public static function ink(GdImage $image): float
     {
         return collect(range(0, imagesy($image) - 1))->sum(fn (int $y) => collect(range(0, imagesx($image) - 1))->sum(fn (int $x) => (255 - self::red($image, $x, $y)) / 255));
+    }
+
+    public static function meanInk(Backend $backend, Canvas $canvas): float
+    {
+        $scale = $canvas->supersample();
+
+        return (float) collect(range(0, self::PHASES - 1))
+            ->map(fn (int $phase) => new Canvas($canvas->size, $canvas->extent, $canvas->background, array_map(fn (Layer $layer) => new Layer($layer->path->translate(fmod(0.5 + $phase * self::R2[0], 1) / $scale, fmod(0.5 + $phase * self::R2[1], 1) / $scale), $layer->paint), $canvas->layers), $canvas->margin))
+            ->avg(fn (Canvas $shifted) => self::ink(self::image($backend->draw($shifted, new Png))));
     }
 
     /**
