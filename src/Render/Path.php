@@ -66,6 +66,21 @@ readonly class Path
     }
 
     /**
+     * @return array{int, int, int, int}
+     */
+    public function device(int $scale, int $limit): array
+    {
+        [$left, $top, $right, $bottom] = $this->bounds();
+
+        return [
+            (int) max(0, min($limit, floor($left * $scale))),
+            (int) max(0, min($limit, floor($top * $scale))),
+            (int) max(0, min($limit, ceil($right * $scale))),
+            (int) max(0, min($limit, ceil($bottom * $scale))),
+        ];
+    }
+
+    /**
      * @return array{int, int, int<1, max>, int<1, max>}
      */
     public function box(int $scale): array
