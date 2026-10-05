@@ -12,4 +12,9 @@ class InvalidShape extends InvalidArgumentException
     {
         return new self(sprintf('The shape %s must be greater than 0 and at most %g (%g).', $parameter, $maximum, $value));
     }
+
+    public static function between(string $parameter, float $value, float $minimum, float $maximum): self
+    {
+        return new self(sprintf('The shape %s must be from %g to %g (%g).', $parameter, $minimum, $maximum, $value));
+    }
 }

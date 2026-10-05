@@ -51,9 +51,11 @@ readonly class ModuleGrid
     /**
      * @return Collection<int, Run>
      */
-    public function runs(): Collection
+    public function runs(Direction $direction = Direction::Horizontal): Collection
     {
-        return collect(str_split($this->modules, $this->size))->flatMap(fn (string $row, int $y) => $this->row($row, $y));
+        return $direction === Direction::Horizontal
+            ? collect(str_split($this->modules, $this->size))->flatMap(fn (string $row, int $y) => $this->row($row, $y))
+            : collect(range(0, $this->size - 1))->flatMap(fn (int $x) => $this->column($x));
     }
 
     public function neighbors(int $x, int $y): Neighbors
@@ -91,5 +93,15 @@ readonly class ModuleGrid
         preg_match_all('/1+/', $row, $runs, PREG_OFFSET_CAPTURE);
 
         return collect($runs[0])->map(fn (array $run) => new Run($run[1], $y, strlen($run[0])));
+    }
+
+    /**
+     * @return Collection<int, Run>
+     */
+    protected function column(int $x): Collection
+    {
+        preg_match_all('/1+/', implode(array_map(fn (int $y) => $this->modules[$y * $this->size + $x], range(0, $this->size - 1))), $runs, PREG_OFFSET_CAPTURE);
+
+        return collect($runs[0])->map(fn (array $run) => new Run($x, $run[1], strlen($run[0]), Direction::Vertical));
     }
 }
