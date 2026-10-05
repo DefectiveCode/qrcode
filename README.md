@@ -219,8 +219,8 @@ Input is untrusted by default:
 
 - Only PNG, JPEG, GIF and WebP are accepted, and the magic bytes are checked before decoding. SVG, PDF, PostScript, TIFF, BMP and anything else throw `InvalidImage`.
 - The header must claim 1 to 2,048 px on each side. This is checked before decoding, so an oversized image is never decoded. At 2,048 px the costliest image to decode, a 16-bit RGBA PNG, needs about 33 MB of PHP memory.
-- `fromPath()` reads only local files of up to 16 MiB. A URL or stream wrapper, such as `ftp://` or `phar://`, throws `InvalidImage` without being opened, and no message echoes the path or the file's bytes.
-- An animated GIF or WebP uses its first frame.
+- `fromPath()` reads only local files of up to 16 MiB. A URL or stream wrapper, such as `ftp://` or `phar://`, throws `InvalidImage` without being opened, and no message echoes the path or the file's bytes. Keeping an untrusted path inside an allowed directory is still the caller's job.
+- An animated GIF uses its first frame, but an animated WebP throws `InvalidImage` ("The image cannot be read.").
 - GD decodes the image on every engine, so `ImagePaint` needs `ext-gd` even when libvips or Imagick renders the code, and GD must be built with JPEG or WebP support to read those formats.
 - The image is fitted and placed on a 256 × 256 texture and stored as PNG bytes, so the paint is serializable.
 
