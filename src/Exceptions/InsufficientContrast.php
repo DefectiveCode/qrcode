@@ -9,10 +9,11 @@ use DefectiveCode\QrCode\Render\Color;
 
 class InsufficientContrast extends InvalidArgumentException
 {
-    public static function for(Color $color, Color $background): self
+    public static function for(Color $color, Color $background, float $ratio = 3): self
     {
         return new self(sprintf(
-            'Every foreground, frame and ball color must be darker than the background with a contrast ratio of at least 3:1 (%d, %d, %d, %d on %d, %d, %d, %d).',
+            'Every foreground, frame and ball color must be darker than the background with a contrast ratio of at least %g:1 (%d, %d, %d, %d on %d, %d, %d, %d).',
+            $ratio,
             $color->red,
             $color->green,
             $color->blue,

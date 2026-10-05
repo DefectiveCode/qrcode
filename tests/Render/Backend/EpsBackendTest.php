@@ -87,12 +87,12 @@ class EpsBackendTest extends TestCase
         ], 1), new Eps);
         $lines = explode("\n", $eps);
 
-        $this->assertSame(1, substr_count($eps, "\n/I0 <\n"));
-        $this->assertSame(1, substr_count($eps, "\n/I1 <\n"));
-        $this->assertSame(1, preg_match('/\n\/I0 <\n([0-9a-f\n]+)\n> def\n/', $eps, $match));
-        $this->assertSame(256 * 256 * 6, strlen(str_replace("\n", '', $match[1] ?? '')));
-        $this->assertSame(2, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n256 256 8 [256 0 0 256 0 0] I0 false 3 colorimage\ngrestore"));
-        $this->assertSame(1, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n10 10 8 [10 0 0 10 0 0] I1 false 3 colorimage\ngrestore"));
+        $this->assertSame(1, substr_count($eps, "\n/I0 [\n"));
+        $this->assertSame(1, substr_count($eps, "\n/I1 [\n"));
+        $this->assertSame(1, preg_match('/\n\/I0 \[\n([0-9a-f<>\n]+)\n\] def\n/', $eps, $match));
+        $this->assertSame(array_fill(0, 256, 256 * 6), array_map(strlen(...), explode('><', str_replace("\n", '', trim($match[1] ?? '', '<>')))));
+        $this->assertSame(2, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n256 256 8 [256 0 0 256 0 0] {I0 R get /R R 1 add def} false 3 colorimage\ngrestore"));
+        $this->assertSame(1, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n10 10 8 [10 0 0 10 0 0] {I1 R get /R R 1 add def} false 3 colorimage\ngrestore"));
         $this->assertLessThanOrEqual(255, max(array_map(strlen(...), $lines)));
         $this->assertDoesNotMatchRegularExpression('/\beo(fill|clip)\b/', $eps);
     }
@@ -212,12 +212,7 @@ class EpsBackendTest extends TestCase
 
     protected function painted(Matrix $matrix, ImagePaint $paint, Color $background): Canvas
     {
-        $canvas = (new Composer)->compose($matrix, new Style(size: 400));
-
-        return new Canvas($canvas->size, $canvas->extent, $background, [
-            ...($paint->tint ? [new Layer((new Path)->rectangle($canvas->margin, $canvas->margin, $matrix->size, $matrix->size), $paint->light())] : []),
-            ...array_map(fn (Layer $layer) => new Layer($layer->path, $paint), $canvas->layers),
-        ], $canvas->margin);
+        return (new Composer)->compose($matrix, new Style(size: 400, fill: new Fill($paint, $background)));
     }
 
     protected function rasterize(string $eps): GdImage

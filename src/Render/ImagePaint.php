@@ -52,6 +52,10 @@ readonly class ImagePaint implements Paint
 
     public static function fromPath(string $path, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
+        if (! is_file($path) || ! is_readable($path)) {
+            throw InvalidImage::unreadable($path);
+        }
+
         return self::fromBytes(file_get_contents($path) ?: throw InvalidImage::unreadable($path), $style, $fit, $contrast, $tint, $scale, $x, $y);
     }
 
@@ -100,7 +104,7 @@ readonly class ImagePaint implements Paint
             throw InvalidImage::size($width, $height, self::LIMIT);
         }
 
-        return imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable($mime);
+        return @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable($mime);
     }
 
     /**
@@ -212,7 +216,7 @@ readonly class ImagePaint implements Paint
             : [$this->luminance($color), $this->luma($color)];
 
         if (($floor + 0.05) / 0.05 < $this->contrast) {
-            throw InsufficientContrast::for(Color::black(), $background);
+            throw InsufficientContrast::for(Color::black(), $background, $this->contrast);
         }
 
         return [($floor + 0.05) / $this->contrast - 0.05, $luma];

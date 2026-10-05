@@ -7,9 +7,9 @@ namespace DefectiveCode\QrCode\Tests\Render\Backend;
 use GdImage;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
+use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
-use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Render\Canvas;
@@ -173,6 +173,7 @@ class VipsBackendTest extends TestCase
             'tinted texture, transparent logo on cream' => [ImagePaint::fromBytes(Raster::picture('transparent'), tint: true), Color::hex('#fff4dc')],
             'mosaic, gradient' => [ImagePaint::fromBytes(Raster::picture('gradient'), ImageStyle::Mosaic), Color::white()],
             'tinted mosaic, photo' => [ImagePaint::fromBytes(Raster::picture('photo'), ImageStyle::Mosaic, tint: true), Color::white()],
+            'halftone, photo' => [ImagePaint::fromBytes(Raster::picture('photo'), ImageStyle::Halftone), Color::white()],
         ];
     }
 
@@ -217,12 +218,7 @@ class VipsBackendTest extends TestCase
 
     protected function painted(Matrix $matrix, ImagePaint $paint, Color $background): Canvas
     {
-        $canvas = (new Composer)->compose($matrix, new Style(size: 400));
-
-        return new Canvas($canvas->size, $canvas->extent, $background, [
-            ...($paint->tint ? [new Layer((new Path)->rectangle($canvas->margin, $canvas->margin, $matrix->size, $matrix->size), $paint->light())] : []),
-            ...array_map(fn (Layer $layer) => new Layer($layer->path, $paint), $canvas->layers),
-        ], $canvas->margin);
+        return (new Composer)->compose($matrix, new Style(size: 400, fill: new Fill($paint, $background)));
     }
 
     protected function sample(GdImage $image, Matrix $matrix, Canvas $canvas): string

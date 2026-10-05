@@ -43,6 +43,8 @@ class EpsBackend implements Backend
             throw UnsupportedFormat::on($this, $format);
         }
 
+        $images = $this->images($canvas);
+
         return implode("\n", [
             '%!PS-Adobe-3.0 EPSF-3.0',
             sprintf('%%%%BoundingBox: 0 0 %d %d', $canvas->size, $canvas->size),
@@ -50,8 +52,8 @@ class EpsBackend implements Backend
             '%%EndComments',
             sprintf('0 %d translate %s %s scale', $canvas->size, $this->numbers($canvas->size / $canvas->extent), $this->numbers(-$canvas->size / $canvas->extent)),
             $this->background($canvas),
-            ...$this->images($canvas)->map(fn (ImagePaint $paint, int $index) => $this->definition($paint, $index, $canvas))->all(),
-            ...array_map(fn (Layer $layer) => $this->layer($layer, $canvas), $canvas->layers),
+            ...$images->values()->map(fn (ImagePaint $paint, int $index) => $this->definition($paint, $index, $canvas))->all(),
+            ...array_map(fn (Layer $layer) => $this->layer($layer, $canvas, $images), $canvas->layers),
             '%%EOF',
         ]);
     }
@@ -61,7 +63,10 @@ class EpsBackend implements Backend
         return sprintf("%s\n0 0 %d %d rectfill", $this->color($canvas->background), $canvas->extent, $canvas->extent);
     }
 
-    protected function layer(Layer $layer, Canvas $canvas): string
+    /**
+     * @param  Collection<string, ImagePaint>  $images
+     */
+    protected function layer(Layer $layer, Canvas $canvas, Collection $images): string
     {
         $paint = $layer->paint;
 
@@ -74,26 +79,29 @@ class EpsBackend implements Backend
                 'end',
             ]),
             $paint instanceof Gradient => $this->shade($layer->path, $paint, $canvas, $this->shading($paint, $canvas->background)),
-            $paint instanceof ImagePaint => $this->image($layer->path, $paint, $canvas),
+            $paint instanceof ImagePaint => $this->image($layer->path, $paint, $canvas, $images),
             default => throw UnsupportedPaint::for($paint),
         };
     }
 
     /**
-     * @return Collection<int, ImagePaint>
+     * @return Collection<string, ImagePaint>
      */
     protected function images(Canvas $canvas): Collection
     {
         return collect($canvas->layers)
             ->map(fn (Layer $layer) => $layer->paint)
             ->whereInstanceOf(ImagePaint::class)
-            ->unique(fn (ImagePaint $paint) => serialize($paint))
-            ->values();
+            ->keyBy(fn (ImagePaint $paint) => serialize($paint));
     }
 
     protected function definition(ImagePaint $paint, int $index, Canvas $canvas): string
     {
-        return implode("\n", ["/I{$index} <", ...str_split($this->texels($paint, $canvas), self::WRAP), '> def']);
+        return implode("\n", [
+            "/I{$index} [",
+            ...collect(str_split($this->texels($paint, $canvas), $this->side($paint, $canvas) * 6))->map(fn (string $row) => '<'.implode("\n", str_split($row, self::WRAP)).'>')->all(),
+            '] def',
+        ]);
     }
 
     protected function texels(ImagePaint $paint, Canvas $canvas): string
@@ -110,18 +118,22 @@ class EpsBackend implements Backend
             ->implode('');
     }
 
-    protected function image(Path $path, ImagePaint $paint, Canvas $canvas): string
+    /**
+     * @param  Collection<string, ImagePaint>  $images
+     */
+    protected function image(Path $path, ImagePaint $paint, Canvas $canvas, Collection $images): string
     {
         [$x, $y, $size] = $canvas->symbol();
         $side = $this->side($paint, $canvas);
-        $index = $this->images($canvas)->search(fn (ImagePaint $image) => serialize($image) === serialize($paint));
+        $index = $images->keys()->search(serialize($paint), true);
 
         return implode("\n", [
             'gsave',
             $this->commands($path),
             'clip',
             sprintf('[%s] concat', $this->numbers($size, 0, 0, $size, $x, $y)),
-            "{$side} {$side} 8 [{$side} 0 0 {$side} 0 0] I{$index} false 3 colorimage",
+            '/R 0 def',
+            "{$side} {$side} 8 [{$side} 0 0 {$side} 0 0] {I{$index} R get /R R 1 add def} false 3 colorimage",
             'grestore',
         ]);
     }

@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Tests\Render;
 
 use Closure;
 use GdImage;
+use ErrorException;
 use DefectiveCode\QrCode\Render\Fit;
 use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Tone;
@@ -54,6 +55,34 @@ class ImagePaintTest extends TestCase
         $this->expectExceptionMessage('(20000 x 20000)');
 
         ImagePaint::fromBytes("\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.$header.pack('N', crc32('IHDR'.$header)));
+    }
+
+    /**
+     * @param  Closure(): ImagePaint  $paint
+     */
+    #[DataProvider('undecodable')]
+    public function testItThrowsOnlyInvalidImageUnderAnErrorHandlerThatThrowsOnWarnings(Closure $paint): void
+    {
+        set_error_handler(fn (int $level, string $message, string $file, int $line): bool => (error_reporting() & $level) === 0 ? true : throw new ErrorException($message, 0, $level, $file, $line));
+
+        try {
+            $this->expectException(InvalidImage::class);
+
+            $paint();
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /**
+     * @return array<string, array{Closure(): ImagePaint}>
+     */
+    public static function undecodable(): array
+    {
+        return [
+            'missing path' => [fn () => ImagePaint::fromPath('/nope.png')],
+            'truncated PNG' => [fn () => ImagePaint::fromBytes(substr(self::bytes(64, 64, fn (int $x, int $y) => ($x * 4 << 16) | ($y * 4 << 8) | ($x ^ $y)), 0, 80))],
+        ];
     }
 
     /**
@@ -142,6 +171,7 @@ class ImagePaintTest extends TestCase
     public function testItThrowsWhenBlackCannotReachTheRatio(): void
     {
         $this->expectException(InsufficientContrast::class);
+        $this->expectExceptionMessage('at least 7:1 (0, 0, 0, 255 on 128, 128, 128, 255)');
 
         (new ImagePaint(self::bytes(4, 4, fn () => 0xFF0000), contrast: 7))->texture(new Color(128, 128, 128), 25);
     }

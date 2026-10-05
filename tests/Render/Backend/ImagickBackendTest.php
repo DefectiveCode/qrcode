@@ -259,7 +259,7 @@ class ImagickBackendTest extends TestCase
      */
     public static function images(): array
     {
-        return ['texture' => [ImageStyle::Texture, false], 'tinted texture' => [ImageStyle::Texture, true], 'mosaic' => [ImageStyle::Mosaic, false], 'halftone' => [ImageStyle::Halftone, false]];
+        return ['texture' => [ImageStyle::Texture, false], 'tinted texture' => [ImageStyle::Texture, true], 'mosaic' => [ImageStyle::Mosaic, false], 'tinted mosaic' => [ImageStyle::Mosaic, true], 'halftone' => [ImageStyle::Halftone, false]];
     }
 
     /**
