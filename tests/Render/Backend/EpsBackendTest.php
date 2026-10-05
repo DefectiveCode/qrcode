@@ -22,6 +22,8 @@ use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Eps;
 use DefectiveCode\QrCode\Render\Formats\Gif;
@@ -65,6 +67,50 @@ class EpsBackendTest extends TestCase
 
         try {
             $eps = (new EpsBackend)->draw((new Composer)->compose($matrix, $style), new Eps);
+
+            $this->assertSame('de_DE.UTF-8', setlocale(LC_NUMERIC, '0'));
+        } finally {
+            setlocale(LC_ALL, $locale);
+        }
+
+        $this->assertSame($expected, $eps);
+    }
+
+    public function testItDefinesEachDistinctImagePaintOnceAndDrawsItUnderAClip(): void
+    {
+        $texture = ImagePaint::fromBytes(Raster::picture('logo'));
+        $mosaic = ImagePaint::fromBytes(Raster::picture('logo'), ImageStyle::Mosaic);
+        $eps = (new EpsBackend)->draw(new Canvas(300, 12, Color::white(), [
+            new Layer((new Path)->rectangle(2, 2, 2, 2), $texture),
+            new Layer((new Path)->rectangle(6, 6, 2, 2), $texture),
+            new Layer((new Path)->rectangle(8, 2, 2, 2), $mosaic),
+        ], 1), new Eps);
+        $lines = explode("\n", $eps);
+
+        $this->assertSame(1, substr_count($eps, "\n/I0 <\n"));
+        $this->assertSame(1, substr_count($eps, "\n/I1 <\n"));
+        $this->assertSame(1, preg_match('/\n\/I0 <\n([0-9a-f\n]+)\n> def\n/', $eps, $match));
+        $this->assertSame(256 * 256 * 6, strlen(str_replace("\n", '', $match[1] ?? '')));
+        $this->assertSame(2, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n256 256 8 [256 0 0 256 0 0] I0 false 3 colorimage\ngrestore"));
+        $this->assertSame(1, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n10 10 8 [10 0 0 10 0 0] I1 false 3 colorimage\ngrestore"));
+        $this->assertLessThanOrEqual(255, max(array_map(strlen(...), $lines)));
+        $this->assertDoesNotMatchRegularExpression('/\beo(fill|clip)\b/', $eps);
+    }
+
+    public function testItWritesTheSameImageBytesOnEveryRunAndUnderACommaDecimalLocale(): void
+    {
+        $locale = (string) setlocale(LC_ALL, '0');
+        $canvas = new Canvas(250, 12, Color::hex('#fff4dc'), [
+            new Layer((new Path)->rectangle(1, 1, 10, 10), ImagePaint::fromBytes(Raster::picture('transparent'), tint: true)->light()),
+            new Layer((new Path)->rectangle(2, 2, 3, 3), ImagePaint::fromBytes(Raster::picture('transparent'), tint: true)),
+        ], 1);
+        $expected = (new EpsBackend)->draw($canvas, new Eps);
+
+        $this->assertSame($expected, (new EpsBackend)->draw($canvas, new Eps));
+        $this->assertNotFalse(setlocale(LC_ALL, 'de_DE.UTF-8'));
+
+        try {
+            $eps = (new EpsBackend)->draw($canvas, new Eps);
 
             $this->assertSame('de_DE.UTF-8', setlocale(LC_NUMERIC, '0'));
         } finally {
@@ -127,6 +173,21 @@ class EpsBackendTest extends TestCase
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::measure($image, $gradient)));
     }
 
+    #[Group('eps')]
+    #[DataProviderExternal(VipsBackendTest::class, 'images')]
+    public function testItsImagePaintedModuleCentresMatchTheMatrix(ImagePaint $paint, Color $background): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+        $canvas = $this->painted($matrix, $paint, $background);
+        $image = $this->rasterize((new EpsBackend)->draw($canvas, new Eps));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::grid($matrix->size, fn (int $x, int $y) => Raster::isDark(
+            $image,
+            (int) (($x + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
+            (int) (($y + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
+        )));
+    }
+
     /**
      * @return array<string, array{ModuleShape}>
      */
@@ -147,6 +208,16 @@ class EpsBackendTest extends TestCase
             (int) (($x + $style->margin + 0.5) * $style->size / $canvas->extent),
             (int) (($y + $style->margin + 0.5) * $style->size / $canvas->extent),
         ));
+    }
+
+    protected function painted(Matrix $matrix, ImagePaint $paint, Color $background): Canvas
+    {
+        $canvas = (new Composer)->compose($matrix, new Style(size: 400));
+
+        return new Canvas($canvas->size, $canvas->extent, $background, [
+            ...($paint->tint ? [new Layer((new Path)->rectangle($canvas->margin, $canvas->margin, $matrix->size, $matrix->size), $paint->light())] : []),
+            ...array_map(fn (Layer $layer) => new Layer($layer->path, $paint), $canvas->layers),
+        ], $canvas->margin);
     }
 
     protected function rasterize(string $eps): GdImage

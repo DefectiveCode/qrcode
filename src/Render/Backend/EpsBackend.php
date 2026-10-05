@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Render\Backend;
 
+use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Line;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
@@ -15,6 +16,8 @@ use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Formats\Eps;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
@@ -47,6 +50,7 @@ class EpsBackend implements Backend
             '%%EndComments',
             sprintf('0 %d translate %s %s scale', $canvas->size, $this->numbers($canvas->size / $canvas->extent), $this->numbers(-$canvas->size / $canvas->extent)),
             $this->background($canvas),
+            ...$this->images($canvas)->map(fn (ImagePaint $paint, int $index) => $this->definition($paint, $index, $canvas))->all(),
             ...array_map(fn (Layer $layer) => $this->layer($layer, $canvas), $canvas->layers),
             '%%EOF',
         ]);
@@ -70,8 +74,64 @@ class EpsBackend implements Backend
                 'end',
             ]),
             $paint instanceof Gradient => $this->shade($layer->path, $paint, $canvas, $this->shading($paint, $canvas->background)),
+            $paint instanceof ImagePaint => $this->image($layer->path, $paint, $canvas),
             default => throw UnsupportedPaint::for($paint),
         };
+    }
+
+    /**
+     * @return Collection<int, ImagePaint>
+     */
+    protected function images(Canvas $canvas): Collection
+    {
+        return collect($canvas->layers)
+            ->map(fn (Layer $layer) => $layer->paint)
+            ->whereInstanceOf(ImagePaint::class)
+            ->unique(fn (ImagePaint $paint) => serialize($paint))
+            ->values();
+    }
+
+    protected function definition(ImagePaint $paint, int $index, Canvas $canvas): string
+    {
+        return implode("\n", ["/I{$index} <", ...str_split($this->texels($paint, $canvas), self::WRAP), '> def']);
+    }
+
+    protected function texels(ImagePaint $paint, Canvas $canvas): string
+    {
+        $side = $this->side($paint, $canvas);
+        $texture = $paint->texture($canvas->background, max(1, $canvas->symbol()[2]));
+        $image = imagecreatetruecolor($side, $side);
+
+        imagefilledrectangle($image, 0, 0, $side - 1, $side - 1, ($canvas->background->red << 16) | ($canvas->background->green << 8) | $canvas->background->blue);
+        imagecopyresized($image, $texture, 0, 0, 0, 0, $side, $side, imagesx($texture), imagesy($texture));
+
+        return collect(range(0, $side * $side - 1))
+            ->map(fn (int $index) => sprintf('%06x', (int) imagecolorat($image, $index % $side, intdiv($index, $side)) & 0xFFFFFF))
+            ->implode('');
+    }
+
+    protected function image(Path $path, ImagePaint $paint, Canvas $canvas): string
+    {
+        [$x, $y, $size] = $canvas->symbol();
+        $side = $this->side($paint, $canvas);
+        $index = $this->images($canvas)->search(fn (ImagePaint $image) => serialize($image) === serialize($paint));
+
+        return implode("\n", [
+            'gsave',
+            $this->commands($path),
+            'clip',
+            sprintf('[%s] concat', $this->numbers($size, 0, 0, $size, $x, $y)),
+            "{$side} {$side} 8 [{$side} 0 0 {$side} 0 0] I{$index} false 3 colorimage",
+            'grestore',
+        ]);
+    }
+
+    /**
+     * @return int<1, max>
+     */
+    protected function side(ImagePaint $paint, Canvas $canvas): int
+    {
+        return $paint->style === ImageStyle::Mosaic ? max(1, $canvas->symbol()[2]) : ImagePaint::SIZE;
     }
 
     /**
