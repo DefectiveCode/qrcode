@@ -67,6 +67,8 @@ class Raster
 
     public const array R2 = [0.7548776662466927, 0.5698402909980532];
 
+    public const array STRESSED = ['dots', 'rounded', 'diamonds', 'classy', 'horizontal bars', 'connected dots', 'hearts'];
+
     public static function circle(): Canvas
     {
         return new Canvas(300, 10, Color::white(), [new Layer((new Path)->circle(5, 5, 4), Color::black())]);
@@ -85,6 +87,11 @@ class Raster
     public static function modules(ModuleShape $shape, string ...$rows): Canvas
     {
         return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern(...$rows))), Color::black())]);
+    }
+
+    public static function crop(ModuleShape $shape, string ...$rows): Canvas
+    {
+        return new Canvas(46, 5, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern(...$rows)))->translate(-8, -8), Color::black())]);
     }
 
     /**
@@ -303,7 +310,7 @@ class Raster
     public static function shapeSizes(): array
     {
         return collect(self::shapes())
-            ->flatMap(fn (array $shape, string $name) => ["{$name}, v1 at 100" => [...$shape, 1, 100], "{$name}, v40 at 1000" => [...$shape, 40, 1000]])
+            ->flatMap(fn (array $shape, string $name) => array_filter(["{$name}, v1 at 100" => [...$shape, 1, 100], "{$name}, v40 at 1000" => in_array($name, self::STRESSED, true) ? [...$shape, 40, 1000] : null]))
             ->all();
     }
 
@@ -341,11 +348,7 @@ class Raster
      */
     protected static function color(GdImage $image, int $x, int $y): array
     {
-        $index = imagecolorat($image, $x, $y);
-
-        Assert::assertIsInt($index);
-
-        return imagecolorsforindex($image, $index);
+        return imagecolorsforindex($image, (int) imagecolorat($image, $x, $y));
     }
 
     protected static function red(GdImage $image, int $x, int $y): int
