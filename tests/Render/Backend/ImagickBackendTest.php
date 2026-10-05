@@ -18,6 +18,8 @@ use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Eps;
 use DefectiveCode\QrCode\Render\Formats\Gif;
@@ -140,6 +142,15 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
+    #[DataProvider('images')]
+    public function testItPaintsEachImageStyleWithTheMatrixAtItsModuleCentres(ImageStyle $style, bool $tint): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new ImagickBackend, $matrix, new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo'), $style, tint: $tint)))));
+    }
+
+    #[Group('imagick')]
     #[DataProvider('formats')]
     public function testItWritesEachFormatWithModuleCentreParity(Format $format): void
     {
@@ -241,6 +252,14 @@ class ImagickBackendTest extends TestCase
         $this->expectExceptionMessage(sprintf("ImagickBackend can't write %s on this system.", strtoupper($format->name())));
 
         (new ImagickBackend)->draw(Raster::circle(), $format);
+    }
+
+    /**
+     * @return array<string, array{ImageStyle, bool}>
+     */
+    public static function images(): array
+    {
+        return ['texture' => [ImageStyle::Texture, false], 'tinted texture' => [ImageStyle::Texture, true], 'mosaic' => [ImageStyle::Mosaic, false], 'halftone' => [ImageStyle::Halftone, false]];
     }
 
     /**
