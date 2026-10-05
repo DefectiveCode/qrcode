@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Tests\Render;
+
+use Closure;
+use GdImage;
+use DefectiveCode\QrCode\Render\Fit;
+use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Tone;
+use DefectiveCode\QrCode\Render\Color;
+use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
+use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Exceptions\InvalidImage;
+use DefectiveCode\QrCode\Exceptions\InsufficientContrast;
+
+class ImagePaintTest extends TestCase
+{
+    #[DataProvider('foreignFormats')]
+    public function testItRejectsFormatsOutsideTheAllowList(string $bytes): void
+    {
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage('The image must be PNG, JPEG, GIF or WebP');
+
+        ImagePaint::fromBytes($bytes);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function foreignFormats(): array
+    {
+        $bmp = imagecreatetruecolor(2, 2);
+        ob_start();
+        imagebmp($bmp);
+
+        return [
+            'SVG' => ['<svg xmlns="http://www.w3.org/2000/svg" width="200000" height="200000"/>'],
+            'PDF' => ["%PDF-1.4\n1 0 obj << >> endobj\n"],
+            'PostScript' => ["%!PS-Adobe-3.0\n0 0 moveto showpage\n"],
+            'BMP' => [(string) ob_get_clean()],
+            'TIFF' => ["II*\x00\x08\x00\x00\x00\x00\x00"],
+        ];
+    }
+
+    public function testItRejectsAnOversizedHeaderBeforeDecoding(): void
+    {
+        $header = pack('NNCCCCC', 20000, 20000, 8, 6, 0, 0, 0);
+
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage('(20000 x 20000)');
+
+        ImagePaint::fromBytes("\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.$header.pack('N', crc32('IHDR'.$header)));
+    }
+
+    /**
+     * @param  array<int, array{int, int, int}>  $samples
+     */
+    #[DataProvider('fits')]
+    public function testItFitsAWideImageIntoTheSquareTexture(Fit $fit, array $samples): void
+    {
+        $paint = ImagePaint::fromBytes(self::bytes(200, 100, fn (int $x) => match (true) {
+            $x < 50 => 0xFF0000,
+            $x < 150 => 0x00FF00,
+            default => 0x0000FF,
+        }), fit: $fit);
+        $png = imagecreatefromstring($paint->png) ?: self::fail('The fitted PNG does not decode.');
+
+        $this->assertSame([ImagePaint::SIZE, ImagePaint::SIZE], [imagesx($png), imagesy($png)]);
+        $this->assertSame(array_column($samples, 2), array_map(fn (array $sample) => imagecolorat($png, $sample[0], $sample[1]), $samples));
+    }
+
+    /**
+     * @return array<string, array{Fit, list<array{int, int, int}>}>
+     */
+    public static function fits(): array
+    {
+        return [
+            'cover crops the centre' => [Fit::Cover, [[20, 128, 0x00FF00], [236, 128, 0x00FF00], [128, 20, 0x00FF00]]],
+            'contain adds transparent bands' => [Fit::Contain, [[20, 128, 0xFF0000], [128, 128, 0x00FF00], [236, 128, 0x0000FF], [128, 20, 0x7F000000], [128, 236, 0x7F000000]]],
+            'stretch distorts' => [Fit::Stretch, [[20, 20, 0xFF0000], [128, 20, 0x00FF00], [236, 20, 0x0000FF], [20, 236, 0xFF0000]]],
+        ];
+    }
+
+    #[DataProvider('tones')]
+    public function testItRendersTransparentPixelsAsAPlainCode(Tone $tone, int $mask, int $expected): void
+    {
+        $paint = new ImagePaint(self::bytes(16, 16, fn () => 0x7F3366CC), tone: $tone);
+
+        $this->assertSame($expected, imagecolorat($paint->texture(Color::white(), 25), 128, 128) & $mask);
+    }
+
+    /**
+     * @return array<string, array{Tone, int, int}>
+     */
+    public static function tones(): array
+    {
+        return [
+            'dark becomes opaque black' => [Tone::Dark, 0x7FFFFFFF, 0x000000],
+            'light stays transparent' => [Tone::Light, 0x7F000000, 0x7F000000],
+        ];
+    }
+
+    #[DataProvider('backgrounds')]
+    public function testItClampsEveryTexelToTheContrastAndLumaGap(Color $background, bool $tint): void
+    {
+        mt_srand(56);
+        $paint = ImagePaint::fromBytes(self::bytes(64, 64, fn () => mt_rand(0, 0xFFFFFF)), fit: Fit::Stretch, tint: $tint);
+        $floor = $tint ? min(self::luminance(self::pack($background)), ImagePaint::FLOOR) : self::luminance(self::pack($background));
+        $luma = $tint ? min(self::luma(self::pack($background)), 255 * (1.055 * ImagePaint::FLOOR ** (1 / 2.4) - 0.055)) : self::luma(self::pack($background));
+        $dark = self::texels($paint->texture($background, 25));
+        $light = self::texels($paint->light()->texture($background, 25));
+
+        $this->assertGreaterThanOrEqual(4.5, ($floor + 0.05) / (max(0.0, ...array_map(self::luminance(...), $dark)) + 0.05));
+        $this->assertGreaterThanOrEqual(ImagePaint::GAP, $luma - max(0.0, ...array_map(self::luma(...), $dark)));
+        $this->assertGreaterThanOrEqual(ImagePaint::FLOOR, min(1.0, ...array_map(self::luminance(...), $light)));
+    }
+
+    /**
+     * @return array<string, array{Color, bool}>
+     */
+    public static function backgrounds(): array
+    {
+        return [
+            'white' => [Color::white(), false],
+            'cream' => [new Color(255, 248, 220), false],
+            'white, tinted' => [Color::white(), true],
+            'cream, tinted' => [new Color(255, 248, 220), true],
+        ];
+    }
+
+    public function testItLetsFillRejectADarkBackground(): void
+    {
+        $this->expectException(InsufficientContrast::class);
+
+        new Fill(foreground: new ImagePaint(self::bytes(4, 4, fn () => 0xFF0000)), background: Color::black());
+    }
+
+    public function testItThrowsWhenBlackCannotReachTheRatio(): void
+    {
+        $this->expectException(InsufficientContrast::class);
+
+        (new ImagePaint(self::bytes(4, 4, fn () => 0xFF0000), contrast: 7))->texture(new Color(128, 128, 128), 25);
+    }
+
+    #[DataProvider('contrasts')]
+    public function testItRejectsAContrastOutsideThreeToTwentyOne(float $contrast): void
+    {
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage(sprintf('(%g)', $contrast));
+
+        new ImagePaint(self::bytes(4, 4, fn () => 0xFF0000), contrast: $contrast);
+    }
+
+    /**
+     * @return array<string, array{float}>
+     */
+    public static function contrasts(): array
+    {
+        return [
+            'below 3' => [2.9],
+            'above 21' => [21.1],
+        ];
+    }
+
+    public function testItPaintsOneFlatAverageColorPerMosaicModule(): void
+    {
+        $color = fn (int $x, int $y) => (($x + $y) % 3 === 0 ? 63 << 24 : 0) | (($x * 7 + $y * 3) % 61) << 16 | (($x * $y) % 61) << 8 | ($x + 2 * $y) % 61;
+        $texture = ImagePaint::fromBytes(self::bytes(ImagePaint::SIZE, ImagePaint::SIZE, $color), ImageStyle::Mosaic)->texture(Color::white(), 16);
+
+        $mismatches = collect(range(0, 16 * 16 - 1))->reject(function (int $module) use ($texture, $color): bool {
+            $expected = collect(range(0, 16 * 16 - 1))
+                ->map(fn (int $pixel) => $color($module % 16 * 16 + $pixel % 16, intdiv($module, 16) * 16 + intdiv($pixel, 16)))
+                ->reduce(fn (array $sum, int $pixel) => array_map(fn (float $total, int $shift) => $total + ($pixel >> $shift & 0xFF) * (127 - ($pixel >> 24)) / 127 / 256, $sum, [16, 8, 0]), [0.0, 0.0, 0.0]);
+            $block = collect(range(0, ImagePaint::BLOCK ** 2 - 1))
+                ->map(fn (int $texel) => imagecolorat($texture, $module % 16 * ImagePaint::BLOCK + $texel % ImagePaint::BLOCK, intdiv($module, 16) * ImagePaint::BLOCK + intdiv($texel, ImagePaint::BLOCK)))
+                ->unique();
+            $actual = $block->firstOrFail();
+
+            return $block->count() === 1 && collect([16, 8, 0])->every(fn (int $shift, int $channel) => abs(($actual >> $shift & 0xFF) - $expected[$channel]) <= 2);
+        });
+
+        $this->assertSame([16 * ImagePaint::BLOCK, 16 * ImagePaint::BLOCK], [imagesx($texture), imagesy($texture)]);
+        $this->assertSame([], $mismatches->values()->all());
+    }
+
+    /**
+     * @param  Closure(int, int): int  $color
+     */
+    protected static function bytes(int $width, int $height, Closure $color): string
+    {
+        $image = imagecreatetruecolor(max(1, $width), max(1, $height));
+
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        collect(range(0, $width * $height - 1))->each(function (int $index) use ($image, $width, $color): void {
+            imagesetpixel($image, $index % $width, intdiv($index, $width), $color($index % $width, intdiv($index, $width)));
+        });
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    protected static function texels(GdImage $image): array
+    {
+        return collect(range(0, imagesx($image) * imagesy($image) - 1))
+            ->map(fn (int $index) => (int) imagecolorat($image, $index % imagesx($image), intdiv($index, imagesx($image))))
+            ->all();
+    }
+
+    protected static function pack(Color $color): int
+    {
+        return $color->red << 16 | $color->green << 8 | $color->blue;
+    }
+
+    protected static function luminance(int $color): float
+    {
+        $linear = fn (int $channel) => $channel / 255 <= 0.04045 ? $channel / 255 / 12.92 : (($channel / 255 + 0.055) / 1.055) ** 2.4;
+
+        return 0.2126 * $linear($color >> 16 & 0xFF) + 0.7152 * $linear($color >> 8 & 0xFF) + 0.0722 * $linear($color & 0xFF);
+    }
+
+    protected static function luma(int $color): float
+    {
+        return 0.299 * ($color >> 16 & 0xFF) + 0.587 * ($color >> 8 & 0xFF) + 0.114 * ($color & 0xFF);
+    }
+}
