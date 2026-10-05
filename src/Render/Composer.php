@@ -14,18 +14,23 @@ class Composer
     public const int HALFTONE_CAP = 16;
 
     public const array SCAN_LIMITS = [
+        SquareModule::class => 19,
+        RoundedModule::class => 20,
+        ClassyModule::class => 20,
+        ClassyRoundedModule::class => 20,
+        LeafModule::class => 20,
         DotModule::class => 16,
-        DiamondModule::class => 16,
+        DiamondModule::class => 15,
+        GappedSquareModule::class => 16,
+        BarsModule::class => 16,
+        ConnectedDotsModule::class => 16,
+        SquircleModule::class => 16,
+        VariedDotsModule::class => 17,
         StarModule::class => 16,
         HeartModule::class => 16,
-        PlusModule::class => 16,
+        PlusModule::class => 15,
         HexagonModule::class => 16,
         TriangleModule::class => 16,
-        ConnectedDotsModule::class => 16,
-        VariedDotsModule::class => 18,
-        GappedSquareModule::class => 19,
-        SquircleModule::class => 19,
-        BarsModule::class => 16,
     ];
 
     public function compose(Matrix $matrix, Style $style): Canvas

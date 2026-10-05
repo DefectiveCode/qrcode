@@ -55,7 +55,7 @@ class SvgBackendTest extends TestCase
     public function testItsPathsRasterizeBackToTheMatrix(int $version): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
-        $style = new Style;
+        $style = new Style(ignoreScanLimits: true);
         $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style), new Svg)));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));

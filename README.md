@@ -105,7 +105,7 @@ A parameter outside its range throws `InvalidShape`. The new shapes reject sizes
 
 | Class                 | Parameters (default)                                        | Floor                                      | Scan notes                                                                  |
 | --------------------- | ----------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
-| `SquareModule`        | none                                                        | —                                          | scans at every version                                                      |
+| `SquareModule`        | none                                                        | —                                          | passes Vision at v40                                                        |
 | `DotModule`           | `size` above 0 to 1 (0.84)                                  | —                                          | fails Vision at v40                                                         |
 | `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40                                                        |
 | `DiamondModule`       | `size` above 0 to 1 (0.9)                                   | —                                          | fails Vision at v40, and on Imagick at v25 and 600 px                       |
@@ -125,7 +125,7 @@ A parameter outside its range throws `InvalidShape`. The new shapes reject sizes
 
 Check a styled code with the scanners your users have:
 
-- Every shape built from separate modules fails Apple Vision at v40, while ZXing reads them. Only `SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule` pass. `BarsModule` is marginal, passing 6 of 8 renders with one payload missing at 1,400 px, and so is `SquircleModule`. The [scan limits](#scan-limits) stop these shapes well below v40.
+- Every shape built from separate modules fails Apple Vision at v40, while ZXing reads them. Only `SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule` pass. `BarsModule` is marginal, passing 6 of 8 renders with one payload missing at 1,400 px, and so is `SquircleModule`. Colours, gradients and images fail sooner than black, so the [scan limits](#scan-limits) cap every built-in shape between v15 and v20.
 - `DiamondModule` is already marginal at v25: Imagick's 600 px render fails to decode.
 - `TriangleModule` passes 17 of 18 renders at v25.
 - Every shape except `SquareModule` is marginal at v25 below 400 px, so render dense codes at 400 px or more.
@@ -135,26 +135,35 @@ Check a styled code with the scanners your users have:
 
 ### Scan limits
 
-Shapes built from separate modules stop scanning on Apple Vision, the iPhone camera's decoder, above a certain version. Rendering a code above its shape's limit throws `ScanLimitExceeded`, an `UnsupportedShape`:
+Every built-in shape stops scanning on Apple Vision, the iPhone camera's decoder, above a certain version. Rendering a code above its shape's limit throws `ScanLimitExceeded`, an `UnsupportedShape`:
 
 | Shape                 | Max version |
 | --------------------- | ----------- |
+| `SquareModule`        | 19          |
+| `RoundedModule`       | 20          |
+| `ClassyModule`        | 20          |
+| `ClassyRoundedModule` | 20          |
+| `LeafModule`          | 20          |
+| `VariedDotsModule`    | 17          |
 | `DotModule`           | 16          |
-| `DiamondModule`       | 16          |
+| `GappedSquareModule`  | 16          |
+| `BarsModule`          | 16          |
+| `ConnectedDotsModule` | 16          |
+| `SquircleModule`      | 16          |
 | `StarModule`          | 16          |
 | `HeartModule`         | 16          |
-| `PlusModule`          | 16          |
 | `HexagonModule`       | 16          |
 | `TriangleModule`      | 16          |
-| `ConnectedDotsModule` | 16          |
-| `BarsModule`          | 16          |
-| `VariedDotsModule`    | 18          |
-| `GappedSquareModule`  | 19          |
-| `SquircleModule`      | 19          |
+| `DiamondModule`       | 15          |
+| `PlusModule`          | 15          |
 
-`SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule`, `LeafModule` and custom `ModuleShape`s have no limit. `BarsModule` takes the horizontal limit in both directions. The `Halftone` image style has its own limit, version 16 (`Composer::HALFTONE_CAP`).
+`BarsModule` uses the horizontal figure in both directions. Custom `ModuleShape`s have no limit. The `Halftone` image style has its own limit, version 16 (`Composer::HALFTONE_CAP`).
 
-The limits are measured at each shape's default parameters on Apple Vision, clean and blurred, across every fill and engine. ZXing reads beyond them. To render above a limit anyway, add `ignoreScanLimits: true` to the Style:
+Saturated solid colours, anything that isn't grey or blue, such as red, green, orange, magenta or purple, can fail iPhone scans at version 12 with ECL L or M, whatever their contrast, while v11 and v13 scan. Use ECL Q or H, or a different version. `Fill`'s minimum stays 3:1.
+
+The limits come from Apple Vision decodes of SVG, libvips, Imagick and GD renders at 600 px, each read clean and blurred. Every shape was rendered at its default parameters in black, in a 4.5:1 blue, in linear and radial gradients and in every image style, at ECL L, M, Q and H. A shape's limit is the highest version at which every render decodes, bar two misses that didn't reproduce with other payloads, taking the lowest across ECLs. EPS was left out, because its 72 dpi preview isn't what gets scanned from print. ZXing reads well beyond these limits.
+
+To render above a limit anyway, add `ignoreScanLimits: true` to the Style:
 
 ```php
 $dots = new Style(size: 600, module: new DotModule, ignoreScanLimits: true);
@@ -203,7 +212,7 @@ The eyes use the same image as the dark modules. An `EyeFill` overrides them, as
 Check image codes with the scanners your users have:
 
 - From v20 up, saturated images that change hue, such as rainbows or bright brand colours side by side, can fail Apple Vision even though every pixel passes the guard. ZXing still reads them, and so does Vision once the render is greyscale. Keep these codes below v20, raise `contrast` (7 matched black on white at v25), or test them on an iPhone.
-- `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. Keep dotted image codes at v10 or below. Above v16, `DotModule` throws `ScanLimitExceeded` (see [Scan limits](#scan-limits)).
+- `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. In the probe that set its v16 [scan limit](#scan-limits), `DotModule` image codes decoded in every style up to v16.
 - `contrast: 3` is only safe up to v10. At v25 it lost 20 points of clean Vision decodes, and 40 points of blurred ZXing decodes, against black on white.
 
 Input is untrusted by default:

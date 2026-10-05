@@ -24,14 +24,12 @@ use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\LeafModule;
 use DefectiveCode\QrCode\Render\ModuleGrid;
 use DefectiveCode\QrCode\Render\ModuleShape;
-use DefectiveCode\QrCode\Render\ClassyModule;
 use DefectiveCode\QrCode\Render\SquareModule;
-use DefectiveCode\QrCode\Render\RoundedModule;
+use DefectiveCode\QrCode\Render\DiamondModule;
 use PHPUnit\Framework\Attributes\DataProvider;
-use DefectiveCode\QrCode\Render\SquircleModule;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
-use DefectiveCode\QrCode\Render\ClassyRoundedModule;
+use DefectiveCode\QrCode\Render\VariedDotsModule;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 
@@ -52,7 +50,7 @@ class ComposerTest extends TestCase
     public function testItsLayersRasterizeBackToTheMatrix(int $version): void
     {
         $matrix = $this->matrix($version);
-        $style = new Style;
+        $style = new Style(ignoreScanLimits: true);
         $paths = collect((new Composer)->compose($matrix, $style)->layers)->map(fn (Layer $layer) => SvgPath::of($layer->path));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
@@ -203,10 +201,9 @@ class ComposerTest extends TestCase
         $this->assertCount(7, (new Composer)->compose($this->matrix(Composer::SCAN_LIMITS[$shape::class]), new Style(module: $shape))->layers);
     }
 
-    #[DataProvider('uncapped')]
-    public function testItComposesAnUncappedShapeAtVersion40(ModuleShape $shape): void
+    public function testItCapsEveryBuiltInShape(): void
     {
-        $this->assertCount(7, (new Composer)->compose($this->matrix(40), new Style(module: $shape))->layers);
+        $this->assertEqualsCanonicalizing(collect(Raster::shapes())->map(fn (array $shape) => $shape[0]::class)->push(SquareModule::class)->unique()->values()->all(), array_keys(Composer::SCAN_LIMITS));
     }
 
     public function testItSetsNoScanLimitForACustomShape(): void
@@ -242,20 +239,12 @@ class ComposerTest extends TestCase
      */
     public static function capped(): array
     {
-        return ['dots' => [new DotModule], 'squircles' => [new SquircleModule]];
-    }
-
-    /**
-     * @return array<string, array{ModuleShape}>
-     */
-    public static function uncapped(): array
-    {
         return [
             'squares' => [new SquareModule],
-            'rounded' => [new RoundedModule],
-            'classy' => [new ClassyModule],
-            'classy rounded' => [new ClassyRoundedModule],
             'leaves' => [new LeafModule],
+            'varied dots' => [new VariedDotsModule],
+            'dots' => [new DotModule],
+            'diamonds' => [new DiamondModule],
         ];
     }
 

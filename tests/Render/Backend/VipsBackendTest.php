@@ -49,7 +49,7 @@ class VipsBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size)));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size, ignoreScanLimits: true)));
     }
 
     #[Group('vips')]
@@ -67,7 +67,7 @@ class VipsBackendTest extends TestCase
     public function testItAgreesWithGdAndImagickAtEveryModuleCentre(int $version, int $size): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
-        $style = new Style(size: $size);
+        $style = new Style(size: $size, ignoreScanLimits: true);
         $gd = Raster::centres(new GdBackend, $matrix, $style);
 
         $this->assertSame($gd, Raster::centres(new ImagickBackend, $matrix, $style));
