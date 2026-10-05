@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Render;
 
 use DefectiveCode\QrCode\Matrix;
+use DefectiveCode\QrCode\ModuleType;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Path;
@@ -17,9 +18,13 @@ use DefectiveCode\QrCode\Render\EyeBall;
 use DefectiveCode\QrCode\Render\EyeFill;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
+use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 
 class ComposerTest extends TestCase
 {
@@ -86,6 +91,79 @@ class ComposerTest extends TestCase
         ], $paints->all());
     }
 
+    #[DataProvider('textured')]
+    public function testItKeepsTheModuleLayerForTextureAndMosaic(ImageStyle $imageStyle): void
+    {
+        $matrix = $this->matrix(7);
+        $paint = new ImagePaint(Raster::picture('logo'), $imageStyle);
+        $layers = (new Composer)->compose($matrix, new Style(fill: new Fill($paint)))->layers;
+
+        $this->assertCount(7, $layers);
+        $this->assertEquals((new Composer)->compose($matrix, new Style)->layers[0]->path, $layers[0]->path);
+        $this->assertSame($paint, $layers[0]->paint);
+    }
+
+    #[DataProvider('textured')]
+    public function testItAddsOnlyTheLightDataLayerWhenTinted(ImageStyle $imageStyle): void
+    {
+        $matrix = $this->matrix(7);
+        $paint = new ImagePaint(Raster::picture('logo'), $imageStyle, tint: true);
+        $style = new Style(fill: new Fill($paint));
+        $layers = (new Composer)->compose($matrix, $style)->layers;
+
+        $this->assertCount(8, $layers);
+        $this->assertEquals($paint->light(), $layers[0]->paint);
+        $this->assertSame($this->modules($matrix, false), SvgPath::rasterize(collect([SvgPath::of($layers[0]->path)]), $style->margin, $matrix->size));
+        $this->assertEquals((new Composer)->compose($matrix, new Style)->layers[0]->path, $layers[1]->path);
+        $this->assertSame($paint, $layers[1]->paint);
+    }
+
+    public function testItComposesHalftoneFromImageSurroundsAndPureHalfCentres(): void
+    {
+        $matrix = $this->matrix(2);
+        $paint = new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone);
+        $style = new Style(fill: new Fill($paint, Color::hex('#fffbeb')));
+        $layers = (new Composer)->compose($matrix, $style)->layers;
+        [$light, $dark, $black, $background] = array_map(fn (Layer $layer) => SvgPath::of($layer->path), array_slice($layers, 0, 4));
+        $sample = fn (SvgPath $path, float $x, float $y) => Raster::grid($matrix->size, fn (int $column, int $row) => $path->contains($column + $style->margin + $x, $row + $style->margin + $y));
+        $empty = Raster::grid($matrix->size, fn () => false);
+
+        $this->assertEquals([$paint->light(), $paint, Color::black(), Color::hex('#fffbeb'), ...array_fill(0, 6, $paint)], array_map(fn (Layer $layer) => $layer->paint, $layers));
+        $this->assertSame($this->modules($matrix, false), $sample($light, 0.1, 0.9));
+        $this->assertSame($this->modules($matrix, true), $sample($dark, 0.1, 0.9));
+        $this->assertSame([$this->modules($matrix, true), $this->modules($matrix, true), $empty, $empty], [$sample($black, 0.3, 0.3), $sample($black, 0.7, 0.7), $sample($black, 0.2, 0.5), $sample($black, 0.5, 0.8)]);
+        $this->assertSame([$this->modules($matrix, false), $this->modules($matrix, false), $empty, $empty], [$sample($background, 0.3, 0.7), $sample($background, 0.7, 0.3), $sample($background, 0.8, 0.5), $sample($background, 0.5, 0.2)]);
+    }
+
+    public function testItRejectsHalftoneAboveTheCap(): void
+    {
+        $paint = new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone);
+
+        $this->assertCount(10, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP), new Style(fill: new Fill($paint)))->layers);
+
+        $this->expectException(UnsupportedShape::class);
+        $this->expectExceptionMessage('version '.(Composer::HALFTONE_CAP + 1));
+
+        (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP + 1), new Style(fill: new Fill($paint)));
+    }
+
+    public function testItRejectsHalftoneForShapesOtherThanSquare(): void
+    {
+        $this->expectException(UnsupportedShape::class);
+        $this->expectExceptionMessage(DotModule::class);
+
+        (new Composer)->compose($this->matrix(2), new Style(module: new DotModule, fill: new Fill(new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone))));
+    }
+
+    #[DataProvider('imageStyles')]
+    public function testItPaintsEveryEyeWithTheDarkImagePaint(ImageStyle $imageStyle): void
+    {
+        $paint = new ImagePaint(Raster::picture('logo'), $imageStyle, tint: true);
+        $layers = (new Composer)->compose($this->matrix(2), new Style(fill: new Fill($paint)))->layers;
+
+        $this->assertSame(array_fill(0, 6, $paint), array_map(fn (Layer $layer) => $layer->paint, array_slice($layers, -6)));
+    }
+
     /**
      * @return array<string, array{int}>
      */
@@ -94,8 +172,29 @@ class ComposerTest extends TestCase
         return ['v1' => [1], 'v7' => [7], 'v40' => [40]];
     }
 
+    /**
+     * @return array<string, array{ImageStyle}>
+     */
+    public static function textured(): array
+    {
+        return ['texture' => [ImageStyle::Texture], 'mosaic' => [ImageStyle::Mosaic]];
+    }
+
+    /**
+     * @return array<string, array{ImageStyle}>
+     */
+    public static function imageStyles(): array
+    {
+        return [...self::textured(), 'halftone' => [ImageStyle::Halftone]];
+    }
+
     protected function matrix(int $version): Matrix
     {
         return (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
+    }
+
+    protected function modules(Matrix $matrix, bool $dark): string
+    {
+        return Raster::grid($matrix->size, fn (int $x, int $y) => $matrix->isDark($x, $y) === $dark && ! in_array($matrix->type($x, $y), [ModuleType::Finder, ModuleType::Separator], true));
     }
 }

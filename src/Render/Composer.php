@@ -5,21 +5,80 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Render;
 
 use DefectiveCode\QrCode\Matrix;
+use DefectiveCode\QrCode\ModuleType;
+use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 
 class Composer
 {
+    public const int HALFTONE_CAP = 10;
+
     public function compose(Matrix $matrix, Style $style): Canvas
     {
+        $paint = $style->fill->foreground;
+
         return new Canvas(
             size: $style->size,
             extent: $matrix->size + $style->margin * 2,
             background: $style->fill->background,
             layers: [
-                new Layer($style->module->path(ModuleGrid::withoutFinders($matrix))->translate($style->margin, $style->margin), $style->fill->foreground),
+                ...match (true) {
+                    $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone => $this->halftone($matrix, $style, $paint),
+                    default => [...$this->tint($matrix, $style), new Layer($this->modules($matrix, $style), $paint)],
+                },
                 ...$this->eyes($matrix, $style),
             ],
             margin: $style->margin,
         );
+    }
+
+    protected function modules(Matrix $matrix, Style $style): Path
+    {
+        return $style->module->path(ModuleGrid::withoutFinders($matrix))->translate($style->margin, $style->margin);
+    }
+
+    /**
+     * @return array<int, Layer>
+     */
+    protected function tint(Matrix $matrix, Style $style): array
+    {
+        $paint = $style->fill->foreground;
+
+        if (! ($paint instanceof ImagePaint && $paint->tint)) {
+            return [];
+        }
+
+        return [new Layer($this->squares($matrix, $style, false, 1.0), $paint->light())];
+    }
+
+    /**
+     * @return array<int, Layer>
+     */
+    protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint): array
+    {
+        if (! $style->module instanceof SquareModule) {
+            throw UnsupportedShape::halftoneShape($style->module);
+        }
+
+        if ($matrix->version > self::HALFTONE_CAP) {
+            throw UnsupportedShape::halftoneVersion($matrix->version, self::HALFTONE_CAP);
+        }
+
+        return [
+            new Layer($this->squares($matrix, $style, false, 1.0), $paint->light()),
+            new Layer($this->modules($matrix, $style), $paint),
+            new Layer($this->squares($matrix, $style, true, 0.5), Color::black()),
+            new Layer($this->squares($matrix, $style, false, 0.5), $style->fill->background),
+        ];
+    }
+
+    protected function squares(Matrix $matrix, Style $style, bool $dark, float $side): Path
+    {
+        return new Path(collect(range(0, $matrix->size ** 2 - 1))
+            ->map(fn (int $index) => new Module($index % $matrix->size, intdiv($index, $matrix->size)))
+            ->filter(fn (Module $module) => $matrix->isDark($module->x, $module->y) === $dark && ! in_array($matrix->type($module->x, $module->y), [ModuleType::Finder, ModuleType::Separator], true))
+            ->flatMap(fn (Module $module) => (new Path)->rectangle($module->x + (1 - $side) / 2, $module->y + (1 - $side) / 2, $side, $side)->operations())
+            ->values()
+            ->all())->translate($style->margin, $style->margin);
     }
 
     /**
