@@ -53,19 +53,14 @@ readonly class Fill
 
     protected function contrast(Color $color): float
     {
-        return ($this->luminance($this->background) + 0.05) / ($this->luminance($color) + 0.05);
+        return Color::ratio($this->luminance($this->background), $this->luminance($color));
     }
 
     protected function luminance(Color $color): float
     {
         $opacity = $color->alpha / 255;
-        $channel = fn (int $value, int $under): float => $this->linear(($value * $opacity + $under * (1 - $opacity)) / 255);
+        $channel = fn (int $value, int $under): float => $value * $opacity + $under * (1 - $opacity);
 
-        return 0.2126 * $channel($color->red, $this->background->red) + 0.7152 * $channel($color->green, $this->background->green) + 0.0722 * $channel($color->blue, $this->background->blue);
-    }
-
-    protected function linear(float $value): float
-    {
-        return $value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+        return Color::luminance($channel($color->red, $this->background->red), $channel($color->green, $this->background->green), $channel($color->blue, $this->background->blue));
     }
 }

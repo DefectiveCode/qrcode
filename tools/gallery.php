@@ -240,20 +240,25 @@ $engines = [
 
 $matrix = (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium));
 
-$limit = fn (ModuleShape $shape, ?ImagePaint $paint = null): int => $paint?->style === ImageStyle::Halftone ? Composer::HALFTONE_CAP : Composer::SCAN_LIMITS[$shape::class] ?? 40;
-$beyond = fn (int $version, int $limit): string => $version > $limit ? ", above its scan limit of version {$limit}, so rendered with ignoreScanLimits: true" : '';
-$ignore = fn (int $version, int $limit): string => $version > $limit ? ', ignoreScanLimits: true' : '';
+$exceeded = function (int $version, ModuleShape $shape, ?ImagePaint $paint = null): ?int {
+    $limit = $paint?->style === ImageStyle::Halftone ? Composer::HALFTONE_CAP : Composer::SCAN_LIMITS[$shape::class] ?? null;
+
+    return $limit !== null && $version > $limit ? $limit : null;
+};
+$beyond = fn (?int $limit): string => $limit === null ? '' : ", above its scan limit of version {$limit}, so rendered with ignoreScanLimits: true";
+$ignore = fn (?int $limit): string => $limit === null ? '' : ', ignoreScanLimits: true';
 
 $scanMatrices = collect([10, 25])->mapWithKeys(fn (int $version) => [$version => (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium, version: $version))]);
 
 $scanEntries = collect($modules)
-    ->flatMap(fn (array $shape, string $name) => $scanMatrices->map(fn (Matrix $scanMatrix, int $version) => [
-        'slug' => "scan-{$name}-v{$version}",
-        'description' => "{$name} modules at version {$version} and 600 px, for the scan check".$beyond($version, $limit($shape[0])),
-        'php' => "new Style(size: 600, module: {$shape[1]}".$ignore($version, $limit($shape[0])).')',
-        'style' => new Style(600, module: $shape[0], ignoreScanLimits: $version > $limit($shape[0])),
-        'matrix' => $scanMatrix,
-    ])->values())
+    ->flatMap(fn (array $shape, string $name) => $scanMatrices->map(fn (Matrix $scanMatrix, int $version) => ['shape' => $shape, 'name' => $name, 'version' => $version, 'matrix' => $scanMatrix, 'limit' => $exceeded($version, $shape[0])])->values())
+    ->map(fn (array $scan) => [
+        'slug' => "scan-{$scan['name']}-v{$scan['version']}",
+        'description' => "{$scan['name']} modules at version {$scan['version']} and 600 px, for the scan check".$beyond($scan['limit']),
+        'php' => "new Style(size: 600, module: {$scan['shape'][1]}".$ignore($scan['limit']).')',
+        'style' => new Style(600, module: $scan['shape'][0], ignoreScanLimits: $scan['limit'] !== null),
+        'matrix' => $scan['matrix'],
+    ])
     ->all();
 
 $images = [
@@ -285,13 +290,14 @@ $imageEntries = collect($images)
         ->filter(fn (array $shape, string $name) => $variant['paint']->style !== ImageStyle::Halftone || $name === 'square')
         ->map(fn (array $shape, string $name) => [...$variant, 'name' => $name, 'shape' => $shape])
         ->values())
-    ->flatMap(fn (array $variant) => $imageMatrices->map(fn (Matrix $imageMatrix, int $version) => [
-        'slug' => "image-{$variant['image']}-{$variant['look']}-{$variant['name']}-v{$version}",
-        'description' => "The {$variant['image']} image as {$variant['look']} on {$variant['name']} modules at version {$version} and 600 px".$beyond($version, $limit($variant['shape'][0], $variant['paint'])),
-        'php' => "new Style(size: 600, module: {$variant['shape'][1]}, fill: new Fill({$variant['php']})".$ignore($version, $limit($variant['shape'][0], $variant['paint'])).')',
-        'style' => new Style(600, module: $variant['shape'][0], fill: new Fill($variant['paint']), ignoreScanLimits: $version > $limit($variant['shape'][0], $variant['paint'])),
-        'matrix' => $imageMatrix,
-    ])->values())
+    ->flatMap(fn (array $variant) => $imageMatrices->map(fn (Matrix $imageMatrix, int $version) => [...$variant, 'version' => $version, 'matrix' => $imageMatrix, 'limit' => $exceeded($version, $variant['shape'][0], $variant['paint'])])->values())
+    ->map(fn (array $variant) => [
+        'slug' => "image-{$variant['image']}-{$variant['look']}-{$variant['name']}-v{$variant['version']}",
+        'description' => "The {$variant['image']} image as {$variant['look']} on {$variant['name']} modules at version {$variant['version']} and 600 px".$beyond($variant['limit']),
+        'php' => "new Style(size: 600, module: {$variant['shape'][1]}, fill: new Fill({$variant['php']})".$ignore($variant['limit']).')',
+        'style' => new Style(600, module: $variant['shape'][0], fill: new Fill($variant['paint']), ignoreScanLimits: $variant['limit'] !== null),
+        'matrix' => $variant['matrix'],
+    ])
     ->concat(collect([
         'placed-half' => [0.5, 0.5, 0.5, 'scale: 0.5'],
         'placed-corner' => [0.4, 0.7, 0.3, 'scale: 0.4, x: 0.7, y: 0.3'],

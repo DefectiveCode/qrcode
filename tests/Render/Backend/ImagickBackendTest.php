@@ -142,7 +142,7 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
-    #[DataProvider('images')]
+    #[DataProviderExternal(GdBackendTest::class, 'images')]
     public function testItPaintsEachImageStyleWithTheMatrixAtItsModuleCentres(ImageStyle $style, bool $tint): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
@@ -252,14 +252,6 @@ class ImagickBackendTest extends TestCase
         $this->expectExceptionMessage(sprintf("ImagickBackend can't write %s on this system.", strtoupper($format->name())));
 
         (new ImagickBackend)->draw(Raster::circle(), $format);
-    }
-
-    /**
-     * @return array<string, array{ImageStyle, bool}>
-     */
-    public static function images(): array
-    {
-        return ['texture' => [ImageStyle::Texture, false], 'tinted texture' => [ImageStyle::Texture, true], 'mosaic' => [ImageStyle::Mosaic, false], 'tinted mosaic' => [ImageStyle::Mosaic, true], 'halftone' => [ImageStyle::Halftone, false]];
     }
 
     /**

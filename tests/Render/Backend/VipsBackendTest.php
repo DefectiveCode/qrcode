@@ -4,20 +4,16 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
-use GdImage;
-use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
-use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
-use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\ImagePaint;
 use DefectiveCode\QrCode\Render\ImageStyle;
@@ -106,9 +102,8 @@ class VipsBackendTest extends TestCase
     public function testItsImagePaintedModuleCentresMatchTheMatrix(ImagePaint $paint, Color $background): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
-        $canvas = $this->painted($matrix, $paint, $background);
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), $this->sample(Raster::image((new VipsBackend)->draw($canvas, new Png)), $matrix, $canvas));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: 400, fill: new Fill($paint, $background))));
     }
 
     #[Group('imagick')]
@@ -214,19 +209,5 @@ class VipsBackendTest extends TestCase
             'svg' => [new Svg],
             'eps' => [new Eps],
         ];
-    }
-
-    protected function painted(Matrix $matrix, ImagePaint $paint, Color $background): Canvas
-    {
-        return (new Composer)->compose($matrix, new Style(size: 400, fill: new Fill($paint, $background)));
-    }
-
-    protected function sample(GdImage $image, Matrix $matrix, Canvas $canvas): string
-    {
-        return Raster::grid($matrix->size, fn (int $x, int $y) => Raster::isDark(
-            $image,
-            (int) (($x + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
-            (int) (($y + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
-        ));
     }
 }

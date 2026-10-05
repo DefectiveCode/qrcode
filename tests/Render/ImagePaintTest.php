@@ -15,6 +15,7 @@ use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\ImagePaint;
 use DefectiveCode\QrCode\Render\ImageStyle;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\Exceptions\InsufficientContrast;
 
@@ -47,14 +48,78 @@ class ImagePaintTest extends TestCase
         ];
     }
 
-    public function testItRejectsAnOversizedHeaderBeforeDecoding(): void
+    #[DataProvider('oversized')]
+    public function testItRejectsAnOversizedHeaderBeforeDecoding(string $bytes, string $message): void
     {
-        $header = pack('NNCCCCC', 20000, 20000, 8, 6, 0, 0, 0);
-
         $this->expectException(InvalidImage::class);
-        $this->expectExceptionMessage('(20000 x 20000)');
+        $this->expectExceptionMessage($message);
 
-        ImagePaint::fromBytes("\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.$header.pack('N', crc32('IHDR'.$header)));
+        ImagePaint::fromBytes($bytes);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function oversized(): array
+    {
+        $chunk = fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE) ?: self::fail('zlib is unavailable.');
+        $row = str_repeat("\x00", 1 + 4096 * 8);
+        $rows = collect(range(1, 4096))->reduce(fn (string $idat) => $idat.deflate_add($deflate, $row, ZLIB_NO_FLUSH), '').deflate_add($deflate, '', ZLIB_FINISH);
+
+        return [
+            '20000 px header' => ["\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 20000, 20000, 8, 6, 0, 0, 0)), 'The image must be from 1 to 2048 pixels on each side (20000 x 20000).'],
+            '16-bit 4096 px PNG of zero rows' => ["\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 4096, 4096, 16, 6, 0, 0, 0)).$chunk('IDAT', $rows).$chunk('IEND', ''), 'The image must be from 1 to 2048 pixels on each side (4096 x 4096).'],
+        ];
+    }
+
+    #[DataProvider('unreadablePaths')]
+    public function testItReadsOnlyLocalFilesAndEchoesNeitherThePathNorTheBytes(string $path, string $message): void
+    {
+        set_error_handler(fn (int $level, string $message, string $file, int $line): bool => (error_reporting() & $level) === 0 ? true : throw new ErrorException($message, 0, $level, $file, $line));
+
+        try {
+            $this->expectException(InvalidImage::class);
+            $this->expectExceptionMessageMatches('/^'.preg_quote($message, '/').'$/');
+
+            ImagePaint::fromPath($path);
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function unreadablePaths(): array
+    {
+        return [
+            'missing file' => ['/nope.png', 'The image cannot be read.'],
+            'directory' => [__DIR__, 'The image cannot be read.'],
+            'ftp URL' => ['ftp://127.0.0.1:9/logo.png', 'The image cannot be read.'],
+            'http URL' => ['http://127.0.0.1:9/logo.png', 'The image cannot be read.'],
+            'phar URL' => ['phar://'.__FILE__.'/logo.png', 'The image cannot be read.'],
+            'local file that is not an image' => [__FILE__, 'The image must be PNG, JPEG, GIF or WebP.'],
+        ];
+    }
+
+    public function testItRejectsAFileAboveTheByteCapBeforeReadingIt(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'qr') ?: self::fail('No temporary file.');
+        $file = fopen($path, 'r+') ?: self::fail('The temporary file does not open.');
+
+        fwrite($file, self::bytes(4, 4, fn () => 0xFF0000));
+        ftruncate($file, 16 * 1024 * 1024 + 1);
+        fclose($file);
+
+        try {
+            $this->expectException(InvalidImage::class);
+            $this->expectExceptionMessageMatches('/^The image cannot be read\.$/');
+
+            ImagePaint::fromPath($path);
+        } finally {
+            unlink($path);
+        }
     }
 
     /**
@@ -80,7 +145,6 @@ class ImagePaintTest extends TestCase
     public static function undecodable(): array
     {
         return [
-            'missing path' => [fn () => ImagePaint::fromPath('/nope.png')],
             'truncated PNG' => [fn () => ImagePaint::fromBytes(substr(self::bytes(64, 64, fn (int $x, int $y) => ($x * 4 << 16) | ($y * 4 << 8) | ($x ^ $y)), 0, 80))],
         ];
     }
@@ -245,6 +309,40 @@ class ImagePaintTest extends TestCase
             'scale NaN' => [NAN, 0.5, 0.5, 'The image scale must be above 0 and at most 1'],
             'x below 0' => [1.0, -0.1, 0.5, 'The image position must be from 0 to 1 on each axis (-0.1, 0.5)'],
             'y above 1' => [1.0, 0.5, 1.1, 'The image position must be from 0 to 1 on each axis (0.5, 1.1)'],
+        ];
+    }
+
+    public function testItRoundTripsThroughSerialize(): void
+    {
+        $paint = ImagePaint::fromBytes(Raster::picture('logo'), ImageStyle::Mosaic, Fit::Contain, 7, true, 0.5, 0.3, 0.6)->light();
+
+        $this->assertEquals($paint, unserialize(serialize($paint)));
+        $this->assertSame(serialize($paint), serialize(unserialize(serialize($paint))));
+    }
+
+    /**
+     * @param  Closure(ImagePaint): array{string, string}  $tamper
+     */
+    #[DataProvider('tampered')]
+    public function testItValidatesATamperedSerializedPaint(Closure $tamper, string $message): void
+    {
+        $paint = ImagePaint::fromBytes(self::bytes(4, 4, fn () => 0xFF0000));
+        [$search, $replace] = $tamper($paint);
+
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage($message);
+
+        unserialize(str_replace($search, $replace, serialize($paint)));
+    }
+
+    /**
+     * @return array<string, array{Closure(ImagePaint): array{string, string}, string}>
+     */
+    public static function tampered(): array
+    {
+        return [
+            'contrast 0' => [fn () => ['s:8:"contrast";d:4.5;', 's:8:"contrast";d:0;'], 'The image contrast must be from 3 to 21 (0).'],
+            'a 16 px texture' => [fn (ImagePaint $paint) => [serialize($paint->png), serialize(self::bytes(16, 16, fn () => 0xFF0000))], 'The image cannot be read.'],
         ];
     }
 

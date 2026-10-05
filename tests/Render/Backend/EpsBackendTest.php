@@ -91,6 +91,8 @@ class EpsBackendTest extends TestCase
         $this->assertSame(1, substr_count($eps, "\n/I1 [\n"));
         $this->assertSame(1, preg_match('/\n\/I0 \[\n([0-9a-f<>\n]+)\n\] def\n/', $eps, $match));
         $this->assertSame(array_fill(0, 256, 256 * 6), array_map(strlen(...), explode('><', str_replace("\n", '', trim($match[1] ?? '', '<>')))));
+        $this->assertSame(1, substr_count($eps, "\n3 dict begin\n/I0 [\n"));
+        $this->assertStringEndsWith("\ngrestore\nend\n%%EOF", $eps);
         $this->assertSame(2, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n256 256 8 [256 0 0 256 0 0] {I0 R get /R R 1 add def} false 3 colorimage\ngrestore"));
         $this->assertSame(1, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n10 10 8 [10 0 0 10 0 0] {I1 R get /R R 1 add def} false 3 colorimage\ngrestore"));
         $this->assertLessThanOrEqual(255, max(array_map(strlen(...), $lines)));
@@ -178,14 +180,8 @@ class EpsBackendTest extends TestCase
     public function testItsImagePaintedModuleCentresMatchTheMatrix(ImagePaint $paint, Color $background): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
-        $canvas = $this->painted($matrix, $paint, $background);
-        $image = $this->rasterize((new EpsBackend)->draw($canvas, new Eps));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::grid($matrix->size, fn (int $x, int $y) => Raster::isDark(
-            $image,
-            (int) (($x + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
-            (int) (($y + $canvas->margin + 0.5) * $canvas->size / $canvas->extent),
-        )));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), $this->centres($matrix, new Style(size: 400, fill: new Fill($paint, $background))));
     }
 
     /**
@@ -208,11 +204,6 @@ class EpsBackendTest extends TestCase
             (int) (($x + $style->margin + 0.5) * $style->size / $canvas->extent),
             (int) (($y + $style->margin + 0.5) * $style->size / $canvas->extent),
         ));
-    }
-
-    protected function painted(Matrix $matrix, ImagePaint $paint, Color $background): Canvas
-    {
-        return (new Composer)->compose($matrix, new Style(size: 400, fill: new Fill($paint, $background)));
     }
 
     protected function rasterize(string $eps): GdImage

@@ -8,9 +8,9 @@ use InvalidArgumentException;
 
 class InvalidImage extends InvalidArgumentException
 {
-    public static function format(string $bytes): self
+    public static function format(): self
     {
-        return new self(sprintf('The image must be PNG, JPEG, GIF or WebP (%s).', bin2hex(substr($bytes, 0, 8))));
+        return new self('The image must be PNG, JPEG, GIF or WebP.');
     }
 
     public static function size(int $width, int $height, int $maximum): self
@@ -18,9 +18,9 @@ class InvalidImage extends InvalidArgumentException
         return new self(sprintf('The image must be from 1 to %d pixels on each side (%d x %d).', $maximum, $width, $height));
     }
 
-    public static function unreadable(string $source): self
+    public static function unreadable(): self
     {
-        return new self(sprintf('The image cannot be decoded (%s).', $source));
+        return new self('The image cannot be read.');
     }
 
     public static function contrast(float $contrast): self

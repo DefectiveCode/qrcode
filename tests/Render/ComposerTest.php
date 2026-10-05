@@ -161,12 +161,21 @@ class ComposerTest extends TestCase
         $this->assertCount(10, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP + 1), new Style(fill: new Fill($paint), ignoreScanLimits: true))->layers);
     }
 
-    public function testItRejectsHalftoneForShapesOtherThanSquare(): void
+    #[DataProvider('halftoneShapeVersions')]
+    public function testItRejectsHalftoneForShapesOtherThanSquare(int $version): void
     {
         $this->expectException(UnsupportedShape::class);
-        $this->expectExceptionMessage(DotModule::class);
+        $this->expectExceptionMessage('The Halftone image style needs SquareModule (DotModule given).');
 
-        (new Composer)->compose($this->matrix(2), new Style(module: new DotModule, fill: new Fill(new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone))));
+        (new Composer)->compose($this->matrix($version), new Style(module: new DotModule, fill: new Fill(new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone))));
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function halftoneShapeVersions(): array
+    {
+        return ['v2' => [2], 'above the DotModule scan limit' => [Composer::SCAN_LIMITS[DotModule::class] + 1]];
     }
 
     #[DataProvider('imageStyles')]

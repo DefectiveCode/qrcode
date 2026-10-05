@@ -74,11 +74,7 @@ class ImagickBackend implements Backend
         $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
         $image = $this->image($pixels, $pixels, $this->pixel($canvas->background));
-        $textures = collect($canvas->layers)
-            ->map(fn (Layer $layer) => $layer->paint)
-            ->whereInstanceOf(ImagePaint::class)
-            ->keyBy(fn (ImagePaint $paint) => serialize($paint))
-            ->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $scale));
+        $textures = $canvas->images()->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $scale));
 
         collect($canvas->layers)->each(function (Layer $layer) use ($image, $canvas, $textures, $scale, $pixels): void {
             $this->layer($image, $layer, $canvas, $textures, $scale, $this->bounds($layer, $scale, $pixels));
@@ -251,9 +247,7 @@ class ImagickBackend implements Backend
         $size = $canvas->symbol($scale)[2];
         $image = new Imagick;
 
-        ob_start();
-        imagepng($paint->texture($canvas->background, max(1, $canvas->symbol()[2])), null, 0);
-        $image->readImageBlob((string) ob_get_clean());
+        $image->readImageBlob(ImagePaint::png($paint->texture($canvas->background, $canvas->modules())));
         $image->resizeImage($size, $size, $paint->style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
 
         return $image;

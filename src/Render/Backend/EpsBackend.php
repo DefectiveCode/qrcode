@@ -43,7 +43,8 @@ class EpsBackend implements Backend
             throw UnsupportedFormat::on($this, $format);
         }
 
-        $images = $this->images($canvas);
+        $images = $canvas->images();
+        $indexes = $images->keys()->flip();
 
         return implode("\n", [
             '%!PS-Adobe-3.0 EPSF-3.0',
@@ -52,8 +53,10 @@ class EpsBackend implements Backend
             '%%EndComments',
             sprintf('0 %d translate %s %s scale', $canvas->size, $this->numbers($canvas->size / $canvas->extent), $this->numbers(-$canvas->size / $canvas->extent)),
             $this->background($canvas),
+            ...($images->isEmpty() ? [] : [sprintf('%d dict begin', $images->count() + 1)]),
             ...$images->values()->map(fn (ImagePaint $paint, int $index) => $this->definition($paint, $index, $canvas))->all(),
-            ...array_map(fn (Layer $layer) => $this->layer($layer, $canvas, $images), $canvas->layers),
+            ...array_map(fn (Layer $layer) => $this->layer($layer, $canvas, $indexes), $canvas->layers),
+            ...($images->isEmpty() ? [] : ['end']),
             '%%EOF',
         ]);
     }
@@ -64,9 +67,9 @@ class EpsBackend implements Backend
     }
 
     /**
-     * @param  Collection<string, ImagePaint>  $images
+     * @param  Collection<string, int>  $indexes
      */
-    protected function layer(Layer $layer, Canvas $canvas, Collection $images): string
+    protected function layer(Layer $layer, Canvas $canvas, Collection $indexes): string
     {
         $paint = $layer->paint;
 
@@ -79,20 +82,9 @@ class EpsBackend implements Backend
                 'end',
             ]),
             $paint instanceof Gradient => $this->shade($layer->path, $paint, $canvas, $this->shading($paint, $canvas->background)),
-            $paint instanceof ImagePaint => $this->image($layer->path, $paint, $canvas, $images),
+            $paint instanceof ImagePaint => $this->image($layer->path, $paint, $canvas, $indexes),
             default => throw UnsupportedPaint::for($paint),
         };
-    }
-
-    /**
-     * @return Collection<string, ImagePaint>
-     */
-    protected function images(Canvas $canvas): Collection
-    {
-        return collect($canvas->layers)
-            ->map(fn (Layer $layer) => $layer->paint)
-            ->whereInstanceOf(ImagePaint::class)
-            ->keyBy(fn (ImagePaint $paint) => serialize($paint));
     }
 
     protected function definition(ImagePaint $paint, int $index, Canvas $canvas): string
@@ -107,7 +99,7 @@ class EpsBackend implements Backend
     protected function texels(ImagePaint $paint, Canvas $canvas): string
     {
         $side = $this->side($paint, $canvas);
-        $texture = $paint->texture($canvas->background, max(1, $canvas->symbol()[2]));
+        $texture = $paint->texture($canvas->background, $canvas->modules());
         $image = imagecreatetruecolor($side, $side);
 
         imagefilledrectangle($image, 0, 0, $side - 1, $side - 1, ($canvas->background->red << 16) | ($canvas->background->green << 8) | $canvas->background->blue);
@@ -119,13 +111,13 @@ class EpsBackend implements Backend
     }
 
     /**
-     * @param  Collection<string, ImagePaint>  $images
+     * @param  Collection<string, int>  $indexes
      */
-    protected function image(Path $path, ImagePaint $paint, Canvas $canvas, Collection $images): string
+    protected function image(Path $path, ImagePaint $paint, Canvas $canvas, Collection $indexes): string
     {
         [$x, $y, $size] = $canvas->symbol();
         $side = $this->side($paint, $canvas);
-        $index = $images->keys()->search(serialize($paint), true);
+        $index = $indexes[serialize($paint)];
 
         return implode("\n", [
             'gsave',
@@ -143,7 +135,7 @@ class EpsBackend implements Backend
      */
     protected function side(ImagePaint $paint, Canvas $canvas): int
     {
-        return $paint->style === ImageStyle::Mosaic ? max(1, $canvas->symbol()[2]) : ImagePaint::SIZE;
+        return $paint->style === ImageStyle::Mosaic ? $canvas->modules() : ImagePaint::SIZE;
     }
 
     /**

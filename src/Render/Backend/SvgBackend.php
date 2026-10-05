@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Render\Backend;
 
-use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Line;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
@@ -71,30 +70,14 @@ class SvgBackend implements Backend
     {
         $definitions = collect($canvas->layers)
             ->mapWithKeys(fn (Layer $layer) => $layer->paint instanceof Gradient ? [$this->id($layer->paint) => $this->gradient($layer->paint, $canvas)] : [])
-            ->merge($this->images($canvas)->mapWithKeys(fn (ImagePaint $paint) => [$this->imageId($paint, $canvas) => $this->pattern($paint, $canvas)]));
+            ->merge($canvas->images()->mapWithKeys(fn (ImagePaint $paint) => [$this->imageId($paint, $canvas) => $this->pattern($paint, $canvas)]));
 
         return $definitions->isEmpty() ? '' : "<defs>{$definitions->implode('')}</defs>";
-    }
-
-    /**
-     * @return Collection<int, ImagePaint>
-     */
-    protected function images(Canvas $canvas): Collection
-    {
-        return collect($canvas->layers)
-            ->map(fn (Layer $layer) => $layer->paint)
-            ->whereInstanceOf(ImagePaint::class)
-            ->unique(fn (ImagePaint $paint) => serialize($paint))
-            ->values();
     }
 
     protected function pattern(ImagePaint $paint, Canvas $canvas): string
     {
         [$x, $y, $size] = $canvas->symbol();
-        $texture = $paint->texture($canvas->background, max(1, $size));
-
-        ob_start();
-        imagepng($texture);
 
         return sprintf(
             '<pattern id="%s" patternUnits="userSpaceOnUse" x="%d" y="%d" width="%d" height="%d"><image width="%d" height="%d" preserveAspectRatio="none"%s href="data:image/png;base64,%s"/></pattern>',
@@ -106,7 +89,7 @@ class SvgBackend implements Backend
             $size,
             $size,
             $paint->style === ImageStyle::Mosaic ? ' image-rendering="pixelated"' : '',
-            base64_encode((string) ob_get_clean()),
+            base64_encode(ImagePaint::png($paint->texture($canvas->background, $canvas->modules()))),
         );
     }
 

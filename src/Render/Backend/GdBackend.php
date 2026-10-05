@@ -153,11 +153,7 @@ class GdBackend implements Backend
         $image = $this->image($pixels, $pixels, $this->color($canvas->background));
         $scratch = $this->image($pixels, $pixels, self::TRANSPARENT);
         [$x, $y, $size] = $canvas->symbol($scale);
-        $textures = collect($canvas->layers)
-            ->map(fn (Layer $layer) => $layer->paint)
-            ->whereInstanceOf(ImagePaint::class)
-            ->keyBy(fn (ImagePaint $paint) => serialize($paint))
-            ->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $pixels, $scale));
+        $textures = $canvas->images()->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $pixels, $scale));
 
         imagealphablending($image, true);
 
@@ -247,7 +243,7 @@ class GdBackend implements Backend
     protected function texture(ImagePaint $paint, Canvas $canvas, int $pixels, int $scale): GdImage
     {
         [$x, $y, $size] = $canvas->symbol($scale);
-        $texture = $paint->texture($canvas->background, max(1, $canvas->symbol()[2]));
+        $texture = $paint->texture($canvas->background, $canvas->modules());
         $image = $this->image($pixels, $pixels, self::TRANSPARENT);
         $copy = $paint->style === ImageStyle::Mosaic ? imagecopyresized(...) : imagecopyresampled(...);
 

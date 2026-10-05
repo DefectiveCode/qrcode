@@ -103,25 +103,25 @@ $stars = new Style(size: 600, module: new StarModule(inner: 0.8));
 
 A parameter outside its range throws `InvalidShape`. The new shapes reject sizes below their floor, the smallest size that scanned. Scan counts are Apple Vision decodes of 18 renders at the floor and v25: 400, 480 and 600 px on GD, Imagick and libvips, with two payloads.
 
-| Class                 | Parameters (default)                                        | Floor                                      | Scan notes                                                                  |
-| --------------------- | ----------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
-| `SquareModule`        | none                                                        | —                                          | passes Vision at v40                                                        |
-| `DotModule`           | `size` above 0 to 1 (0.84)                                  | —                                          | fails Vision at v40                                                         |
-| `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40                                                        |
-| `DiamondModule`       | `size` above 0 to 1 (0.9)                                   | —                                          | fails Vision at v40, and on Imagick at v25 and 600 px                       |
-| `ClassyModule`        | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40                                                        |
-| `GappedSquareModule`  | `size` 0.7–1 (0.8)                                          | `size` 0.7                                 | 18/18; fails Vision at v40                                                  |
-| `BarsModule`          | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9) | `width` 0.84                               | 18/18; marginal at v40                                                      |
-| `ClassyRoundedModule` | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)          | —                                          | decodes at v10 and v25 on every engine                                      |
-| `LeafModule`          | `radius` 0.5–1 (1.0)                                        | `radius` 0.5                               | decodes at v10 and v25 on every engine                                      |
-| `ConnectedDotsModule` | `size` 0.7–1 (0.8), `bridge` 0.2 to `size` (0.3)            | `size` 0.7, `bridge` 0.2                   | 18/18; fails Vision at v40                                                  |
-| `SquircleModule`      | `size` 0.8–1 (0.9)                                          | `size` 0.8                                 | 18/18; marginal at v40                                                      |
-| `VariedDotsModule`    | `seed` (0), `min` 0.6–1 (0.6), `max` `min`–1 (1.0)          | `min` 0.6, average of `min` and `max` 0.75 | 72/72 on random payloads and seeds, gradients included; fails Vision at v40 |
-| `StarModule`          | `inner` 0.7 to below 1 (0.7)                                | `inner` 0.7                                | 18/18; fails Vision at v40                                                  |
-| `HeartModule`         | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                  |
-| `PlusModule`          | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)              | `size` 0.9, `arm` 1/3                      | 18/18; fails Vision at v40                                                  |
-| `HexagonModule`       | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                  |
-| `TriangleModule`      | `size` 0.9–1 (1.0)                                          | `size` 0.9                                 | 17/18; fails Vision at v40                                                  |
+| Class                 | Parameters (default)                                        | Floor                                      | Scan notes                                                                             |
+| --------------------- | ----------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `SquareModule`        | none                                                        | —                                          | passes Vision at v40 in black; capped at v19, see [Scan limits](#scan-limits)          |
+| `DotModule`           | `size` above 0 to 1 (0.84)                                  | —                                          | fails Vision at v40                                                                    |
+| `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40 in black; capped at v20, see [Scan limits](#scan-limits)          |
+| `DiamondModule`       | `size` above 0 to 1 (0.9)                                   | —                                          | fails Vision at v40, and on Imagick at v25 and 600 px                                  |
+| `ClassyModule`        | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40 in black; capped at v20, see [Scan limits](#scan-limits)          |
+| `GappedSquareModule`  | `size` 0.7–1 (0.8)                                          | `size` 0.7                                 | 18/18; fails Vision at v40                                                             |
+| `BarsModule`          | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9) | `width` 0.84                               | 18/18; marginal at v40                                                                 |
+| `ClassyRoundedModule` | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)          | —                                          | decodes at v10 and v25 on every engine; capped at v20, see [Scan limits](#scan-limits) |
+| `LeafModule`          | `radius` 0.5–1 (1.0)                                        | `radius` 0.5                               | decodes at v10 and v25 on every engine; capped at v20, see [Scan limits](#scan-limits) |
+| `ConnectedDotsModule` | `size` 0.7–1 (0.8), `bridge` 0.2 to `size` (0.3)            | `size` 0.7, `bridge` 0.2                   | 18/18; fails Vision at v40                                                             |
+| `SquircleModule`      | `size` 0.8–1 (0.9)                                          | `size` 0.8                                 | 18/18; marginal at v40                                                                 |
+| `VariedDotsModule`    | `seed` (0), `min` 0.6–1 (0.6), `max` `min`–1 (1.0)          | `min` 0.6, average of `min` and `max` 0.75 | 72/72 on random payloads and seeds, gradients included; fails Vision at v40            |
+| `StarModule`          | `inner` 0.7 to below 1 (0.7)                                | `inner` 0.7                                | 18/18; fails Vision at v40                                                             |
+| `HeartModule`         | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                             |
+| `PlusModule`          | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)              | `size` 0.9, `arm` 1/3                      | 18/18; fails Vision at v40                                                             |
+| `HexagonModule`       | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                             |
+| `TriangleModule`      | `size` 0.9–1 (1.0)                                          | `size` 0.9                                 | 17/18; fails Vision at v40                                                             |
 
 Check a styled code with the scanners your users have:
 
@@ -212,13 +212,14 @@ The eyes use the same image as the dark modules. An `EyeFill` overrides them, as
 Check image codes with the scanners your users have:
 
 - From v20 up, saturated images that change hue, such as rainbows or bright brand colours side by side, can fail Apple Vision even though every pixel passes the guard. ZXing still reads them, and so does Vision once the render is greyscale. Keep these codes below v20, raise `contrast` (7 matched black on white at v25), or test them on an iPhone.
-- `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. In the probe that set its v16 [scan limit](#scan-limits), `DotModule` image codes decoded in every style up to v16.
+- With `ignoreScanLimits: true`, `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. In the probe that set its v16 [scan limit](#scan-limits), `DotModule` image codes decoded in every style up to v16.
 - `contrast: 3` is only safe up to v10. At v25 it lost 20 points of clean Vision decodes, and 40 points of blurred ZXing decodes, against black on white.
 
 Input is untrusted by default:
 
 - Only PNG, JPEG, GIF and WebP are accepted, and the magic bytes are checked before decoding. SVG, PDF, PostScript, TIFF, BMP and anything else throw `InvalidImage`.
-- The header must claim 1 to 4,096 px on each side. This is checked before decoding, so an oversized image is never decoded.
+- The header must claim 1 to 2,048 px on each side. This is checked before decoding, so an oversized image is never decoded. At 2,048 px the costliest image to decode, a 16-bit RGBA PNG, needs about 33 MB of PHP memory.
+- `fromPath()` reads only local files of up to 16 MiB. A URL or stream wrapper, such as `ftp://` or `phar://`, throws `InvalidImage` without being opened, and no message echoes the path or the file's bytes.
 - An animated GIF or WebP uses its first frame.
 - GD decodes the image on every engine, so `ImagePaint` needs `ext-gd` even when libvips or Imagick renders the code, and GD must be built with JPEG or WebP support to read those formats.
 - The image is fitted and placed on a 256 × 256 texture and stored as PNG bytes, so the paint is serializable.

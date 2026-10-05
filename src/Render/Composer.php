@@ -56,6 +56,12 @@ class Composer
 
     protected function limit(Matrix $matrix, Style $style): void
     {
+        $paint = $style->fill->foreground;
+
+        if ($paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone && ! $style->module instanceof SquareModule) {
+            throw UnsupportedShape::halftoneShape($style->module);
+        }
+
         $limit = self::SCAN_LIMITS[$style->module::class] ?? null;
 
         if (! $style->ignoreScanLimits && $limit !== null && $matrix->version > $limit) {
@@ -79,7 +85,7 @@ class Composer
             return [];
         }
 
-        return [new Layer($this->squares($matrix, $style, false, 1.0), $paint->light())];
+        return [$this->lightSurrounds($matrix, $style, $paint)];
     }
 
     /**
@@ -87,20 +93,21 @@ class Composer
      */
     protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint): array
     {
-        if (! $style->module instanceof SquareModule) {
-            throw UnsupportedShape::halftoneShape($style->module);
-        }
-
         if (! $style->ignoreScanLimits && $matrix->version > self::HALFTONE_CAP) {
             throw ScanLimitExceeded::halftone($matrix->version, self::HALFTONE_CAP);
         }
 
         return [
-            new Layer($this->squares($matrix, $style, false, 1.0), $paint->light()),
+            $this->lightSurrounds($matrix, $style, $paint),
             new Layer($this->modules($matrix, $style), $paint),
             new Layer($this->squares($matrix, $style, true, 0.5), Color::black()),
             new Layer($this->squares($matrix, $style, false, 0.5), $style->fill->background),
         ];
+    }
+
+    protected function lightSurrounds(Matrix $matrix, Style $style, ImagePaint $paint): Layer
+    {
+        return new Layer($this->squares($matrix, $style, false, 1.0), $paint->light());
     }
 
     protected function squares(Matrix $matrix, Style $style, bool $dark, float $side): Path

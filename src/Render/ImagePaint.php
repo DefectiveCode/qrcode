@@ -14,18 +14,20 @@ readonly class ImagePaint implements Paint
 
     public const int BLOCK = 8;
 
-    public const int LIMIT = 4096;
-
     public const float FLOOR = 0.75;
 
     public const int GAP = 90;
+
+    protected const int LIMIT = 2048;
+
+    protected const int BYTES = 16 * 1024 * 1024;
 
     protected const int TRANSPARENT = 0x7F000000;
 
     public string $png;
 
     public function __construct(
-        string $png,
+        string $image,
         public ImageStyle $style = ImageStyle::Texture,
         public Fit $fit = Fit::Cover,
         public float $contrast = 4.5,
@@ -35,33 +37,55 @@ readonly class ImagePaint implements Paint
         public float $x = 0.5,
         public float $y = 0.5,
     ) {
-        if (! ($contrast >= 3 && $contrast <= 21)) {
-            throw InvalidImage::contrast($contrast);
-        }
+        self::guard($contrast, $scale, $x, $y);
 
-        if (! ($scale > 0 && $scale <= 1)) {
-            throw InvalidImage::scale($scale);
-        }
-
-        if (! ($x >= 0 && $x <= 1 && $y >= 0 && $y <= 1)) {
-            throw InvalidImage::position($x, $y);
-        }
-
-        $this->png = self::png(self::placed(self::fitted(self::decode($png), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
+        $this->png = self::png(self::placed(self::fitted(self::decode($image), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
     }
 
     public static function fromPath(string $path, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
-        if (! is_file($path) || ! is_readable($path)) {
-            throw InvalidImage::unreadable($path);
+        if (str_contains($path, '://') || ! is_file($path) || ! is_readable($path) || filesize($path) > self::BYTES) {
+            throw InvalidImage::unreadable();
         }
 
-        return self::fromBytes(file_get_contents($path) ?: throw InvalidImage::unreadable($path), $style, $fit, $contrast, $tint, $scale, $x, $y);
+        return self::fromBytes(file_get_contents($path, length: self::BYTES) ?: throw InvalidImage::unreadable(), $style, $fit, $contrast, $tint, $scale, $x, $y);
     }
 
     public static function fromBytes(string $bytes, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
         return new self($bytes, $style, $fit, $contrast, $tint, scale: $scale, x: $x, y: $y);
+    }
+
+    public static function png(GdImage $image): string
+    {
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * @return array{png: string, style: ImageStyle, fit: Fit, contrast: float, tint: bool, tone: Tone, scale: float, x: float, y: float}
+     */
+    public function __serialize(): array
+    {
+        return ['png' => $this->png, 'style' => $this->style, 'fit' => $this->fit, 'contrast' => $this->contrast, 'tint' => $this->tint, 'tone' => $this->tone, 'scale' => $this->scale, 'x' => $this->x, 'y' => $this->y];
+    }
+
+    /**
+     * @param  array{png: string, style: ImageStyle, fit: Fit, contrast: float, tint: bool, tone: Tone, scale: float, x: float, y: float}  $data
+     */
+    public function __unserialize(array $data): void
+    {
+        self::guard($data['contrast'], $data['scale'], $data['x'], $data['y']);
+
+        $texture = self::decode($data['png']);
+
+        if (imagesx($texture) !== self::SIZE || imagesy($texture) !== self::SIZE) {
+            throw InvalidImage::unreadable();
+        }
+
+        ['png' => $this->png, 'style' => $this->style, 'fit' => $this->fit, 'contrast' => $this->contrast, 'tint' => $this->tint, 'tone' => $this->tone, 'scale' => $this->scale, 'x' => $this->x, 'y' => $this->y] = $data;
     }
 
     /**
@@ -89,22 +113,37 @@ readonly class ImagePaint implements Paint
             : $this->clamp($image, $background);
     }
 
+    protected static function guard(float $contrast, float $scale, float $x, float $y): void
+    {
+        if (! ($contrast >= 3 && $contrast <= 21)) {
+            throw InvalidImage::contrast($contrast);
+        }
+
+        if (! ($scale > 0 && $scale <= 1)) {
+            throw InvalidImage::scale($scale);
+        }
+
+        if (! ($x >= 0 && $x <= 1 && $y >= 0 && $y <= 1)) {
+            throw InvalidImage::position($x, $y);
+        }
+    }
+
     protected static function decode(string $bytes): GdImage
     {
         $allowed = collect(["\x89PNG\r\n\x1a\n", "\xFF\xD8\xFF", 'GIF87a', 'GIF89a'])->contains(fn (string $magic) => str_starts_with($bytes, $magic))
             || (str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP');
 
         if (! $allowed) {
-            throw InvalidImage::format($bytes);
+            throw InvalidImage::format();
         }
 
-        [0 => $width, 1 => $height, 'mime' => $mime] = getimagesizefromstring($bytes) ?: throw InvalidImage::unreadable('header');
+        [$width, $height] = getimagesizefromstring($bytes) ?: throw InvalidImage::unreadable();
 
         if (! ($width >= 1 && $width <= self::LIMIT && $height >= 1 && $height <= self::LIMIT)) {
             throw InvalidImage::size($width, $height, self::LIMIT);
         }
 
-        return @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable($mime);
+        return @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable();
     }
 
     /**
@@ -138,14 +177,6 @@ readonly class ImagePaint implements Paint
         imagecopy($placed, $image, (int) round($x * self::SIZE - $side / 2), (int) round($y * self::SIZE - $side / 2), 0, 0, $side, $side);
 
         return $placed;
-    }
-
-    protected static function png(GdImage $image): string
-    {
-        ob_start();
-        imagepng($image);
-
-        return (string) ob_get_clean();
     }
 
     /**
@@ -196,8 +227,8 @@ readonly class ImagePaint implements Paint
             $texel = $this->texel($image, $index % $size, intdiv($index, $size));
 
             imagesetpixel($clamped, $index % $size, intdiv($index, $size), match ($this->tone) {
-                Tone::Dark => $this->dark($texel, $ceiling, $luma),
-                Tone::Light => $this->lift($texel),
+                Tone::Dark => $this->darkTexel($texel, $ceiling, $luma),
+                Tone::Light => $this->lightTexel($texel),
             });
         });
 
@@ -212,10 +243,10 @@ readonly class ImagePaint implements Paint
         $color = [$background->red, $background->green, $background->blue];
 
         [$floor, $luma] = $this->tint || $this->style === ImageStyle::Halftone
-            ? [min($this->luminance($color), self::FLOOR), min($this->luma($color), $this->gamma(self::FLOOR))]
-            : [$this->luminance($color), $this->luma($color)];
+            ? [min(Color::luminance(...$color), self::FLOOR), min($this->luma($color), $this->gamma(self::FLOOR))]
+            : [Color::luminance(...$color), $this->luma($color)];
 
-        if (($floor + 0.05) / 0.05 < $this->contrast) {
+        if (Color::ratio($floor, 0.0) < $this->contrast) {
             throw InsufficientContrast::for(Color::black(), $background, $this->contrast);
         }
 
@@ -235,7 +266,7 @@ readonly class ImagePaint implements Paint
     /**
      * @param  array{int, int, int, int}  $texel
      */
-    protected function dark(array $texel, float $ceiling, float $luma): int
+    protected function darkTexel(array $texel, float $ceiling, float $luma): int
     {
         $opacity = 1 - $texel[3] / 127;
         [$red, $green, $blue] = array_map(fn (int $channel) => (int) round($channel * $opacity), $this->gap($this->down([$texel[0], $texel[1], $texel[2]], $ceiling), $luma));
@@ -246,7 +277,7 @@ readonly class ImagePaint implements Paint
     /**
      * @param  array{int, int, int, int}  $texel
      */
-    protected function lift(array $texel): int
+    protected function lightTexel(array $texel): int
     {
         [$red, $green, $blue] = $this->up([$texel[0], $texel[1], $texel[2]], self::FLOOR);
 
@@ -259,13 +290,13 @@ readonly class ImagePaint implements Paint
      */
     protected function down(array $color, float $ceiling): array
     {
-        $luminance = $this->luminance($color);
+        $luminance = Color::luminance(...$color);
 
         if ($luminance <= $ceiling) {
             return $color;
         }
 
-        return array_map(fn (int $channel) => (int) floor($this->gamma($this->linear($channel) * $ceiling / $luminance)), $color);
+        return array_map(fn (int $channel) => (int) floor($this->gamma(Color::linear($channel) * $ceiling / $luminance)), $color);
     }
 
     /**
@@ -274,7 +305,7 @@ readonly class ImagePaint implements Paint
      */
     protected function up(array $color, float $floor): array
     {
-        $luminance = $this->luminance($color);
+        $luminance = Color::luminance(...$color);
 
         if ($luminance >= $floor) {
             return $color;
@@ -282,7 +313,7 @@ readonly class ImagePaint implements Paint
 
         $lift = ($floor - $luminance) / (1 - $luminance);
 
-        return array_map(fn (int $channel) => (int) ceil($this->gamma($this->linear($channel) + $lift * (1 - $this->linear($channel)))), $color);
+        return array_map(fn (int $channel) => (int) ceil($this->gamma(Color::linear($channel) + $lift * (1 - Color::linear($channel)))), $color);
     }
 
     /**
@@ -303,22 +334,9 @@ readonly class ImagePaint implements Paint
     /**
      * @param  list<int>  $color
      */
-    protected function luminance(array $color): float
-    {
-        return 0.2126 * $this->linear($color[0]) + 0.7152 * $this->linear($color[1]) + 0.0722 * $this->linear($color[2]);
-    }
-
-    /**
-     * @param  list<int>  $color
-     */
     protected function luma(array $color): float
     {
         return 0.299 * $color[0] + 0.587 * $color[1] + 0.114 * $color[2];
-    }
-
-    protected function linear(int $channel): float
-    {
-        return $channel / 255 <= 0.04045 ? $channel / 255 / 12.92 : (($channel / 255 + 0.055) / 1.055) ** 2.4;
     }
 
     protected function gamma(float $linear): float
