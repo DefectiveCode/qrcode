@@ -22,21 +22,34 @@ use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\EyeFrame;
 use DefectiveCode\QrCode\Render\EyeShape;
+use DefectiveCode\QrCode\Render\Direction;
 use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\BarsModule;
 use DefectiveCode\QrCode\Render\CircleBall;
+use DefectiveCode\QrCode\Render\LeafModule;
 use DefectiveCode\QrCode\Render\ModuleGrid;
+use DefectiveCode\QrCode\Render\PlusModule;
 use DefectiveCode\QrCode\Render\SquareBall;
+use DefectiveCode\QrCode\Render\StarModule;
 use DefectiveCode\QrCode\Render\CircleFrame;
 use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\HeartModule;
 use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
 use DefectiveCode\QrCode\Render\RoundedFrame;
 use DefectiveCode\QrCode\Render\DiamondModule;
+use DefectiveCode\QrCode\Render\HexagonModule;
 use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Render\RoundedModule;
+use DefectiveCode\QrCode\Render\SquircleModule;
+use DefectiveCode\QrCode\Render\TriangleModule;
 use DefectiveCode\QrCode\Render\Backend\Backend;
+use DefectiveCode\QrCode\Render\VariedDotsModule;
+use DefectiveCode\QrCode\Render\GappedSquareModule;
+use DefectiveCode\QrCode\Render\ClassyRoundedModule;
+use DefectiveCode\QrCode\Render\ConnectedDotsModule;
 
 class Raster
 {
@@ -239,6 +252,19 @@ class Raster
             'rounded' => [new RoundedModule],
             'diamonds' => [new DiamondModule],
             'classy' => [new ClassyModule],
+            'gapped squares' => [new GappedSquareModule],
+            'horizontal bars' => [new BarsModule],
+            'vertical bars' => [new BarsModule(Direction::Vertical)],
+            'classy rounded' => [new ClassyRoundedModule],
+            'leaves' => [new LeafModule],
+            'connected dots' => [new ConnectedDotsModule],
+            'squircles' => [new SquircleModule],
+            'varied dots' => [new VariedDotsModule],
+            'stars' => [new StarModule],
+            'hearts' => [new HeartModule],
+            'pluses' => [new PlusModule],
+            'hexagons' => [new HexagonModule],
+            'triangles' => [new TriangleModule],
         ];
     }
 
@@ -250,6 +276,11 @@ class Raster
         return [
             'rounded' => [new RoundedModule],
             'classy' => [new ClassyModule],
+            'horizontal bars' => [new BarsModule],
+            'vertical bars' => [new BarsModule(Direction::Vertical)],
+            'classy rounded' => [new ClassyRoundedModule],
+            'leaves' => [new LeafModule],
+            'connected dots' => [new ConnectedDotsModule],
         ];
     }
 
