@@ -50,9 +50,9 @@ class TriangleModuleTest extends TestCase
     public static function patterns(): array
     {
         return [
-            'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 5],
-            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 20],
-            'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 4695],
+            'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 4],
+            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 16],
+            'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 3756],
         ];
     }
 

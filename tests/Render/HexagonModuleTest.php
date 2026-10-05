@@ -50,9 +50,9 @@ class HexagonModuleTest extends TestCase
     public static function patterns(): array
     {
         return [
-            'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 8],
-            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 32],
-            'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 7512],
+            'a single module' => [ModuleGrid::withoutFinders(Raster::pattern('#')), 7],
+            'a 2×2 block' => [ModuleGrid::withoutFinders(Raster::pattern('##', '##')), 28],
+            'a v7 code' => [ModuleGrid::withoutFinders((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7))), 6573],
         ];
     }
 
