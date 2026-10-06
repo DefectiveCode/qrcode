@@ -17,6 +17,7 @@ use DefectiveCode\QrCode\Render\Curve;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
+use DefectiveCode\QrCode\Render\Bitmap;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
@@ -247,7 +248,7 @@ class ImagickBackend implements Backend
         $size = $canvas->symbol($scale)[2];
         $image = new Imagick;
 
-        $image->readImageBlob(ImagePaint::png($paint->texture($canvas->background, $canvas->modules())));
+        $image->readImageBlob(Bitmap::png($paint->texture($canvas->background, $canvas->modules())));
         $image->resizeImage($size, $size, $paint->style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
 
         return $image;

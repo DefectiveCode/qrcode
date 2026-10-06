@@ -13,6 +13,7 @@ use DefectiveCode\QrCode\Render\Curve;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
+use DefectiveCode\QrCode\Render\Bitmap;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
@@ -89,7 +90,7 @@ class SvgBackend implements Backend
             $size,
             $size,
             $paint->style === ImageStyle::Mosaic ? ' image-rendering="pixelated"' : '',
-            base64_encode(ImagePaint::png($paint->texture($canvas->background, $canvas->modules()))),
+            base64_encode(Bitmap::png($paint->texture($canvas->background, $canvas->modules()))),
         );
     }
 

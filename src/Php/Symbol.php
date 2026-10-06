@@ -108,7 +108,7 @@ class Symbol
     /**
      * @return list<int>
      */
-    protected static function order(FunctionMap $map): array
+    public static function order(FunctionMap $map): array
     {
         $size = $map->size;
 

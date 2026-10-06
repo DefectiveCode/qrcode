@@ -36,6 +36,7 @@
     "ext-ffi": "Uses the native Rust encoder when FFI can load it.",
     "ext-gd": "Fallback engine for PNG, GIF and BMP, plus JPEG, WebP and AVIF when built with them.",
     "ext-imagick": "Optional engine for PNG, JPEG, GIF, WebP, TIFF and BMP, plus AVIF with a libheif AV1 encoder plugin.",
+    "ext-simplexml": "Reads the size of SVG logos.",
     "illuminate/support": "Allows for use within Laravel.",
     "jcupitt/vips": "Optional, fastest engine for PNG, JPEG, GIF, WebP and TIFF, plus AVIF with a libheif AV1 encoder plugin; needs ffi.enable=1 and libvips."
   },

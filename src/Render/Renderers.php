@@ -90,7 +90,7 @@ class Renderers
         };
     }
 
-    protected static function vipsLoads(): bool
+    public static function vipsLoads(): bool
     {
         if (! class_exists(Config::class)) {
             return false;
