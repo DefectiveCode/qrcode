@@ -31,6 +31,6 @@ class InvalidLogo extends InvalidArgumentException
 
     public static function overlaps(ModuleType $type): self
     {
-        return new self(sprintf('The logo knock-out covers %s modules, which error correction cannot restore. Use a smaller scale or padding.', $type->name));
+        return new self(sprintf('The logo knock-out covers %s modules, which error correction cannot restore. Use a smaller logo scale or padding, or encode at a higher version.', $type->name));
     }
 }

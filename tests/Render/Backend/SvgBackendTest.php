@@ -8,6 +8,7 @@ use DOMElement;
 use DOMDocument;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Stop;
 use DefectiveCode\QrCode\Render\Color;
@@ -106,6 +107,30 @@ class SvgBackendTest extends TestCase
                 return [];
             }
         })]), new Svg);
+    }
+
+    #[DataProvider('logos')]
+    public function testItDrawsALogoAsOneImageStretchedIntoItsBox(Logo $logo, string $type): void
+    {
+        $document = $this->document((new SvgBackend)->draw(new Canvas(210, 21, Color::white(), [new Layer((new Path)->rectangle(7.5, 8.25, 6, 4.5), $logo)]), new Svg));
+        $images = $document->getElementsByTagName('image');
+        [$header, $payload] = explode(',', $images->item(0)?->getAttribute('href') ?? '', 2) + ['', ''];
+
+        $this->assertCount(1, $images);
+        $this->assertSame(['x' => '7.5', 'y' => '8.25', 'width' => '6', 'height' => '4.5', 'preserveAspectRatio' => 'none'], $this->attributes($images->item(0), ['x', 'y', 'width', 'height', 'preserveAspectRatio']));
+        $this->assertSame($type, $header);
+        $this->assertSame($logo->image, base64_decode($payload, true));
+        $this->assertCount(0, $document->getElementsByTagName('defs'));
+        $this->assertCount(0, $document->getElementsByTagName('path'));
+    }
+
+    public function testItEmbedsATranslucentPngLogoWithItsAlpha(): void
+    {
+        $logo = VipsBackendTest::logos()['50% alpha png'][0];
+        $document = $this->document((new SvgBackend)->draw(new Canvas(210, 21, Color::white(), [new Layer((new Path)->rectangle(8, 8, 5, 5), $logo)]), new Svg));
+        $image = Raster::image((string) base64_decode(explode(',', $document->getElementsByTagName('image')->item(0)?->getAttribute('href') ?? '', 2)[1] ?? ''));
+
+        $this->assertSame(['red' => 229, 'green' => 50, 'blue' => 45, 'alpha' => 64], imagecolorsforindex($image, (int) imagecolorat($image, 20, 20)));
     }
 
     public function testItThrowsForAnyFormatButSvg(): void
@@ -214,6 +239,19 @@ class SvgBackendTest extends TestCase
         return [
             'linear 90°' => [new LinearGradient(self::stops(), 90.0), 'linearGradient', ['gradientUnits' => 'userSpaceOnUse', 'x1' => '12.5', 'y1' => '2', 'x2' => '12.5', 'y2' => '23']],
             'radial' => [new RadialGradient(self::stops(), 0.4, 0.35, 0.6), 'radialGradient', ['gradientUnits' => 'userSpaceOnUse', 'cx' => '10.4', 'cy' => '9.35', 'r' => '12.6']],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Logo, string}>
+     */
+    public static function logos(): array
+    {
+        $logos = VipsBackendTest::logos();
+
+        return [
+            'png' => [$logos['two-tone png'][0], 'data:image/png;base64'],
+            'svg' => [$logos['two-tone svg'][0], 'data:image/svg+xml;base64'],
         ];
     }
 

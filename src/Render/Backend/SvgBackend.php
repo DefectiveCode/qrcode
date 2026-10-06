@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Render\Backend;
 
 use DefectiveCode\QrCode\Render\Line;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Stop;
@@ -55,11 +56,30 @@ class SvgBackend implements Backend
 
     protected function layer(Layer $layer, Canvas $canvas): string
     {
+        if ($layer->paint instanceof Logo) {
+            return $this->logo($layer->path, $layer->paint);
+        }
+
         $fill = $this->paint($layer->paint, $canvas);
 
         return $layer->paint instanceof Gradient && $layer->paint->space === Space::Shape
             ? $layer->path->shapes()->map(fn (Path $shape) => $this->element($shape, $fill))->implode('')
             : $this->element($layer->path, $fill);
+    }
+
+    protected function logo(Path $path, Logo $logo): string
+    {
+        [$left, $top, $right, $bottom] = $path->bounds();
+
+        return sprintf(
+            '<image x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="none" href="data:%s;base64,%s"/>',
+            $this->numbers($left),
+            $this->numbers($top),
+            $this->numbers($right - $left),
+            $this->numbers($bottom - $top),
+            $logo->svg ? 'image/svg+xml' : 'image/png',
+            base64_encode($logo->image),
+        );
     }
 
     protected function element(Path $path, string $fill): string

@@ -7,6 +7,7 @@ namespace DefectiveCode\QrCode\Render\Backend;
 use GdImage;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Line;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
@@ -163,6 +164,7 @@ class GdBackend implements Backend
                 $paint = $run->firstOrFail()->paint;
                 $tile = match (true) {
                     $paint instanceof ImagePaint => $textures[serialize($paint)],
+                    $paint instanceof Logo => $this->logo($paint, $run, $pixels, $scale),
                     $paint instanceof Gradient && $paint->space === Space::Symbol => $this->gradient($paint, $pixels, $pixels, [$x, $y, $size, $size], $this->clip($run, $pixels, $scale)),
                     default => null,
                 };
@@ -248,6 +250,24 @@ class GdBackend implements Backend
         $copy = $paint->style === ImageStyle::Mosaic ? imagecopyresized(...) : imagecopyresampled(...);
 
         $copy($image, $texture, $x, $y, 0, 0, $size, $size, imagesx($texture), imagesy($texture));
+
+        return $image;
+    }
+
+    /**
+     * @param  Collection<int, Layer>  $run
+     * @param  int<1, max>  $pixels
+     */
+    protected function logo(Logo $logo, Collection $run, int $pixels, int $scale): GdImage
+    {
+        $raster = $logo->raster();
+        $image = $this->image($pixels, $pixels, self::TRANSPARENT);
+
+        $run->each(function (Layer $layer) use ($image, $raster, $scale): void {
+            [$left, $top, $width, $height] = $layer->path->box($scale);
+
+            imagecopyresampled($image, $raster, $left, $top, 0, 0, $width, $height, imagesx($raster), imagesy($raster));
+        });
 
         return $image;
     }

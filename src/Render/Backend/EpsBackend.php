@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Render\Backend;
 
+use GdImage;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Line;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Curve;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Space;
+use DefectiveCode\QrCode\Render\Bitmap;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
@@ -83,31 +86,71 @@ class EpsBackend implements Backend
             ]),
             $paint instanceof Gradient => $this->shade($layer->path, $paint, $canvas, $this->shading($paint, $canvas->background)),
             $paint instanceof ImagePaint => $this->image($layer->path, $paint, $canvas, $indexes),
+            $paint instanceof Logo => $this->logo($layer->path, $paint, $canvas),
             default => throw UnsupportedPaint::for($paint),
         };
     }
 
     protected function definition(ImagePaint $paint, int $index, Canvas $canvas): string
     {
+        $side = $this->side($paint, $canvas);
+
         return implode("\n", [
             "/I{$index} [",
-            ...collect(str_split($this->texels($paint, $canvas), $this->side($paint, $canvas) * 6))->map(fn (string $row) => '<'.implode("\n", str_split($row, self::WRAP)).'>')->all(),
+            ...$this->rows($this->texels($paint->texture($canvas->background, $canvas->modules()), $side, $side, $canvas->background), $side),
             '] def',
         ]);
     }
 
-    protected function texels(ImagePaint $paint, Canvas $canvas): string
+    /**
+     * @param  int<1, max>  $width
+     * @return list<string>
+     */
+    protected function rows(string $texels, int $width): array
     {
-        $side = $this->side($paint, $canvas);
-        $texture = $paint->texture($canvas->background, $canvas->modules());
-        $image = imagecreatetruecolor($side, $side);
+        return array_map(fn (string $row) => '<'.implode("\n", str_split($row, self::WRAP)).'>', str_split($texels, $width * 6));
+    }
 
-        imagefilledrectangle($image, 0, 0, $side - 1, $side - 1, ($canvas->background->red << 16) | ($canvas->background->green << 8) | $canvas->background->blue);
-        imagecopyresized($image, $texture, 0, 0, 0, 0, $side, $side, imagesx($texture), imagesy($texture));
+    /**
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
+     */
+    protected function texels(GdImage $source, int $width, int $height, Color $background): string
+    {
+        $image = imagecreatetruecolor($width, $height);
 
-        return collect(range(0, $side * $side - 1))
-            ->map(fn (int $index) => sprintf('%06x', (int) imagecolorat($image, $index % $side, intdiv($index, $side)) & 0xFFFFFF))
+        imagefilledrectangle($image, 0, 0, $width - 1, $height - 1, ($background->red << 16) | ($background->green << 8) | $background->blue);
+        imagecopyresized($image, $source, 0, 0, 0, 0, $width, $height, imagesx($source), imagesy($source));
+
+        return collect(range(0, $width * $height - 1))
+            ->map(fn (int $index) => sprintf('%06x', (int) imagecolorat($image, $index % $width, intdiv($index, $width)) & 0xFFFFFF))
             ->implode('');
+    }
+
+    protected function logo(Path $path, Logo $logo, Canvas $canvas): string
+    {
+        [$left, $top, $right, $bottom] = $path->bounds();
+        $points = 2 * $canvas->size / $canvas->extent;
+        $factor = min($points, Logo::SIZE / max($right - $left, $bottom - $top));
+        $width = max(1, (int) round(($right - $left) * $factor));
+        $height = max(1, (int) round(($bottom - $top) * $factor));
+        $raster = $logo->raster();
+        $sample = Bitmap::canvas($width, $height);
+
+        imagecopyresampled($sample, $raster, 0, 0, 0, 0, $width, $height, imagesx($raster), imagesy($raster));
+
+        return implode("\n", [
+            'gsave',
+            '2 dict begin',
+            '/L [',
+            ...$this->rows($this->texels($sample, $width, $height, $canvas->background), $width),
+            '] def',
+            sprintf('[%s] concat', $this->numbers($right - $left, 0, 0, $bottom - $top, $left, $top)),
+            '/R 0 def',
+            "{$width} {$height} 8 [{$width} 0 0 {$height} 0 0] {L R get /R R 1 add def} false 3 colorimage",
+            'end',
+            'grestore',
+        ]);
     }
 
     /**

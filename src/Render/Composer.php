@@ -6,12 +6,15 @@ namespace DefectiveCode\QrCode\Render;
 
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\ModuleType;
+use DefectiveCode\QrCode\Php\Codewords;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 
 class Composer
 {
     public const int HALFTONE_CAP = 16;
+
+    public const float LOGO_MARGIN = 1.0;
 
     public const array SCAN_LIMITS = [
         SquareModule::class => 19,
@@ -35,7 +38,9 @@ class Composer
 
     public function compose(Matrix $matrix, Style $style): Canvas
     {
-        $this->limit($matrix, $style);
+        $knockout = $style->logo === null ? null : Knockout::for($matrix, $style->logo);
+
+        $this->limit($matrix, $style, $knockout);
 
         $paint = $style->fill->foreground;
 
@@ -45,16 +50,17 @@ class Composer
             background: $style->fill->background,
             layers: [
                 ...match (true) {
-                    $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone => $this->halftone($matrix, $style, $paint),
-                    default => [...$this->tint($matrix, $style), new Layer($this->modules($matrix, $style), $paint)],
+                    $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone => $this->halftone($matrix, $style, $paint, $knockout),
+                    default => [...$this->tint($matrix, $style, $knockout), new Layer($this->modules($matrix, $style, $knockout), $paint)],
                 },
+                ...$this->logo($matrix, $style),
                 ...$this->eyes($matrix, $style),
             ],
             margin: $style->margin,
         );
     }
 
-    protected function limit(Matrix $matrix, Style $style): void
+    protected function limit(Matrix $matrix, Style $style, ?Knockout $knockout): void
     {
         $paint = $style->fill->foreground;
 
@@ -67,17 +73,30 @@ class Composer
         if (! $style->ignoreScanLimits && $limit !== null && $matrix->version > $limit) {
             throw ScanLimitExceeded::shape($style->module, $matrix->version, $limit);
         }
+
+        if ($style->ignoreScanLimits || $knockout === null) {
+            return;
+        }
+
+        $damage = $knockout->damage($matrix)->sortDesc();
+        $capacity = (int) floor(self::LOGO_MARGIN * Codewords::correctable($matrix->version, $matrix->errorCorrection));
+
+        if (($damage->first() ?? 0) <= $capacity) {
+            return;
+        }
+
+        throw ScanLimitExceeded::logo($matrix->version, $matrix->errorCorrection, $damage->keys()->firstOrFail(), $damage->firstOrFail(), $capacity);
     }
 
-    protected function modules(Matrix $matrix, Style $style): Path
+    protected function modules(Matrix $matrix, Style $style, ?Knockout $knockout): Path
     {
-        return $style->module->path(ModuleGrid::withoutFinders($matrix))->translate($style->margin, $style->margin);
+        return $style->module->path(ModuleGrid::withoutFinders($matrix, $knockout))->translate($style->margin, $style->margin);
     }
 
     /**
      * @return array<int, Layer>
      */
-    protected function tint(Matrix $matrix, Style $style): array
+    protected function tint(Matrix $matrix, Style $style, ?Knockout $knockout): array
     {
         $paint = $style->fill->foreground;
 
@@ -85,39 +104,54 @@ class Composer
             return [];
         }
 
-        return [$this->lightSurrounds($matrix, $style, $paint)];
+        return [$this->lightSurrounds($matrix, $style, $paint, $knockout)];
     }
 
     /**
      * @return array<int, Layer>
      */
-    protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint): array
+    protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint, ?Knockout $knockout): array
     {
         if (! $style->ignoreScanLimits && $matrix->version > self::HALFTONE_CAP) {
             throw ScanLimitExceeded::halftone($matrix->version, self::HALFTONE_CAP);
         }
 
         return [
-            $this->lightSurrounds($matrix, $style, $paint),
-            new Layer($this->modules($matrix, $style), $paint),
-            new Layer($this->squares($matrix, $style, true, 0.5), Color::black()),
-            new Layer($this->squares($matrix, $style, false, 0.5), $style->fill->background),
+            $this->lightSurrounds($matrix, $style, $paint, $knockout),
+            new Layer($this->modules($matrix, $style, $knockout), $paint),
+            new Layer($this->squares($matrix, $style, $knockout, true, 0.5), Color::black()),
+            new Layer($this->squares($matrix, $style, $knockout, false, 0.5), $style->fill->background),
         ];
     }
 
-    protected function lightSurrounds(Matrix $matrix, Style $style, ImagePaint $paint): Layer
+    protected function lightSurrounds(Matrix $matrix, Style $style, ImagePaint $paint, ?Knockout $knockout): Layer
     {
-        return new Layer($this->squares($matrix, $style, false, 1.0), $paint->light());
+        return new Layer($this->squares($matrix, $style, $knockout, false, 1.0), $paint->light());
     }
 
-    protected function squares(Matrix $matrix, Style $style, bool $dark, float $side): Path
+    protected function squares(Matrix $matrix, Style $style, ?Knockout $knockout, bool $dark, float $side): Path
     {
         return new Path(collect(range(0, $matrix->size ** 2 - 1))
             ->map(fn (int $index) => new Module($index % $matrix->size, intdiv($index, $matrix->size)))
-            ->filter(fn (Module $module) => $matrix->isDark($module->x, $module->y) === $dark && ! in_array($matrix->type($module->x, $module->y), [ModuleType::Finder, ModuleType::Separator], true))
+            ->filter(fn (Module $module) => $matrix->isDark($module->x, $module->y) === $dark && ! in_array($matrix->type($module->x, $module->y), [ModuleType::Finder, ModuleType::Separator], true) && ! $knockout?->covers($module->x, $module->y))
             ->flatMap(fn (Module $module) => (new Path)->rectangle($module->x + (1 - $side) / 2, $module->y + (1 - $side) / 2, $side, $side)->operations())
             ->values()
             ->all())->translate($style->margin, $style->margin);
+    }
+
+    /**
+     * @return array<int, Layer>
+     */
+    protected function logo(Matrix $matrix, Style $style): array
+    {
+        if ($style->logo === null) {
+            return [];
+        }
+
+        [$width, $height] = Knockout::extent($matrix, $style->logo);
+        $centre = $matrix->size / 2 + $style->margin;
+
+        return [new Layer((new Path)->rectangle($centre - $width / 2, $centre - $height / 2, $width, $height), $style->logo)];
     }
 
     /**

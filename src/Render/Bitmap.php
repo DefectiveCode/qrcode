@@ -39,7 +39,11 @@ class Bitmap
             throw InvalidImage::size($width, $height, self::LIMIT);
         }
 
-        return @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable();
+        $image = @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable();
+
+        imagesavealpha($image, true);
+
+        return $image;
     }
 
     public static function png(GdImage $image): string

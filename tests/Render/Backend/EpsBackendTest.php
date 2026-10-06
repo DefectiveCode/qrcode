@@ -8,6 +8,7 @@ use GdImage;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -120,6 +121,33 @@ class EpsBackendTest extends TestCase
         }
 
         $this->assertSame($expected, $eps);
+    }
+
+    public function testItSamplesALogoAtTwiceTheBoxsPointsUpToTheLogoSizeInsideAPrivateDictionary(): void
+    {
+        $logo = VipsBackendTest::logos()['two-tone png'][0];
+        $canvas = new Canvas(210, 21, Color::white(), [new Layer((new Path)->rectangle(8, 8, 5, 5), $logo)]);
+        $eps = (new EpsBackend)->draw($canvas, new Eps);
+        $capped = (new EpsBackend)->draw(new Canvas(4000, 21, Color::white(), [new Layer((new Path)->rectangle(6.5, 8.5, 8, 4), $logo)]), new Eps);
+
+        $this->assertSame($eps, (new EpsBackend)->draw($canvas, new Eps));
+        $this->assertStringContainsString("\ngsave\n2 dict begin\n/L [\n<", $eps);
+        $this->assertStringContainsString(">\n] def\n[5 0 0 5 8 8] concat\n/R 0 def\n100 100 8 [100 0 0 100 0 0] {L R get /R R 1 add def} false 3 colorimage\nend\ngrestore\n%%EOF", $eps);
+        $this->assertStringContainsString("\n[8 0 0 4 6.5 8.5] concat\n/R 0 def\n1024 512 8 [1024 0 0 512 0 0] {L R get /R R 1 add def} false 3 colorimage\n", $capped);
+        $this->assertLessThanOrEqual(255, max(array_map(strlen(...), [...explode("\n", $eps), ...explode("\n", $capped)])));
+    }
+
+    /**
+     * @param  array{int, int, int}  $top
+     * @param  array{int, int, int}  $bottom
+     */
+    #[Group('eps')]
+    #[DataProviderExternal(VipsBackendTest::class, 'logos')]
+    public function testItDrawsALogoUprightInItsBoxFlattenedOntoTheBackground(Logo $logo, array $top, array $bottom): void
+    {
+        $image = $this->rasterize((new EpsBackend)->draw(new Canvas(210, 21, Color::hex('#fff4dc'), [new Layer((new Path)->rectangle(8, 8, 5, 5), $logo)]), new Eps));
+
+        $this->assertEqualsWithDelta([[255, 244, 220], $top, $bottom], [Raster::rgb($image, 50, 50), Raster::rgb($image, 105, 88), Raster::rgb($image, 105, 122)], 3);
     }
 
     public function testItWritesOnlyEps(): void

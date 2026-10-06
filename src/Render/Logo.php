@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Render;
 
 use GdImage;
+use SimpleXMLElement;
 use Jcupitt\Vips\Image;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
@@ -35,9 +36,7 @@ readonly class Logo implements Paint
 
     public static function fromSvg(string $svg, float $scale = 0.2, int $padding = 1): self
     {
-        self::box($svg);
-
-        return new self($svg, true, $scale, $padding);
+        return new self(self::scalable($svg), true, $scale, $padding);
     }
 
     /**
@@ -99,6 +98,20 @@ readonly class Logo implements Paint
         if (max(imagesx($raster), imagesy($raster)) > self::SIZE) {
             throw InvalidImage::unreadable();
         }
+    }
+
+    protected static function scalable(string $svg): string
+    {
+        [$width, $height] = self::box($svg);
+        $xml = new SimpleXMLElement($svg, LIBXML_NONET);
+
+        if (isset($xml['viewBox'])) {
+            return $svg;
+        }
+
+        $xml->addAttribute('viewBox', "0 0 {$width} {$height}");
+
+        return (string) $xml->asXML();
     }
 
     /**

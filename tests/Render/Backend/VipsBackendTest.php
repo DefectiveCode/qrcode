@@ -6,10 +6,14 @@ namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
+use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
+use DefectiveCode\QrCode\Render\Bitmap;
+use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
@@ -88,6 +92,19 @@ class VipsBackendTest extends TestCase
     public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
     {
         $this->assertSame(Raster::EYE, Raster::rings(new VipsBackend, $eye));
+    }
+
+    /**
+     * @param  array{int, int, int}  $top
+     * @param  array{int, int, int}  $bottom
+     */
+    #[Group('vips')]
+    #[DataProvider('logos')]
+    public function testItDrawsALogoUprightInItsBoxOverTheBackground(Logo $logo, array $top, array $bottom): void
+    {
+        $image = Raster::decode((new VipsBackend)->draw(new Canvas(210, 21, Color::hex('#fff4dc'), [new Layer((new Path)->rectangle(8, 8, 5, 5), $logo)]), new Png));
+
+        $this->assertEqualsWithDelta([[255, 244, 220], $top, $bottom], [Raster::rgb($image, 50, 50), Raster::rgb($image, 105, 88), Raster::rgb($image, 105, 122)], 3);
     }
 
     #[Group('vips')]
@@ -173,6 +190,22 @@ class VipsBackendTest extends TestCase
     }
 
     /**
+     * @return array<string, array{Logo, array{int, int, int}, array{int, int, int}}>
+     */
+    public static function logos(): array
+    {
+        return [
+            'two-tone png' => [Logo::fromBytes(self::halves(0x1B2A6B, 0xE5322D)), [27, 42, 107], [229, 50, 45]],
+            'two-tone svg' => [
+                Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="20" fill="#1b2a6b"/><rect y="20" width="40" height="20" fill="#e5322d"/></svg>'),
+                [27, 42, 107],
+                [229, 50, 45],
+            ],
+            '50% alpha png' => [Logo::fromBytes(self::halves(0x40E5322D, 0x40E5322D)), [242, 148, 133], [242, 148, 133]],
+        ];
+    }
+
+    /**
      * @return array<string, array{Format}>
      */
     public static function formats(): array
@@ -209,5 +242,15 @@ class VipsBackendTest extends TestCase
             'svg' => [new Svg],
             'eps' => [new Eps],
         ];
+    }
+
+    protected static function halves(int $top, int $bottom): string
+    {
+        $image = Bitmap::canvas(40);
+
+        imagefilledrectangle($image, 0, 0, 39, 19, $top);
+        imagefilledrectangle($image, 0, 20, 39, 39, $bottom);
+
+        return Bitmap::png($image);
     }
 }

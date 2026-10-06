@@ -7,12 +7,14 @@ namespace DefectiveCode\QrCode\Tests\Render\Backend;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
+use DefectiveCode\QrCode\Render\Bitmap;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use PHPUnit\Framework\Attributes\Group;
@@ -150,6 +152,17 @@ class GdBackendTest extends TestCase
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo'), $style, tint: $tint)))));
     }
 
+    /**
+     * @param  list<array{int, int, array{int, int, int}}>  $expected
+     */
+    #[DataProvider('logos')]
+    public function testItStretchesALogoIntoItsBoxOverTheBackground(Logo $logo, array $expected): void
+    {
+        $image = Raster::image((new GdBackend)->draw(new Canvas(210, 21, Color::white(), [new Layer((new Path)->rectangle(8, 8, 5, 5), $logo)]), new Png));
+
+        $this->assertEqualsWithDelta(array_column($expected, 2), array_map(fn (array $point) => Raster::rgb($image, $point[0], $point[1]), $expected), 3);
+    }
+
     #[DataProvider('formats')]
     public function testItWritesEachFormatWithTheMatrixAtItsModuleCentres(Format $format): void
     {
@@ -214,6 +227,18 @@ class GdBackendTest extends TestCase
     }
 
     /**
+     * @return array<string, array{Logo, list<array{int, int, array{int, int, int}}>}>
+     */
+    public static function logos(): array
+    {
+        return [
+            'solid' => [self::logo(0xFF0000, 0xFF0000), [[105, 105, [255, 0, 0]], [70, 105, [255, 255, 255]], [140, 105, [255, 255, 255]], [105, 70, [255, 255, 255]], [105, 140, [255, 255, 255]]]],
+            'two colours' => [self::logo(0xFF0000, 0x0000FF), [[90, 105, [255, 0, 0]], [120, 105, [0, 0, 255]]]],
+            'half alpha' => [self::logo(0x40FF0000, 0x40FF0000), [[105, 105, [255, 128, 128]]]],
+        ];
+    }
+
+    /**
      * @return array<string, array{Format}>
      */
     public static function formats(): array
@@ -253,6 +278,16 @@ class GdBackendTest extends TestCase
     protected static function matrix(): Matrix
     {
         return (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+    }
+
+    protected static function logo(int $left, int $right): Logo
+    {
+        $image = Bitmap::canvas(100);
+
+        imagefilledrectangle($image, 0, 0, 49, 99, $left);
+        imagefilledrectangle($image, 50, 0, 99, 99, $right);
+
+        return Logo::fromBytes(Bitmap::png($image));
     }
 
     protected static function canvas(int $size = 301): Canvas
