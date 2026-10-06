@@ -290,6 +290,7 @@ class ComposerTest extends TestCase
     public function testItComposesALogoBeyondTheMarginWhenScanLimitsAreIgnored(): void
     {
         $this->assertCount(8, (new Composer)->compose($this->encode(2, ErrorCorrection::Medium), new Style(logo: Logo::fromBytes(Raster::picture('logo')), ignoreScanLimits: true))->layers);
+        $this->assertCount(8, (new Composer)->compose($this->encode(3, ErrorCorrection::High), new Style(logo: Logo::fromBytes(Raster::picture('logo'), padding: 2), ignoreScanLimits: true))->layers);
     }
 
     /**
