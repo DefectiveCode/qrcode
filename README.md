@@ -230,6 +230,94 @@ Transparent areas of the image, `Fit::Contain`'s empty bands and the area outsid
 
 `composer gallery`'s Image section renders a four-colour logo, a saturated hue gradient and a noisy photo in every style, on `SquareModule`, `DotModule`, `LeafModule` and `ClassyModule`, at v7, v10 and v25 on each engine at 600 px. `Halftone` renders on `SquareModule` only. Entries above a scan limit, such as `Halftone` and `DotModule` at v25, render with `ignoreScanLimits: true` and say so in their description, as do the Scan section's. The section also places the tinted logo at `scale: 0.5`, and at `scale: 0.4, x: 0.7, y: 0.3`, on `SquareModule` and `DotModule` at v7.
 
+## Logo
+
+`Logo` centres a logo on the code. The modules under it are cleared, not drawn over, so the logo sits on the background colour and every module shape stops cleanly at its edge. Pass it as `Style`'s `logo`. Logos need `ErrorCorrection::High`:
+
+```php
+use DefectiveCode\QrCode\Encoders;
+use DefectiveCode\QrCode\EncodeOptions;
+use DefectiveCode\QrCode\Render\Logo;
+use DefectiveCode\QrCode\Render\Style;
+use DefectiveCode\QrCode\ErrorCorrection;
+use DefectiveCode\QrCode\Render\Renderers;
+
+$matrix = Encoders::make()->encode('https://defectivecode.com', new EncodeOptions(ErrorCorrection::High));
+
+$raster = new Style(size: 600, logo: Logo::fromPath('logo.png'));
+$tight = new Style(size: 600, logo: Logo::fromBytes($bytes, scale: 0.25, padding: 0));
+$vector = new Style(size: 600, logo: Logo::fromSvg($svg));
+
+$png = Renderers::for('png')->render($matrix, $raster);
+```
+
+`fromPath()`, `fromBytes()` and `fromSvg()` take the same settings:
+
+- `scale`: the logo's longest side as a fraction of the symbol's width, quiet zone excluded, above 0 to 1 (0.2). A wide or tall logo keeps its aspect ratio.
+- `padding`: the ring of extra cleared modules around the logo, 0–4 (1).
+
+Outside the range, `scale` and `padding` throw `InvalidLogo`.
+
+The knock-out is the smallest module-aligned rectangle around the logo, centred on the symbol's middle module and grown by `padding` modules on every side. Every module inside it is left out, alignment patterns included, on every module shape, tint and `Halftone` layer. Transparent areas of the logo show the background colour.
+
+Prefer solid shapes. Fine stripes or hatching inside a logo can be mistaken for modules.
+
+Each cleared module is an error the scanner has to correct, and only High leaves enough room. Below High, a logo render throws `ScanLimitExceeded`, an `UnsupportedShape`. At High, it throws `ScanLimitExceeded` in two cases:
+
+- The knock-out damages too many codewords. Damage is counted per Reed–Solomon block, and no block may lose more than `Composer::LOGO_MARGIN` times the codewords it can correct. The message names the worst block and asks for a smaller `scale` or `padding`.
+- The version is above the module shape's logo scan limit, `Composer::LOGO_SCAN_LIMITS`.
+
+To render anyway, add `ignoreScanLimits: true` to the Style. It overrides every logo check except `InvalidLogo`, and it also lifts the module shape's [scan limit](#scan-limits):
+
+```php
+$anyway = new Style(size: 600, logo: Logo::fromPath('logo.png', scale: 0.3), ignoreScanLimits: true);
+```
+
+The logo scan limits were measured at ECL H over 76,980 decoded renders, on every engine, with square, wide and SVG logos at `scale` 0.1–0.5. Filled shapes and bars keep their plain scan limit. Shapes that leave each module as separate ink lose a few versions with a logo, however little the logo damages:
+
+| Shape                 | Scan limit | With a logo |
+| --------------------- | ---------- | ----------- |
+| `SquareModule`        | 19         | 19          |
+| `RoundedModule`       | 20         | 20          |
+| `ClassyModule`        | 20         | 20          |
+| `ClassyRoundedModule` | 20         | 20          |
+| `LeafModule`          | 20         | 20          |
+| `BarsModule`          | 16         | 16          |
+| `SquircleModule`      | 16         | 14          |
+| `GappedSquareModule`  | 16         | 12          |
+| `HexagonModule`       | 16         | 12          |
+| `DotModule`           | 16         | 11          |
+| `ConnectedDotsModule` | 16         | 11          |
+| `VariedDotsModule`    | 17         | 11          |
+| `StarModule`          | 16         | 10          |
+| `HeartModule`         | 16         | 10          |
+| `TriangleModule`      | 16         | 10          |
+| `PlusModule`          | 15         | 9           |
+| `DiamondModule`       | 15         | 8           |
+
+On `SquareModule` at High with `padding: 1`, the largest `scale` the damage check allows:
+
+| Version         | 2    | 3    | 4    | 5    | 7    | 10   |
+| --------------- | ---- | ---- | ---- | ---- | ---- | ---- |
+| Largest `scale` | 0.20 | 0.20 | 0.30 | 0.35 | 0.35 | 0.40 |
+
+A knock-out that reaches a finder pattern, its separator, a timing pattern, the format or version information or the dark module throws `InvalidLogo`, and `ignoreScanLimits` can't bypass it, because error correction can't restore those modules. Version 1 is too small for the default logo: it fits only `scale` up to 1/7 with `padding: 0`. A payload short enough for version 1 needs `new EncodeOptions(ErrorCorrection::High, version: 2)` or a smaller logo.
+
+The logo checks its own input when it is created. The knock-out checks depend on the matrix, so they run when the code renders.
+
+Raster logos from `fromPath()` and `fromBytes()` follow the [Image paint](#image-paint) input rules: the same formats, size limits, local-file rule and GD requirement. The logo is scaled down to 1,024 px on its longest side (`Logo::SIZE`), keeping its alpha, and stored as PNG bytes, so it is serializable. Unserializing checks it again.
+
+SVG logos are trusted input:
+
+- `fromSvg()` takes SVG markup. It rejects a DOCTYPE or ENTITY declaration, and reads the size without loading anything external, but it doesn't sanitise the SVG, so never pass user-uploaded SVG.
+- The root must be `svg`, with a `viewBox` or a `width` and `height`. A missing `viewBox` is added from the size. Reading the size needs `ext-simplexml`.
+- SVG output embeds the logo as an `<image>` with a base64 data URI, `image/svg+xml` for SVG logos and `image/png` for raster ones. An SVG drawn as an image runs no scripts and loads nothing external, and its ids can't clash with the code's. libvips renders that SVG.
+- GD, Imagick and EPS rasterise an SVG logo through libvips (`jcupitt/vips`), at 1,024 px on its longest side. Without libvips they throw `UnsupportedPaint`, so use a raster logo there.
+
+Every engine stretches the logo into its box. GD, Imagick and libvips blend its alpha over the background. EPS has no transparency, so it flattens the logo onto the background and embeds it with `colorimage`, sampled at twice the box's size in points, up to 1,024 px.
+
+`composer gallery`'s Logo section renders a four-colour PNG logo, the same logo on a transparent background and a 3:2 SVG logo at `scale` 0.15, 0.2, 0.25 and 0.3, on `SquareModule`, `DotModule` and `RoundedModule`, at v5, v10 and v20, on each engine at 600 px. The main entries are at ECL H. The M and Q entries render with `ignoreScanLimits: true` and are marked "below High, override". Entries over the logo guard or a scan limit also render with `ignoreScanLimits: true` and say so in their description. A combination that throws `InvalidLogo` is listed as skipped, with the reason.
+
 ## Development
 
 Use PHP 8.5 or newer, Composer 2, and Bun 1.4.2. Install development dependencies with the discovery hook enabled:

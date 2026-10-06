@@ -7,16 +7,19 @@ use DefectiveCode\QrCode\Matrix;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Stop;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
+use DefectiveCode\QrCode\Php\Codewords;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Render\EyeFill;
 use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\Knockout;
 use DefectiveCode\QrCode\Render\Renderer;
 use DefectiveCode\QrCode\Render\Direction;
 use DefectiveCode\QrCode\Render\DotModule;
@@ -55,6 +58,7 @@ use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Render\SquircleModule;
 use DefectiveCode\QrCode\Render\TriangleModule;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
+use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 use DefectiveCode\QrCode\Render\VariedDotsModule;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
@@ -312,6 +316,64 @@ $imageEntries = collect($images)
         ])->values()))
     ->all();
 
+$logos = [
+    'raster' => [Raster::picture('logo'), false, "Logo::fromPath('logo.png'"],
+    'transparent' => [Raster::picture('transparent'), false, "Logo::fromPath('transparent.png'"],
+    'svg' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><circle cx="90" cy="100" r="75" fill="#e5322d"/><rect x="150" y="60" width="130" height="130" fill="#1b2a6b"/><polygon points="40,190 120,20 200,190" fill="#f6c200"/></svg>', true, 'Logo::fromSvg($svg'],
+];
+
+$logoShapes = collect($modules)->only(['square', 'dot', 'rounded']);
+
+$logoMatrices = collect([5, 10, 20])->flatMap(fn (int $version) => collect([ErrorCorrection::Medium, ErrorCorrection::Quartile, ErrorCorrection::High])
+    ->map(fn (ErrorCorrection $errorCorrection) => (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions($errorCorrection, version: $version))));
+
+$logoExceeded = function (int $version, ModuleShape $shape): ?int {
+    $limit = Composer::LOGO_SCAN_LIMITS[$shape::class] ?? null;
+
+    return $limit !== null && $version > $limit ? $limit : null;
+};
+
+$logoVariants = collect($logos)
+    ->flatMap(fn (array $logo, string $kind) => collect([0.15, 0.2, 0.25, 0.3])->map(fn (float $scale) => [
+        'kind' => $kind,
+        'scale' => $scale,
+        'logo' => $logo[1] ? Logo::fromSvg($logo[0], $scale) : Logo::fromBytes($logo[0], $scale),
+        'php' => "{$logo[2]}, scale: {$scale})",
+    ]))
+    ->flatMap(fn (array $variant) => $logoShapes->map(fn (array $shape, string $name) => [...$variant, 'name' => $name, 'shape' => $shape])->values())
+    ->flatMap(fn (array $variant) => $logoMatrices->map(fn (Matrix $logoMatrix) => [...$variant, 'matrix' => $logoMatrix, ...damage($logoMatrix, $variant['logo'])]))
+    ->map(fn (array $variant) => [
+        ...$variant,
+        'slug' => sprintf('logo-%s-%d-%s-%s-v%d', $variant['kind'], $variant['scale'] * 100, strtolower($variant['matrix']->errorCorrection->name), $variant['name'], $variant['matrix']->version),
+        'about' => "The {$variant['kind']} logo at scale {$variant['scale']} on {$variant['name']} modules at version {$variant['matrix']->version}, ErrorCorrection::{$variant['matrix']->errorCorrection->name} and 600 px",
+    ]);
+
+$skippedLogos = $logoVariants
+    ->filter(fn (array $variant) => $variant['skipped'] !== null)
+    ->map(fn (array $variant) => ['slug' => $variant['slug'], 'description' => $variant['about'], 'skipped' => $variant['skipped']])
+    ->values()
+    ->all();
+
+$logoEntries = $logoVariants
+    ->filter(fn (array $variant) => $variant['skipped'] === null)
+    ->map(fn (array $variant) => [...$variant, 'limit' => $exceeded($variant['matrix']->version, $variant['shape'][0]), 'logoLimit' => $logoExceeded($variant['matrix']->version, $variant['shape'][0]), 'capacity' => (int) floor(Composer::LOGO_MARGIN * Codewords::correctable($variant['matrix']->version, $variant['matrix']->errorCorrection))])
+    ->map(fn (array $variant) => [...$variant, 'reasons' => array_values(array_filter([
+        $variant['matrix']->errorCorrection === ErrorCorrection::High ? null : 'below High, override',
+        $variant['limit'] === null ? null : "above its scan limit of version {$variant['limit']}",
+        $variant['logoLimit'] === null ? null : "above its logo scan limit of version {$variant['logoLimit']}",
+        $variant['damage'] <= $variant['capacity'] ? null : "its logo damaging {$variant['damage']} codewords in one block where the logo guard allows {$variant['capacity']}",
+    ]))])
+    ->map(fn (array $variant) => [...$variant, 'over' => $variant['reasons'] !== []])
+    ->map(fn (array $variant) => [
+        'slug' => $variant['slug'],
+        'description' => $variant['about'].($variant['over'] ? ', '.implode(', ', $variant['reasons']).', so rendered with ignoreScanLimits: true' : ''),
+        'php' => "new Style(size: 600, module: {$variant['shape'][1]}, logo: {$variant['php']}".($variant['over'] ? ', ignoreScanLimits: true' : '').')',
+        'style' => new Style(600, module: $variant['shape'][0], logo: $variant['logo'], ignoreScanLimits: $variant['over']),
+        'matrix' => $variant['matrix'],
+    ])
+    ->values()
+    ->all();
+
 $scanCombinations = $combinations->filter(fn (array $combination) => in_array("{$combination['format']->name()}-{$combination['name']}", ['svg-svg', 'png-vips', 'png-imagick', 'png-gd', 'eps-eps'], true))->values();
 
 /**
@@ -363,6 +425,18 @@ function encode(Matrix $matrix, array $entry, array $combination, string $direct
     return [...$record, 'seconds' => (hrtime(true) - $start) / 1e9, 'result' => $error === null ? $file : 'failed', 'error' => $error];
 }
 
+/**
+ * @return array{skipped: ?string, damage: int}
+ */
+function damage(Matrix $matrix, Logo $logo): array
+{
+    try {
+        return ['skipped' => null, 'damage' => Knockout::for($matrix, $logo)->damage($matrix)->max() ?? 0];
+    } catch (InvalidLogo $error) {
+        return ['skipped' => $error->getMessage(), 'damage' => 0];
+    }
+}
+
 function preview(string $eps): bool
 {
     exec(sprintf('gs -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -sDEVICE=png16m -r72 -sOutputFile=%s %s', escapeshellarg("{$eps}.png"), escapeshellarg($eps)), result_code: $code);
@@ -377,12 +451,14 @@ $renders = collect($entries)->flatMap(fn (array $entry) => collect($engines)->ma
 $encodes = collect($formatEntries)
     ->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination, $directory, $ghostscript)))
     ->concat(collect($scanEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
-    ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
+    ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
+    ->concat(collect($logoEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [
         ...collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
-        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries, ...$logoEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+        ...$skippedLogos,
     ],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
 ));
@@ -391,11 +467,13 @@ $failures = $renders->whereNotNull('error');
 $broken = $encodes->where('result', 'failed');
 $written = $encodes->whereNotIn('result', ['unsupported', 'failed']);
 
-echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
+echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries) + count($logoEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
 echo $encodes->groupBy('format')->map(fn (Collection $results, string $format) => sprintf("%-8s %3d written, %3d unsupported, %d failed\n", $format, $results->whereNotIn('result', ['unsupported', 'failed'])->count(), $results->where('result', 'unsupported')->count(), $results->where('result', 'failed')->count()))->implode('');
 echo collect($engines)->keys()->map(fn (string $engine) => sprintf("%-8s %7.2fs\n", $engine, $renders->where('engine', $engine)->sum(fn (array $render) => $render['seconds'])))->implode('');
+echo sprintf("logo     %3d rendered, %3d over a scan limit, %d skipped\n", count($logoEntries), collect($logoEntries)->filter(fn (array $entry) => $entry['style']->ignoreScanLimits)->count(), count($skippedLogos));
 echo $ghostscript ? '' : "gs not found, skipped the EPS previews\n";
 echo $failures->map(fn (array $failure) => "FAILED {$failure['slug']} on {$failure['engine']}: {$failure['error']}\n")->implode('');
 echo $broken->map(fn (array $failure) => "FAILED {$failure['slug']} {$failure['format']} on {$failure['engine']}: {$failure['error']}\n")->implode('');
+echo collect($skippedLogos)->map(fn (array $skipped) => "SKIPPED {$skipped['slug']}: {$skipped['skipped']}\n")->implode('');
 
 exit($failures->isEmpty() && $broken->isEmpty() ? 0 : 1);

@@ -27,6 +27,13 @@ class ScanLimitExceeded extends UnsupportedShape
         return new self(sprintf('A logo scans reliably when it damages at most %1$d codewords in each error correction block (%2$d in block %3$d of version %4$d). Use a smaller logo scale or padding. To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).', $capacity, $damaged, $block + 1, $version));
     }
 
+    public static function logoShape(ModuleShape $shape, int $version, int $limit): self
+    {
+        $name = (new ReflectionClass($shape))->getShortName();
+
+        return new self(sprintf('%1$s with a logo scans reliably on iPhone cameras up to version %2$d (version %3$d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new %1$s, logo: Logo::fromPath($path), ignoreScanLimits: true).', $name, $limit, $version));
+    }
+
     public static function logoErrorCorrection(ErrorCorrection $errorCorrection): self
     {
         return new self(sprintf('Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::%s given). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High). To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).', $errorCorrection->name));

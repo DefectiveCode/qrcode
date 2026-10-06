@@ -17,6 +17,20 @@ class Composer
 
     public const float LOGO_MARGIN = 1.0;
 
+    public const array LOGO_SCAN_LIMITS = [
+        DotModule::class => 11,
+        DiamondModule::class => 8,
+        GappedSquareModule::class => 12,
+        ConnectedDotsModule::class => 11,
+        SquircleModule::class => 14,
+        VariedDotsModule::class => 11,
+        StarModule::class => 10,
+        HeartModule::class => 10,
+        PlusModule::class => 9,
+        HexagonModule::class => 12,
+        TriangleModule::class => 10,
+    ];
+
     public const array SCAN_LIMITS = [
         SquareModule::class => 19,
         RoundedModule::class => 20,
@@ -85,6 +99,12 @@ class Composer
 
         if ($matrix->errorCorrection !== ErrorCorrection::High) {
             throw ScanLimitExceeded::logoErrorCorrection($matrix->errorCorrection);
+        }
+
+        $logoLimit = self::LOGO_SCAN_LIMITS[$style->module::class] ?? null;
+
+        if ($logoLimit !== null && $matrix->version > $logoLimit) {
+            throw ScanLimitExceeded::logoShape($style->module, $matrix->version, $logoLimit);
         }
 
         $damage = $knockout->damage($matrix)->sortDesc();

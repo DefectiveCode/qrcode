@@ -257,7 +257,7 @@ class ComposerTest extends TestCase
         $matrix = $this->encode(10, ErrorCorrection::High);
         $logo = Logo::fromBytes(Raster::picture('logo'));
         $knockout = Knockout::for($matrix, $logo);
-        $style = new Style(module: $shape, fill: $fill, logo: $logo);
+        $style = new Style(module: $shape, fill: $fill, logo: $logo, ignoreScanLimits: true);
         $layers = (new Composer)->compose($matrix, $style)->layers;
         $empty = Raster::grid($matrix->size, fn () => false);
 
@@ -273,6 +273,18 @@ class ComposerTest extends TestCase
         $this->expectExceptionMessage($message);
 
         (new Composer)->compose($this->encode($version, $errorCorrection), new Style(logo: $logo));
+    }
+
+    public function testItCapsTheVersionOfADotLikeShapeWithALogo(): void
+    {
+        $logo = Logo::fromBytes(Raster::picture('logo'), scale: 0.1, padding: 0);
+
+        $this->assertCount(8, (new Composer)->compose($this->encode(8, ErrorCorrection::High), new Style(module: new DiamondModule, logo: $logo))->layers);
+        $this->assertCount(8, (new Composer)->compose($this->encode(9, ErrorCorrection::High), new Style(module: new DiamondModule, logo: $logo, ignoreScanLimits: true))->layers);
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage('DiamondModule with a logo scans reliably on iPhone cameras up to version 8 (version 9 given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new DiamondModule, logo: Logo::fromPath($path), ignoreScanLimits: true).');
+
+        (new Composer)->compose($this->encode(9, ErrorCorrection::High), new Style(module: new DiamondModule, logo: $logo));
     }
 
     public function testItComposesALogoBeyondTheMarginWhenScanLimitsAreIgnored(): void
