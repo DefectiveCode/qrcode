@@ -7,6 +7,7 @@ namespace DefectiveCode\QrCode\Render;
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\ModuleType;
 use DefectiveCode\QrCode\Php\Codewords;
+use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 
@@ -68,14 +69,22 @@ class Composer
             throw UnsupportedShape::halftoneShape($style->module);
         }
 
+        if ($style->ignoreScanLimits) {
+            return;
+        }
+
         $limit = self::SCAN_LIMITS[$style->module::class] ?? null;
 
-        if (! $style->ignoreScanLimits && $limit !== null && $matrix->version > $limit) {
+        if ($limit !== null && $matrix->version > $limit) {
             throw ScanLimitExceeded::shape($style->module, $matrix->version, $limit);
         }
 
-        if ($style->ignoreScanLimits || $knockout === null) {
+        if ($knockout === null) {
             return;
+        }
+
+        if ($matrix->errorCorrection !== ErrorCorrection::High) {
+            throw ScanLimitExceeded::logoErrorCorrection($matrix->errorCorrection);
         }
 
         $damage = $knockout->damage($matrix)->sortDesc();
@@ -85,7 +94,7 @@ class Composer
             return;
         }
 
-        throw ScanLimitExceeded::logo($matrix->version, $matrix->errorCorrection, $damage->keys()->firstOrFail(), $damage->firstOrFail(), $capacity);
+        throw ScanLimitExceeded::logo($matrix->version, $damage->keys()->firstOrFail(), $damage->firstOrFail(), $capacity);
     }
 
     protected function modules(Matrix $matrix, Style $style, ?Knockout $knockout): Path

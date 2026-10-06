@@ -267,7 +267,7 @@ class ComposerTest extends TestCase
     }
 
     #[DataProvider('overLimit')]
-    public function testItRejectsALogoThatDamagesABlockBeyondTheMargin(int $version, ErrorCorrection $errorCorrection, Logo $logo, string $message): void
+    public function testItRejectsALogoBelowHighOrDamagingABlockBeyondTheMargin(int $version, ErrorCorrection $errorCorrection, Logo $logo, string $message): void
     {
         $this->expectException(ScanLimitExceeded::class);
         $this->expectExceptionMessage($message);
@@ -312,8 +312,8 @@ class ComposerTest extends TestCase
     public static function overLimit(): array
     {
         return [
-            'below High' => [2, ErrorCorrection::Medium, Logo::fromBytes(Raster::picture('logo')), 'A logo scans reliably when it damages at most 8 codewords in each error correction block (10 in block 1 of version 2 at ErrorCorrection::Medium). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High), or use a smaller logo scale or padding. To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
-            'at High' => [3, ErrorCorrection::High, Logo::fromBytes(Raster::picture('logo'), padding: 2), 'A logo scans reliably when it damages at most 11 codewords in each error correction block (12 in block 2 of version 3 at ErrorCorrection::High). Use a smaller logo scale or padding. To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
+            'below High' => [2, ErrorCorrection::Medium, Logo::fromBytes(Raster::picture('logo'), scale: 0.1, padding: 0), 'Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::Medium given). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High). To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
+            'damage at High' => [3, ErrorCorrection::High, Logo::fromBytes(Raster::picture('logo'), padding: 2), 'A logo scans reliably when it damages at most 11 codewords in each error correction block (12 in block 2 of version 3). Use a smaller logo scale or padding. To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
         ];
     }
 

@@ -22,12 +22,13 @@ class ScanLimitExceeded extends UnsupportedShape
         return new self(sprintf('The Halftone image style scans reliably up to version %1$d (version %2$d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(fill: new Fill(ImagePaint::fromPath($path, ImageStyle::Halftone)), ignoreScanLimits: true).', $limit, $version));
     }
 
-    public static function logo(int $version, ErrorCorrection $errorCorrection, int $block, int $damaged, int $capacity): self
+    public static function logo(int $version, int $block, int $damaged, int $capacity): self
     {
-        $fix = $errorCorrection === ErrorCorrection::High
-            ? 'Use a smaller logo scale or padding.'
-            : 'Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High), or use a smaller logo scale or padding.';
+        return new self(sprintf('A logo scans reliably when it damages at most %1$d codewords in each error correction block (%2$d in block %3$d of version %4$d). Use a smaller logo scale or padding. To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).', $capacity, $damaged, $block + 1, $version));
+    }
 
-        return new self(sprintf('A logo scans reliably when it damages at most %1$d codewords in each error correction block (%2$d in block %3$d of version %4$d at ErrorCorrection::%5$s). %6$s To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).', $capacity, $damaged, $block + 1, $version, $errorCorrection->name, $fix));
+    public static function logoErrorCorrection(ErrorCorrection $errorCorrection): self
+    {
+        return new self(sprintf('Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::%s given). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High). To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).', $errorCorrection->name));
     }
 }
