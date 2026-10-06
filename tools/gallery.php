@@ -325,7 +325,7 @@ $logos = [
 $logoShapes = collect($modules)->only(['square', 'dot', 'rounded']);
 
 $logoMatrices = collect([5, 10, 20])->flatMap(fn (int $version) => collect([ErrorCorrection::Medium, ErrorCorrection::Quartile, ErrorCorrection::High])
-    ->map(fn (ErrorCorrection $errorCorrection) => (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions($errorCorrection, version: $version))));
+    ->map(fn (ErrorCorrection $errorCorrection) => (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions($errorCorrection, version: $version, boostErrorCorrection: false))));
 
 $logoExceeded = function (int $version, ModuleShape $shape): ?int {
     $limit = Composer::LOGO_SCAN_LIMITS[$shape::class] ?? null;
