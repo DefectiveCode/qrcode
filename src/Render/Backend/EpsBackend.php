@@ -97,34 +97,27 @@ class EpsBackend implements Backend
 
         return implode("\n", [
             "/I{$index} [",
-            ...$this->rows($this->texels($paint->texture($canvas->background, $canvas->modules()), $side, $side, $canvas->background), $side),
+            ...$this->rows($paint->texture($canvas->background, $canvas->modules()), $side, $side, $canvas->background),
             '] def',
         ]);
     }
 
     /**
      * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
      * @return list<string>
      */
-    protected function rows(string $texels, int $width): array
-    {
-        return array_map(fn (string $row) => '<'.implode("\n", str_split($row, self::WRAP)).'>', str_split($texels, $width * 6));
-    }
-
-    /**
-     * @param  int<1, max>  $width
-     * @param  int<1, max>  $height
-     */
-    protected function texels(GdImage $source, int $width, int $height, Color $background): string
+    protected function rows(GdImage $source, int $width, int $height, Color $background): array
     {
         $image = imagecreatetruecolor($width, $height);
 
         imagefilledrectangle($image, 0, 0, $width - 1, $height - 1, ($background->red << 16) | ($background->green << 8) | $background->blue);
         imagecopyresized($image, $source, 0, 0, 0, 0, $width, $height, imagesx($source), imagesy($source));
 
-        return collect(range(0, $width * $height - 1))
-            ->map(fn (int $index) => sprintf('%06x', (int) imagecolorat($image, $index % $width, intdiv($index, $width)) & 0xFFFFFF))
-            ->implode('');
+        return array_map(
+            fn (int $y) => '<'.implode("\n", str_split(implode('', array_map(fn (int $x) => sprintf('%06x', (int) imagecolorat($image, $x, $y) & 0xFFFFFF), range(0, $width - 1))), self::WRAP)).'>',
+            range(0, $height - 1),
+        );
     }
 
     protected function logo(Path $path, Logo $logo, Canvas $canvas): string
@@ -143,7 +136,7 @@ class EpsBackend implements Backend
             'gsave',
             '2 dict begin',
             '/L [',
-            ...$this->rows($this->texels($sample, $width, $height, $canvas->background), $width),
+            ...$this->rows($sample, $width, $height, $canvas->background),
             '] def',
             sprintf('[%s] concat', $this->numbers($right - $left, 0, 0, $bottom - $top, $left, $top)),
             '/R 0 def',
