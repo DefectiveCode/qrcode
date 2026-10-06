@@ -15,13 +15,17 @@ readonly class Logo implements Paint
 {
     public const int SIZE = 1024;
 
+    public string $image;
+
     public function __construct(
-        public string $image,
+        string $image,
         public bool $svg = false,
         public float $scale = 0.2,
         public int $padding = 1,
     ) {
         self::guard($scale, $padding);
+
+        $this->image = self::normalised($image, $svg);
     }
 
     public static function fromPath(string $path, float $scale = 0.2, int $padding = 1): self
@@ -31,12 +35,12 @@ readonly class Logo implements Paint
 
     public static function fromBytes(string $bytes, float $scale = 0.2, int $padding = 1): self
     {
-        return new self(Bitmap::png(Bitmap::bounded(Bitmap::decode($bytes), self::SIZE)), scale: $scale, padding: $padding);
+        return new self($bytes, scale: $scale, padding: $padding);
     }
 
     public static function fromSvg(string $svg, float $scale = 0.2, int $padding = 1): self
     {
-        return new self(self::scalable($svg), true, $scale, $padding);
+        return new self($svg, true, $scale, $padding);
     }
 
     /**
@@ -53,9 +57,9 @@ readonly class Logo implements Paint
     public function __unserialize(array $data): void
     {
         self::guard($data['scale'], $data['padding']);
-        self::stored($data['image'], $data['svg']);
 
-        ['image' => $this->image, 'svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding] = $data;
+        $this->image = self::normalised($data['image'], $data['svg']);
+        ['svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding] = $data;
     }
 
     /**
@@ -68,7 +72,7 @@ readonly class Logo implements Paint
 
     public function aspect(): float
     {
-        [$width, $height] = $this->svg ? self::box($this->image) : (getimagesizefromstring($this->image) ?: throw InvalidImage::unreadable());
+        [$width, $height] = $this->svg ? self::size(self::parse($this->image)) : (getimagesizefromstring($this->image) ?: throw InvalidImage::unreadable());
 
         return $width / $height;
     }
@@ -85,50 +89,42 @@ readonly class Logo implements Paint
         }
     }
 
-    protected static function stored(string $image, bool $svg): void
+    protected static function normalised(string $image, bool $svg): string
     {
-        if ($svg) {
-            self::box($image);
-
-            return;
-        }
-
-        $raster = Bitmap::decode($image);
-
-        if (max(imagesx($raster), imagesy($raster)) > self::SIZE) {
-            throw InvalidImage::unreadable();
-        }
+        return $svg ? self::scalable($image) : Bitmap::png(Bitmap::bounded(Bitmap::decode($image), self::SIZE));
     }
 
     protected static function scalable(string $svg): string
     {
-        [$width, $height] = self::box($svg);
-        $xml = new SimpleXMLElement($svg, LIBXML_NONET);
+        $xml = self::parse($svg);
+        [$width, $height] = self::size($xml);
+        $xml['viewBox'] = (string) $xml['viewBox'] ?: "0 0 {$width} {$height}";
+        unset($xml['width'], $xml['height']);
+        $root = dom_import_simplexml($xml);
 
-        if (isset($xml['viewBox'])) {
-            return $svg;
+        return (string) $root->ownerDocument?->saveXML($root);
+    }
+
+    protected static function parse(string $svg): SimpleXMLElement
+    {
+        $xml = @simplexml_load_string($svg, options: LIBXML_NONET);
+
+        if ($xml === false) {
+            throw InvalidLogo::svg();
         }
 
-        $xml->addAttribute('viewBox', "0 0 {$width} {$height}");
+        if (dom_import_simplexml($xml)->ownerDocument?->doctype !== null) {
+            throw InvalidLogo::declaration();
+        }
 
-        return (string) $xml->asXML();
+        return $xml->getName() === 'svg' ? $xml : throw InvalidLogo::svg();
     }
 
     /**
      * @return array{float, float}
      */
-    protected static function box(string $svg): array
+    protected static function size(SimpleXMLElement $xml): array
     {
-        if (preg_match('/<!(DOCTYPE|ENTITY)/i', $svg) === 1) {
-            throw InvalidLogo::declaration();
-        }
-
-        $xml = @simplexml_load_string($svg, options: LIBXML_NONET);
-
-        if ($xml === false || $xml->getName() !== 'svg') {
-            throw InvalidLogo::svg();
-        }
-
         $viewBox = preg_split('/[\s,]+/', trim((string) $xml['viewBox'])) ?: [];
         [$width, $height] = count($viewBox) === 4 ? [(float) $viewBox[2], (float) $viewBox[3]] : [(float) $xml['width'], (float) $xml['height']];
 

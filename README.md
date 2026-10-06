@@ -309,8 +309,9 @@ Raster logos from `fromPath()` and `fromBytes()` follow the [Image paint](#image
 
 SVG logos are trusted input:
 
-- `fromSvg()` takes SVG markup. It rejects a DOCTYPE or ENTITY declaration, and reads the size without loading anything external, but it doesn't sanitise the SVG, so never pass user-uploaded SVG.
-- The root must be `svg`, with a `viewBox` or a `width` and `height`. A missing `viewBox` is added from the size. Reading the size needs `ext-simplexml`.
+- `fromSvg()` takes SVG markup. It rejects any DOCTYPE, so no ENTITY declaration gets through in any encoding, and reads the size without loading anything external, but it doesn't sanitise the SVG, so never pass user-uploaded SVG.
+- The root must be `svg`, with a `viewBox` or a `width` and `height`. The logo is stored as UTF-8 with a `viewBox`, added from the size when missing, and without `width` and `height`, so it always scales to its box at its own aspect ratio. This needs `ext-simplexml` and `ext-dom`.
+- Like a raster logo, the constructor and unserializing normalise the input again, so a `Logo` always holds a PNG or a normalised SVG.
 - SVG output embeds the logo as an `<image>` with a base64 data URI, `image/svg+xml` for SVG logos and `image/png` for raster ones. An SVG drawn as an image runs no scripts and loads nothing external, and its ids can't clash with the code's. libvips renders that SVG.
 - GD, Imagick and EPS rasterise an SVG logo through libvips (`jcupitt/vips`), at 1,024 px on its longest side. Without libvips they throw `UnsupportedPaint`, so use a raster logo there.
 

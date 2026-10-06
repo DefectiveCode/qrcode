@@ -88,7 +88,8 @@ class LogoTest extends TestCase
     {
         return [
             'DOCTYPE' => ['<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
-            'lower-case ENTITY' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><!entity x "y"></svg>', 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
+            'ENTITY' => ['<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&x;</svg>', 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
+            'UTF-16 ENTITY' => [(string) mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&x;</svg>', 'UTF-16BE', 'UTF-8'), 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
             'non-svg root' => ['<html viewBox="0 0 1 1"/>', 'The SVG logo must be well-formed XML with an svg root element.'],
             'neither viewBox nor size' => ['<svg xmlns="http://www.w3.org/2000/svg"/>', 'The SVG logo needs a viewBox or a width and height above 0.'],
         ];
@@ -127,14 +128,28 @@ class LogoTest extends TestCase
         $this->assertSame(serialize($raster), serialize(unserialize(serialize($raster))));
     }
 
-    public function testItRevalidatesAnOversizedRasterOnUnserialize(): void
+    public function testItNormalisesTheImageAgainOnUnserialize(): void
     {
         $logo = Logo::fromBytes(self::halves(4, 4, 'imagepng'));
+        $restored = unserialize(str_replace(serialize($logo->image), serialize(self::halves(2000, 4, 'imagejpeg')), serialize($logo)));
 
-        $this->expectException(InvalidImage::class);
-        $this->expectExceptionMessage('The image cannot be read.');
+        $this->assertInstanceOf(Logo::class, $restored);
+        $this->assertStringStartsWith("\x89PNG", $restored->image);
+        $this->assertSame([1024, 2], array_slice(getimagesizefromstring($restored->image) ?: [], 0, 2));
+    }
 
-        unserialize(str_replace(serialize($logo->image), serialize(self::halves(1025, 4, 'imagepng')), serialize($logo)));
+    public function testItStoresAnyRasterPassedToTheConstructorAsAPng(): void
+    {
+        $this->assertStringStartsWith("\x89PNG", (new Logo(self::halves(8, 8, 'imagejpeg')))->image);
+    }
+
+    public function testItDropsTheSvgSizeSoItRastersAtTheViewBoxAspect(): void
+    {
+        $logo = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="10" height="10"><rect width="200" height="100" fill="#e5322d"/></svg>');
+        $image = $logo->raster();
+
+        $this->assertStringNotContainsString('width="10"', $logo->image);
+        $this->assertSame([1024, 512], [imagesx($image), imagesy($image)]);
     }
 
     public function testItRasterisesAnSvgToTheLogoSizeAtItsAspect(): void
