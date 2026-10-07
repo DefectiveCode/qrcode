@@ -37,4 +37,9 @@ class InvalidImage extends InvalidArgumentException
     {
         return new self(sprintf('The image position must be from 0 to 1 on each axis (%g, %g).', $x, $y));
     }
+
+    public static function remote(string $url): self
+    {
+        return new self(sprintf('The image URL must be http or https on a public address and answer 2xx with at most 16 MiB, without redirects (%s).', $url));
+    }
 }

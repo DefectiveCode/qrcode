@@ -31,6 +31,7 @@ use DefectiveCode\QrCode\Exceptions\InvalidStyle;
 use DefectiveCode\QrCode\Encoder\Render\DotModule;
 use DefectiveCode\QrCode\Encoder\Render\ModuleEye;
 use DefectiveCode\QrCode\Encoder\Render\Renderers;
+use DefectiveCode\QrCode\Shared\Image\RemoteImage;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
 use DefectiveCode\QrCode\Exceptions\InvalidGradient;
@@ -140,7 +141,9 @@ class Generator
 
     public function merge(string $filepath, float $percentage = .2, bool $absolute = false): self
     {
-        return $this->mergeString(Bitmap::read(function_exists('base_path') && ! $absolute ? base_path().$filepath : $filepath), $percentage);
+        $path = function_exists('base_path') && ! $absolute ? base_path().$filepath : $filepath;
+
+        return $this->mergeString(str_contains($path, '://') ? RemoteImage::fetch($path) : Bitmap::read($path), $percentage);
     }
 
     public function mergeString(string $content, float $percentage = .2): self
