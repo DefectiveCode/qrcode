@@ -28,4 +28,17 @@ class InvalidOptions extends InvalidArgumentException
     {
         return new self(sprintf('The error correction must be L, M, Q or H (%s).', $errorCorrection));
     }
+
+    public static function dataTypeMethod(string $name): self
+    {
+        return new self(sprintf('The data type "%s" has the name of a Generator method, so the Generator can never call it.', $name));
+    }
+
+    /**
+     * @param  class-string  $interface
+     */
+    public static function shape(string $kind, string $name, string $interface): self
+    {
+        return new self(sprintf('The %s shape "%s" must be an object or class name implementing %s.', $kind, $name, class_basename($interface)));
+    }
 }

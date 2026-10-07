@@ -8,6 +8,7 @@ use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
+use DefectiveCode\QrCode\Encoder\EncoderDriver;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
 use DefectiveCode\QrCode\Encoder\Render\EyeShape;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
@@ -28,15 +29,22 @@ class Config
         public readonly bool $typeLogos = true,
         public readonly array $typeLogoOverrides = [],
         public readonly Optimize $optimizeFor = Optimize::Size,
+        public readonly EncoderDriver $encoder = EncoderDriver::Auto,
         public readonly array $modules = Modules::BUILT_IN,
         public readonly array $eyes = Eyes::BUILT_IN,
     ) {
         $type = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class));
         /** @phpstan-ignore instanceof.alwaysTrue, booleanOr.alwaysTrue */
         $logo = collect($typeLogoOverrides)->search(fn (mixed $value, int|string $key) => preg_match('/^[a-z][a-z0-9]*(\.[a-z0-9]+)?$/D', (string) $key) !== 1 || ! ($value === false || is_string($value) || $value instanceof Logo));
+        $method = collect(array_keys($dataTypes))->intersect(array_map(strtolower(...), get_class_methods(Generator::class)))->first();
+        $module = collect($modules)->search(fn (string|ModuleShape $shape) => ! ($shape instanceof ModuleShape || is_subclass_of($shape, ModuleShape::class)));
+        $eye = collect($eyes)->search(fn (string|EyeShape $shape) => ! ($shape instanceof EyeShape || is_subclass_of($shape, EyeShape::class)));
         $invalid = match (true) {
             $type !== false => InvalidOptions::dataType($type),
+            $method !== null => InvalidOptions::dataTypeMethod($method),
             $logo !== false => InvalidOptions::typeLogo((string) $logo),
+            $module !== false => InvalidOptions::shape('module', $module, ModuleShape::class),
+            $eye !== false => InvalidOptions::shape('eye', $eye, EyeShape::class),
             default => null,
         };
 
@@ -49,7 +57,10 @@ class Config
     {
         $optimizeFor = getenv('QRCODE_OPTIMIZE_FOR');
 
-        return new self(optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)));
+        return new self(
+            optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
+            encoder: EncoderDriver::from(getenv('QRCODE_ENCODER') ?: 'auto'),
+        );
     }
 
     public static function current(): self

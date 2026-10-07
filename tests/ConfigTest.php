@@ -9,8 +9,12 @@ use ValueError;
 use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\DataTypes;
 use DefectiveCode\QrCode\Encoder\Optimize;
+use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Encoder\EncoderDriver;
+use DefectiveCode\QrCode\Encoder\Render\Modules;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
+use DefectiveCode\QrCode\Encoder\Render\SquareModule;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Note;
 
 class ConfigTest extends TestCase
@@ -18,6 +22,7 @@ class ConfigTest extends TestCase
     protected function tearDown(): void
     {
         putenv('QRCODE_OPTIMIZE_FOR');
+        putenv('QRCODE_ENCODER');
 
         parent::tearDown();
     }
@@ -25,6 +30,30 @@ class ConfigTest extends TestCase
     public function testItDefaultsToTheBuiltInDataTypes(): void
     {
         $this->assertSame(DataTypes::TYPES, Config::current()->dataTypes);
+    }
+
+    public function testItDefaultsToTheAutoEncoderAndTheBuiltInShapes(): void
+    {
+        $this->assertSame([EncoderDriver::Auto, Modules::BUILT_IN, Eyes::BUILT_IN], [Config::current()->encoder, Config::current()->modules, Config::current()->eyes]);
+    }
+
+    public function testItReadsTheEncoderFromTheEnvironment(): void
+    {
+        putenv('QRCODE_ENCODER=php');
+
+        $this->assertSame(EncoderDriver::Php, Config::fromEnvironment()->encoder);
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     */
+    #[DataProvider('invalidRegistries')]
+    public function testItRejectsAnEntryNoGeneratorCallCanReach(array $settings, string $message): void
+    {
+        $this->expectException(InvalidOptions::class);
+        $this->expectExceptionMessage($message);
+
+        Config::current()->with(...$settings);
     }
 
     public function testItSwapsTheCurrentConfigAndRebuildsThroughTheConstructor(): void
@@ -121,6 +150,18 @@ class ConfigTest extends TestCase
         return [
             'smallest' => ['smallest'],
             'zero' => ['0'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidRegistries(): array
+    {
+        return [
+            'a module that is not a shape' => [['modules' => ['x' => stdClass::class]], 'The module shape "x" must be an object or class name implementing ModuleShape.'],
+            'an eye that is not a shape' => [['eyes' => ['x' => SquareModule::class]], 'The eye shape "x" must be an object or class name implementing EyeShape.'],
+            'a data type named after a Generator method' => [['dataTypes' => ['size' => Note::class]], 'The data type "size" has the name of a Generator method, so the Generator can never call it.'],
         ];
     }
 
