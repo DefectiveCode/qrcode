@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Laravel;
 
+use ValueError;
 use DefectiveCode\QrCode\Config;
 use Illuminate\Config\Repository;
 use Illuminate\Support\HtmlString;
@@ -17,6 +18,13 @@ use DefectiveCode\QrCode\Laravel\QrCodeServiceProvider;
 
 class QrCodeServiceProviderTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        putenv('QRCODE_OPTIMIZE_FOR');
+
+        parent::tearDown();
+    }
+
     public function testTheFacadeResolvesAFreshGeneratorOnEveryCall(): void
     {
         $code = QrCode::size(200)->generate('x');
@@ -38,6 +46,15 @@ class QrCodeServiceProviderTest extends TestCase
     public function testItMapsTheLaravelConfigOntoTheCoreConfig(): void
     {
         $this->assertSame([EncoderDriver::Php, false], [Config::current()->encoder, Config::current()->typeLogos]);
+    }
+
+    public function testTheConfigFileRejectsAFalsyButUnknownSetting(): void
+    {
+        putenv('QRCODE_OPTIMIZE_FOR=0');
+
+        $this->expectException(ValueError::class);
+
+        require dirname(__DIR__, 2).'/config/qrcode.php';
     }
 
     public function testItPublishesTheConfig(): void

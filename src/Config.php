@@ -58,10 +58,11 @@ class Config
     public static function fromEnvironment(): self
     {
         $optimizeFor = getenv('QRCODE_OPTIMIZE_FOR');
+        $encoder = getenv('QRCODE_ENCODER');
 
         return new self(
             optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
-            encoder: EncoderDriver::from(getenv('QRCODE_ENCODER') ?: 'auto'),
+            encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from($encoder),
         );
     }
 

@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
+use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\DataTypes;
-use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
-use DefectiveCode\QrCode\Encoder\EncoderDriver;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
 
-return [
-    'encoder' => EncoderDriver::from(env('QRCODE_ENCODER') ?: 'auto'),
+$environment = Config::fromEnvironment();
 
-    'optimizeFor' => Optimize::from(strtolower(env('QRCODE_OPTIMIZE_FOR') ?: 'size')),
+return [
+    'encoder' => $environment->encoder,
+
+    'optimizeFor' => $environment->optimizeFor,
 
     'typeLogos' => true,
 

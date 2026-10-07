@@ -118,6 +118,15 @@ class ConfigTest extends TestCase
         $this->assertSame($expected, Config::fromEnvironment()->optimizeFor);
     }
 
+    public function testItRejectsAFalsyButUnknownEncoder(): void
+    {
+        putenv('QRCODE_ENCODER=0');
+
+        $this->expectException(ValueError::class);
+
+        Config::fromEnvironment();
+    }
+
     #[DataProvider('unknownOptimizations')]
     public function testItRejectsAnUnknownOptimization(string $value): void
     {
