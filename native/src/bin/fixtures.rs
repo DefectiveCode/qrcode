@@ -6,7 +6,7 @@ use qrcode::{QrEncodeOptions, encode};
 
 type Case = (Vec<u8>, QrEncodeOptions);
 
-const HEADER: &str = "data_hex\tmode\tecl\tmin_version\tmax_version\tmask\tboost\teci\tstatus\tversion\tout_ecl\tout_mask\tmodules_hex";
+const HEADER: &str = "data_hex\tmode\tecl\tmin_version\tmax_version\tmask\tboost\tkanji\toptimize_for\teci\tstatus\tversion\tout_ecl\tout_mask\tmodules_hex";
 const CAPACITY: usize = 177 * 177;
 const LEVELS: [u8; 4] = [0, 1, 2, 3];
 const MODES: [u8; 4] = [1, 2, 3, 4];
@@ -32,6 +32,8 @@ const DEFAULT: QrEncodeOptions = QrEncodeOptions {
     max_version: 40,
     mask: -1,
     boost_error_correction: true,
+    kanji: true,
+    optimize_for: 0,
     eci: 0,
 };
 
@@ -335,7 +337,7 @@ fn row((data, options): &Case) -> String {
         .collect();
 
     format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
         hex(data),
         options.mode,
         options.error_correction,
@@ -343,6 +345,8 @@ fn row((data, options): &Case) -> String {
         options.max_version,
         options.mask,
         u8::from(options.boost_error_correction),
+        u8::from(options.kanji),
+        options.optimize_for,
         options.eci,
         result.status,
         result.version,

@@ -5,14 +5,23 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests;
 
 use stdClass;
+use ValueError;
 use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\DataTypes;
+use DefectiveCode\QrCode\Encoder\Optimize;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Note;
 
 class ConfigTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        putenv('QRCODE_OPTIMIZE_FOR');
+
+        parent::tearDown();
+    }
+
     public function testItDefaultsToTheBuiltInDataTypes(): void
     {
         $this->assertSame(DataTypes::TYPES, Config::current()->dataTypes);
@@ -70,6 +79,36 @@ class ConfigTest extends TestCase
         $this->expectException(InvalidOptions::class);
 
         Config::current()->with(dataTypes: ['x' => stdClass::class]);
+    }
+
+    #[DataProvider('optimizations')]
+    public function testItReadsTheOptimizationFromTheEnvironment(?string $value, Optimize $expected): void
+    {
+        putenv($value === null ? 'QRCODE_OPTIMIZE_FOR' : "QRCODE_OPTIMIZE_FOR={$value}");
+
+        $this->assertSame($expected, Config::fromEnvironment()->optimizeFor);
+    }
+
+    public function testItRejectsAnUnknownOptimization(): void
+    {
+        putenv('QRCODE_OPTIMIZE_FOR=smallest');
+
+        $this->expectException(ValueError::class);
+
+        Config::fromEnvironment();
+    }
+
+    /**
+     * @return array<string, array{?string, Optimize}>
+     */
+    public static function optimizations(): array
+    {
+        return [
+            'unset' => [null, Optimize::Size],
+            'speed' => ['speed', Optimize::Speed],
+            'SPEED' => ['SPEED', Optimize::Speed],
+            'Size' => ['Size', Optimize::Size],
+        ];
     }
 
     /**

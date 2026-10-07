@@ -48,6 +48,7 @@ impl TryFrom<&QrEncodeOptions> for Options {
         let in_range = (1..=40).contains(&options.min_version)
             && (options.min_version..=40).contains(&options.max_version)
             && (-1..=7).contains(&options.mask)
+            && options.optimize_for < 2
             && options.eci < 1_000_000;
 
         if !in_range {
@@ -131,6 +132,8 @@ mod tests {
             max_version: 40,
             mask: -1,
             boost_error_correction: true,
+            kanji: true,
+            optimize_for: 0,
             eci,
         })
         .unwrap()
