@@ -116,6 +116,22 @@ class SignatureTest extends TestCase
         $this->assertSame($backend->draw($format->opaque() ? $canvas->opaque() : $canvas, $format), $this->render($backend, $format));
     }
 
+    #[Group('vips')]
+    public function testVipsLeavesTheTiffBytesUntouchedWithMetadataOff(): void
+    {
+        $this->testItLeavesTheBackendBytesUntouchedWithMetadataOff(new VipsBackend, new Tiff);
+    }
+
+    #[Group('imagick')]
+    public function testImagickLeavesTheTiffDescriptionEmptyWithMetadataOff(): void
+    {
+        Config::use(Config::current()->with(metadata: false));
+        $image = new Imagick;
+        $image->readImageBlob($this->render(new ImagickBackend, new Tiff));
+
+        $this->assertFalse($image->getImageProperty('comment'));
+    }
+
     public function testTheTagLeavesTheSymbolUnchanged(): void
     {
         $matrix = $this->matrix();
@@ -165,6 +181,7 @@ class SignatureTest extends TestCase
             'svg' => [new SvgBackend, new Svg],
             'eps' => [new EpsBackend, new Eps],
             'png on gd' => [new GdBackend, new Png],
+            'jpeg on gd' => [new GdBackend, new Jpeg],
             'gif on gd' => [new GdBackend, new Gif],
         ];
     }
@@ -177,7 +194,7 @@ class SignatureTest extends TestCase
 
         return match (true) {
             $format instanceof Png => str_ends_with($bytes, pack('N', strlen($text) - 4).$text.pack('N', crc32($text))."\0\0\0\0IEND\xAE\x42\x60\x82"),
-            $format instanceof Jpeg => preg_match('/^\xFF\xD8\xFF[\xE0-\xEF]/', $bytes) === 1 && strpos($bytes, $comment) < strpos($bytes, "\xFF\xDB"),
+            $format instanceof Jpeg => preg_match('/^\xFF\xD8\xFF[\xE0-\xEF]/', $bytes) === 1 && str_contains($bytes, $comment) && strpos($bytes, $comment) < strpos($bytes, "\xFF\xDB"),
             $format instanceof Gif => str_starts_with($bytes, 'GIF89a') && str_ends_with($bytes, "\x21\xFE".pack('C', strlen($tag)).$tag."\x00\x3B"),
             default => false,
         };

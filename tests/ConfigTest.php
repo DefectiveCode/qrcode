@@ -140,6 +140,16 @@ class ConfigTest extends TestCase
         Config::fromEnvironment();
     }
 
+    public function testItRejectsAnUnknownMetadataValue(): void
+    {
+        putenv('QRCODE_METADATA=ture');
+
+        $this->expectException(ValueError::class);
+        $this->expectExceptionMessage('"ture" is not a valid QRCODE_METADATA value.');
+
+        Config::fromEnvironment();
+    }
+
     #[DataProvider('unknownOptimizations')]
     public function testItRejectsAnUnknownOptimization(string $value): void
     {

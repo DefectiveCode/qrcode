@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
+use ValueError;
 use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
@@ -65,7 +66,7 @@ class Config
         return new self(
             optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
             encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from(strtolower($encoder)),
-            metadata: in_array($metadata, [false, ''], true) || filter_var($metadata, FILTER_VALIDATE_BOOL),
+            metadata: in_array($metadata, [false, ''], true) || (filter_var($metadata, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new ValueError(sprintf('"%s" is not a valid QRCODE_METADATA value.', $metadata))),
         );
     }
 
