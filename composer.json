@@ -42,6 +42,16 @@
     "illuminate/support": "Allows for use within Laravel.",
     "jcupitt/vips": "Optional, fastest engine for PNG, JPEG, GIF, WebP and TIFF, plus AVIF with a libheif AV1 encoder plugin; needs ffi.enable=1 and libvips."
   },
+  "extra": {
+    "laravel": {
+      "providers": [
+        "DefectiveCode\\QrCode\\Laravel\\QrCodeServiceProvider"
+      ],
+      "aliases": {
+        "QrCode": "DefectiveCode\\QrCode\\Laravel\\Facades\\QrCode"
+      }
+    }
+  },
   "scripts": {
     "post-autoload-dump": [
       "@php vendor/bin/testbench package:discover --ansi"

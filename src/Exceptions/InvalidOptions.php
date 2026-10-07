@@ -34,6 +34,11 @@ class InvalidOptions extends InvalidArgumentException
         return new self(sprintf('The data type "%s" has the name of a Generator method, so the Generator can never call it.', $name));
     }
 
+    public static function shapeName(string $name): self
+    {
+        return new self(sprintf('The shape name "%s" must be lowercase, as Modules::named() and Eyes::named() look names up in lowercase.', $name));
+    }
+
     /**
      * @param  class-string  $interface
      */

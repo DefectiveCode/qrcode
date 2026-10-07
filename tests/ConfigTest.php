@@ -160,6 +160,7 @@ class ConfigTest extends TestCase
     {
         return [
             'a module that is not a shape' => [['modules' => ['x' => stdClass::class]], 'The module shape "x" must be an object or class name implementing ModuleShape.'],
+            'a shape name with capitals' => [['modules' => ['Rounded-Inner' => SquareModule::class]], 'The shape name "Rounded-Inner" must be lowercase'],
             'an eye that is not a shape' => [['eyes' => ['x' => SquareModule::class]], 'The eye shape "x" must be an object or class name implementing EyeShape.'],
             'a data type named after a Generator method' => [['dataTypes' => ['size' => Note::class]], 'The data type "size" has the name of a Generator method, so the Generator can never call it.'],
         ];
