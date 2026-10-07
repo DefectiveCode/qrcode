@@ -33,6 +33,16 @@ abstract readonly class DataType implements Stringable
         return new static(...[...get_object_vars($this), $field => $value]);
     }
 
+    /**
+     * @return array<array-key, string>
+     */
+    protected static function query(string $query): array
+    {
+        parse_str($query, $values);
+
+        return array_filter($values, is_string(...));
+    }
+
     protected static function string(int|float|string|null $value): ?string
     {
         return $value === null ? null : (string) $value;

@@ -6,9 +6,17 @@ namespace DefectiveCode\QrCode\Tests;
 
 use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\DataTypes;
+use DefectiveCode\QrCode\DataTypes\BTC;
+use DefectiveCode\QrCode\DataTypes\Geo;
+use DefectiveCode\QrCode\DataTypes\SMS;
+use DefectiveCode\QrCode\DataTypes\WiFi;
+use DefectiveCode\QrCode\DataTypes\Email;
+use DefectiveCode\QrCode\DataTypes\PhoneNumber;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Memo;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Note;
+use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Greedy;
+use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\StrictWiFi;
 
 class DataTypesTest extends TestCase
 {
@@ -48,5 +56,51 @@ class DataTypesTest extends TestCase
         $this->expectException(InvalidPayload::class);
 
         $a->text('');
+    }
+
+    public function testItNamesTheBuiltInsCaseInsensitively(): void
+    {
+        $this->assertSame(BTC::class, DataTypes::named('btc'));
+        $this->assertSame(BTC::class, DataTypes::named('BTC'));
+        $this->assertSame(WiFi::class, DataTypes::named('wifi'));
+        $this->assertSame(WiFi::class, DataTypes::named('wiFi'));
+        $this->assertSame(SMS::class, DataTypes::named('sms'));
+        $this->assertSame(PhoneNumber::class, DataTypes::named('phonenumber'));
+    }
+
+    public function testItDetectsEachBuiltInFromItsOwnPayload(): void
+    {
+        collect([
+            new Email('a@b.com', 'Hi'),
+            new PhoneNumber('555'),
+            new SMS('555', 'hi'),
+            new Geo(1, 2),
+            new WiFi(['ssid' => 'Home', 'password' => 'p;w']),
+            new BTC('btcaddress', 0.0034),
+        ])->each(fn ($type) => $this->assertEquals($type, DataTypes::detect((string) $type)));
+
+        $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:anything?amount=x&r=y'));
+        $this->assertNull(DataTypes::detect('mailto:foo'));
+        $this->assertNull(DataTypes::detect('javascript:alert(1)'));
+    }
+
+    public function testAnOverriddenBuiltInKeepsItsSlotAndCustomTypesComeBeforeTheCatchAlls(): void
+    {
+        DataTypes::register('wifi', StrictWiFi::class);
+        DataTypes::register('greedy', Greedy::class);
+
+        $this->assertSame(StrictWiFi::class, DataTypes::named('wifi'));
+        $this->assertInstanceOf(StrictWiFi::class, DataTypes::detect('WIFI:S:Home;;'));
+        $this->assertInstanceOf(Greedy::class, DataTypes::detect('bitcoin:addr?'));
+    }
+
+    public function testBuiltInsDeclareNoEncodingErrorCorrectionOrLogo(): void
+    {
+        collect(DataTypes::TYPES)->each(function (string $class): void {
+            $this->assertNull($class::encoding());
+            $this->assertNull($class::errorCorrection());
+        });
+
+        $this->assertNull(Email::to('a@b.com')->logo());
     }
 }
