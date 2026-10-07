@@ -150,6 +150,16 @@ class EpsBackendTest extends TestCase
         $this->assertEqualsWithDelta([[255, 244, 220], $top, $bottom], [Raster::rgb($image, 50, 50), Raster::rgb($image, 105, 88), Raster::rgb($image, 105, 122)], 3);
     }
 
+    #[Group('eps')]
+    public function testItDrawsAnSvgLogoFromItsPngFallbackWithoutVips(): void
+    {
+        $logo = Raster::offline('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="#0f0"/></svg>', VipsBackendTest::logos()['two-tone png'][0]->image);
+        $eps = (new EpsBackend)->draw(new Canvas(210, 21, Color::hex('#fff4dc'), [new Layer((new Path)->rectangle(8, 8, 5, 5), $logo)]), new Eps);
+
+        $this->assertEqualsWithDelta([[27, 42, 107], [229, 50, 45]], [Raster::rgb($this->rasterize($eps), 105, 88), Raster::rgb($this->rasterize($eps), 105, 122)], 3);
+        $this->assertLessThanOrEqual(255, max(array_map(strlen(...), explode("\n", $eps))));
+    }
+
     public function testItWritesOnlyEps(): void
     {
         $this->assertSame(

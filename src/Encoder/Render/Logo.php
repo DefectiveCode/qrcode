@@ -23,6 +23,7 @@ readonly class Logo implements Paint
         public bool $svg = false,
         public float $scale = 0.2,
         public int $padding = 1,
+        public ?string $fallback = null,
     ) {
         self::guard($scale, $padding);
 
@@ -39,28 +40,28 @@ readonly class Logo implements Paint
         return new self($bytes, scale: $scale, padding: $padding);
     }
 
-    public static function fromSvg(string $svg, float $scale = 0.2, int $padding = 1): self
+    public static function fromSvg(string $svg, float $scale = 0.2, int $padding = 1, ?string $fallback = null): self
     {
-        return new self($svg, true, $scale, $padding);
+        return new self($svg, true, $scale, $padding, $fallback);
     }
 
     /**
-     * @return array{image: string, svg: bool, scale: float, padding: int}
+     * @return array{image: string, svg: bool, scale: float, padding: int, fallback: ?string}
      */
     public function __serialize(): array
     {
-        return ['image' => $this->image, 'svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding];
+        return ['image' => $this->image, 'svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding, 'fallback' => $this->fallback];
     }
 
     /**
-     * @param  array{image: string, svg: bool, scale: float, padding: int}  $data
+     * @param  array{image: string, svg: bool, scale: float, padding: int, fallback: ?string}  $data
      */
     public function __unserialize(array $data): void
     {
         self::guard($data['scale'], $data['padding']);
 
         $this->image = self::normalised($data['image'], $data['svg']);
-        ['svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding] = $data;
+        ['svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding, 'fallback' => $this->fallback] = $data;
     }
 
     /**
@@ -80,7 +81,12 @@ readonly class Logo implements Paint
 
     public function raster(): GdImage
     {
-        return $this->svg ? static::rasterise($this->image) : Bitmap::decode($this->image);
+        return match (true) {
+            ! $this->svg => Bitmap::decode($this->image),
+            static::vipsLoads() => static::rasterise($this->image),
+            $this->fallback !== null => Bitmap::decode($this->fallback),
+            default => throw UnsupportedPaint::vips(),
+        };
     }
 
     protected static function guard(float $scale, int $padding): void
@@ -134,10 +140,6 @@ readonly class Logo implements Paint
 
     protected static function rasterise(string $svg): GdImage
     {
-        if (! static::vipsLoads()) {
-            throw UnsupportedPaint::vips();
-        }
-
         return Bitmap::decode(Image::thumbnail_buffer($svg, self::SIZE, ['height' => self::SIZE])->writeToBuffer('.png'));
     }
 

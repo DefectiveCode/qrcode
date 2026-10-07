@@ -7,6 +7,7 @@ namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
@@ -122,9 +123,11 @@ class LogoTest extends TestCase
     {
         $raster = Logo::fromBytes(self::halves(40, 20, 'imagepng'), 0.3, 2);
         $svg = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>', 0.25, 0);
+        $fallback = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>', fallback: self::halves(40, 20, 'imagepng'));
 
         $this->assertEquals($raster, unserialize(serialize($raster)));
         $this->assertEquals($svg, unserialize(serialize($svg)));
+        $this->assertEquals($fallback, unserialize(serialize($fallback)));
         $this->assertSame(serialize($raster), serialize(unserialize(serialize($raster))));
     }
 
@@ -174,6 +177,21 @@ class LogoTest extends TestCase
         $this->expectExceptionMessage('jcupitt/vips');
 
         $logo->raster();
+    }
+
+    public function testItRasterisesTheSvgThroughVipsEvenWithAFallback(): void
+    {
+        $image = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="#e5322d"/></svg>', fallback: self::halves(40, 20, 'imagepng'))->raster();
+
+        $this->assertSame([Logo::SIZE, Logo::SIZE], [imagesx($image), imagesy($image)]);
+        $this->assertSame([0xE5, 0x32, 0x2D], array_values(array_slice(imagecolorsforindex($image, (int) imagecolorat($image, 512, 512)), 0, 3)));
+    }
+
+    public function testItDecodesThePngFallbackWhenVipsCannotRasteriseTheSvg(): void
+    {
+        $image = Raster::offline('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="#e5322d"/></svg>', self::halves(40, 20, 'imagepng'))->raster();
+
+        $this->assertSame([40, 20], [imagesx($image), imagesy($image)]);
     }
 
     /**
