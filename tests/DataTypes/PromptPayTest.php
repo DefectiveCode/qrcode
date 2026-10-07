@@ -33,6 +33,7 @@ class PromptPayTest extends TestCase
             });
 
         $this->assertEquals(PromptPay::account('0812345678'), DataTypes::detect((string) Emvco::tags(['00' => '01', '01' => '11', 29 => ['00' => PromptPay::AID, '01' => '0066812345678'], 53 => '764', 58 => 'TH'])));
+        $this->assertEquals(PromptPay::account('0812345678'), DataTypes::detect((string) Emvco::tags(['00' => '01', '01' => '11', 29 => ['01' => '0066812345678', '00' => PromptPay::AID], 58 => 'TH', 53 => '764'])));
         $this->assertNull(PromptPay::parse('00020101021129390016A00000067701011103150123456789012345802TH530376463049781'));
     }
 

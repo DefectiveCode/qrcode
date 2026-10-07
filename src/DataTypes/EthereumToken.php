@@ -74,14 +74,20 @@ readonly class EthereumToken extends DataType
     protected static function violation(string $token, string $recipient, string $amount, int $decimals, Currency $chain): ?InvalidPayload
     {
         $address = collect([$token, $recipient])->first(fn (string $address) => ! $chain->valid($address));
-        $atomic = static::atomic($amount, max(0, $decimals));
 
         return match (true) {
             ! $chain->evm() => InvalidPayload::chain($chain->name),
             $address !== null => InvalidPayload::address($chain->name, $address),
             $decimals < 0 || $decimals >= self::DIGITS => InvalidPayload::decimals($decimals),
-            ! static::fits($amount, $decimals, self::DIGITS - $decimals) || (strlen($atomic) === self::DIGITS && strcmp($atomic, self::MAXIMUM) > 0) => InvalidPayload::amount($amount, $decimals),
+            ! static::fits($amount, $decimals, self::DIGITS - $decimals) || static::overflows($amount, $decimals) => InvalidPayload::amount($amount, $decimals),
             default => null,
         };
+    }
+
+    protected static function overflows(string $amount, int $decimals): bool
+    {
+        $atomic = static::atomic($amount, $decimals);
+
+        return strlen($atomic) === self::DIGITS && strcmp($atomic, self::MAXIMUM) > 0;
     }
 }

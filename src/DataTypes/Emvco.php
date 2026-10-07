@@ -53,6 +53,15 @@ readonly class Emvco extends DataType
         return static::violation($all) === null ? new static($all) : null;
     }
 
+    /**
+     * @param  array<int|string, string|array<int|string, string>>  $tags
+     * @return array<int|string, string|array<int|string, string>>
+     */
+    public static function sorted(array $tags): array
+    {
+        return collect($tags)->map(fn (string|array $value) => is_array($value) ? collect($value)->sortKeys()->all() : $value)->sortKeys()->all();
+    }
+
     public function __toString(): string
     {
         $body = static::tlv($this->tags).'6304';

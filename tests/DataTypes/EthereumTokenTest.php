@@ -43,6 +43,8 @@ class EthereumTokenTest extends TestCase
         $this->assertThrows(fn () => EthereumToken::transfer(self::USDC, '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD', 1, 6), InvalidPayload::class, 'The Ethereum address');
         $this->assertThrows(fn () => EthereumToken::transfer(self::USDC, CryptoTest::EIP55, '1.0000001', 6), InvalidPayload::class);
         $this->assertThrows(fn () => EthereumToken::transfer(self::USDC, CryptoTest::EIP55, 1, 78), InvalidPayload::class);
+        $this->assertThrows(fn () => EthereumToken::transfer(self::USDC, CryptoTest::EIP55, '1', PHP_INT_MAX), InvalidPayload::class, 'The token decimals must be 0 to 77');
+        $this->assertThrows(fn () => EthereumToken::transfer(self::USDC, CryptoTest::EIP55, '1', 100_000_000), InvalidPayload::class, 'The token decimals must be 0 to 77');
         $this->assertThrows(fn () => EthereumToken::transfer(self::USDC, CryptoTest::EIP55, '115792089237316195423570985008687907853269984665640564039457584007913129639936', 0), InvalidPayload::class);
         $this->assertSame(EthereumToken::MAXIMUM, EthereumToken::transfer(self::USDC, CryptoTest::EIP55, EthereumToken::MAXIMUM, 0)->amount);
 

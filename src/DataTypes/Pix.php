@@ -15,7 +15,7 @@ readonly class Pix extends DataType
 
     public ?string $amount;
 
-    public function __construct(public string $key, public string $name, public string $city, int|float|string|null $amount = null, public ?string $txid = null, public ?string $description = null)
+    public function __construct(public string $key, public string $name, public string $city, int|float|string|null $amount = null, public ?string $txid = null, public ?string $description = null, public bool $singleUse = false)
     {
         $normalised = is_float($amount) ? number_format($amount, 2, '.', '') : static::string($amount);
         $violation = static::violation($key, $name, $city, $normalised, $txid, $description);
@@ -47,6 +47,11 @@ readonly class Pix extends DataType
         return $this->with('description', $description);
     }
 
+    public function singleUse(): static
+    {
+        return $this->with('singleUse', true);
+    }
+
     public static function parse(string $payload): ?self
     {
         $tags = Emvco::parse($payload)->tags ?? [];
@@ -54,20 +59,22 @@ readonly class Pix extends DataType
         $additional = is_array($tags[62] ?? null) ? $tags[62] : [];
         $txid = ($additional['05'] ?? null) === '***' ? null : $additional['05'] ?? null;
         $text = fn (int $id) => is_string($tags[$id] ?? null) ? $tags[$id] : null;
+        $singleUse = ($tags['01'] ?? null) === '12';
         $arguments = [$account['01'] ?? '', $text(59) ?? '', $text(60) ?? '', $text(54), $txid, $account['02'] ?? null];
 
-        return static::violation(...$arguments) === null && collect(static::emvco(...$arguments)->tags)->sortKeys()->all() === collect($tags)->reject(fn (string|array $value, int|string $id) => $id === '01' && in_array($value, ['11', '12'], true))->sortKeys()->all() ? new static(...$arguments) : null;
+        return static::violation(...$arguments) === null && Emvco::sorted(static::emvco(...$arguments, singleUse: $singleUse)->tags) === Emvco::sorted(collect($tags)->reject(fn (string|array $value, int|string $id) => $id === '01' && $value === '11')->all()) ? new static(...$arguments, singleUse: $singleUse) : null;
     }
 
     public function __toString(): string
     {
-        return (string) static::emvco($this->key, $this->name, $this->city, $this->amount, $this->txid, $this->description);
+        return (string) static::emvco($this->key, $this->name, $this->city, $this->amount, $this->txid, $this->description, $this->singleUse);
     }
 
-    protected static function emvco(string $key, string $name, string $city, ?string $amount, ?string $txid, ?string $description): Emvco
+    protected static function emvco(string $key, string $name, string $city, ?string $amount, ?string $txid, ?string $description, bool $singleUse = false): Emvco
     {
         return new Emvco(array_filter([
             '00' => '01',
+            '01' => $singleUse ? '12' : null,
             26 => array_filter(['00' => self::GUI, '01' => $key, '02' => $description], fn (?string $value) => $value !== null),
             52 => '0000',
             53 => '986',

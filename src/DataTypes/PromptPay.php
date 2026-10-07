@@ -42,7 +42,7 @@ readonly class PromptPay extends DataType
         $target = $merchant['01'] ?? $merchant['02'] ?? '';
         $arguments = [isset($merchant['01']) ? '0'.substr($target, 4) : $target, is_string($tags[54] ?? null) ? $tags[54] : null];
 
-        return static::violation(...$arguments) === null && collect(static::emvco(...$arguments)->tags)->sortKeys()->all() === collect($tags)->sortKeys()->all() ? new static(...$arguments) : null;
+        return static::violation(...$arguments) === null && Emvco::sorted(static::emvco(...$arguments)->tags) === Emvco::sorted($tags) ? new static(...$arguments) : null;
     }
 
     public function __toString(): string
