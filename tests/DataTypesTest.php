@@ -74,6 +74,7 @@ class DataTypesTest extends TestCase
         $this->assertSame(WiFi::class, DataTypes::named('wiFi'));
         $this->assertSame(SMS::class, DataTypes::named('sms'));
         $this->assertSame(PhoneNumber::class, DataTypes::named('phonenumber'));
+        $this->assertSame(OneTimePassword::class, DataTypes::named('onetimepassword'));
     }
 
     public function testItDetectsEachBuiltInFromItsOwnPayload(): void
