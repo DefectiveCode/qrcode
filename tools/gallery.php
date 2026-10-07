@@ -28,6 +28,7 @@ use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\DataTypes\Lightning;
 use DefectiveCode\QrCode\DataTypes\PromptPay;
+use DefectiveCode\QrCode\Encoder\Php\Segment;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Stop;
@@ -486,6 +487,30 @@ $paymentEntries = collect($branded)
     ->values()
     ->all();
 
+$encodings = [
+    'utf8' => ['UTF-8 Byte, no ECI', 'Grüße aus Köln ✓', new EncodeOptions, 'new EncodeOptions'],
+    'kanji-ascii' => ['Kanji between ASCII runs, no ECI', 'Tokyo Tower 東京タワー 333m', new EncodeOptions, 'new EncodeOptions'],
+    'kanji' => ['Pure Kanji, no ECI', '漢字テスト', new EncodeOptions, 'new EncodeOptions'],
+    'kanji-ineligible' => ['Kanji beside a character Shift JIS lacks, so all UTF-8', '東京 café', new EncodeOptions, 'new EncodeOptions'],
+    'eci26' => ['ECI 26 with a digit run', 'Grüße 12345678', new EncodeOptions(eci: 26), 'new EncodeOptions(eci: 26)'],
+];
+
+$letters = ['0001' => 'N', '0010' => 'A', '0100' => 'B', '1000' => 'K'];
+
+$encodingEntries = collect($encodings)
+    ->map(fn (array $encoding) => [...$encoding, 'matrix' => (new PhpEncoder)->encode($encoding[1], $encoding[2])])
+    ->map(fn (array $encoding, string $slug) => [
+        'slug' => "encoding-{$slug}",
+        'description' => sprintf('%s, payload %s, segments %s', $encoding[0], json_encode($encoding[1], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), collect(Segment::for($encoding[1], $encoding[2], $encoding['matrix']->version))
+            ->map(fn (Segment $segment) => $letters[substr($segment->encode($encoding['matrix']->version), 0, 4)] ?? "E{$encoding[2]->eci}")
+            ->implode(', ')),
+        'php' => "Encoders::make()->encode('{$encoding[1]}', {$encoding[3]})",
+        'style' => new Style(600),
+        'matrix' => $encoding['matrix'],
+    ])
+    ->values()
+    ->all();
+
 $scanCombinations = $combinations->filter(fn (array $combination) => in_array("{$combination['format']->name()}-{$combination['name']}", ['svg-svg', 'png-vips', 'png-imagick', 'png-gd', 'eps-eps'], true))->values();
 
 /**
@@ -558,12 +583,13 @@ $encodes = collect($formatEntries)
     ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
     ->concat(collect($logoEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
     ->concat(collect($dataTypeEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
-    ->concat(collect($paymentEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
+    ->concat(collect($paymentEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
+    ->concat(collect($encodingEntries)->flatMap(fn (array $entry) => $scanCombinations->filter(fn (array $combination) => in_array($combination['format']->name(), ['svg', 'png'], true))->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [
         ...collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
-        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries, ...$logoEntries, ...$dataTypeEntries, ...$paymentEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries, ...$logoEntries, ...$dataTypeEntries, ...$paymentEntries, ...$encodingEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
         ...$skippedLogos,
     ],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
@@ -573,7 +599,7 @@ $failures = $renders->whereNotNull('error');
 $broken = $encodes->where('result', 'failed');
 $written = $encodes->whereNotIn('result', ['unsupported', 'failed']);
 
-echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries) + count($logoEntries) + count($dataTypeEntries) + count($paymentEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
+echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries) + count($logoEntries) + count($dataTypeEntries) + count($paymentEntries) + count($encodingEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
 echo $encodes->groupBy('format')->map(fn (Collection $results, string $format) => sprintf("%-8s %3d written, %3d unsupported, %d failed\n", $format, $results->whereNotIn('result', ['unsupported', 'failed'])->count(), $results->where('result', 'unsupported')->count(), $results->where('result', 'failed')->count()))->implode('');
 echo collect($engines)->keys()->map(fn (string $engine) => sprintf("%-8s %7.2fs\n", $engine, $renders->where('engine', $engine)->sum(fn (array $render) => $render['seconds'])))->implode('');
 echo sprintf("logo     %3d rendered, %3d over a scan limit, %d skipped\n", count($logoEntries), collect($logoEntries)->filter(fn (array $entry) => $entry['style']->ignoreScanLimits)->count(), count($skippedLogos));
