@@ -60,7 +60,7 @@ class SegmentTest extends TestCase
         $this->assertStringStartsWith('0100', $segments[1]->encode(1));
     }
 
-    public function testItUnwindsThousandsOfRunsWithoutRecursing(): void
+    public function testItUnwindsThousandsOfRunsInOrder(): void
     {
         $this->assertCount(1000, Segment::for(str_repeat('a1234567', 500), new EncodeOptions, 1));
     }
