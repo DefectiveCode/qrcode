@@ -296,6 +296,7 @@ class GeneratorTest extends TestCase
             'Latin-1 by default' => [fn (Generator $generator) => $generator, 'é', "\xE9", new EncodeOptions(ErrorCorrection::Low)],
             'UTF-8 with its ECI' => [fn (Generator $generator) => $generator->encoding('utf-8'), '✓', '✓', new EncodeOptions(ErrorCorrection::Low, eci: 26)],
             'Shift JIS Kanji' => [fn (Generator $generator) => $generator->encoding('shift-jis'), '漢字', '漢字', new EncodeOptions(ErrorCorrection::Low, Mode::Kanji)],
+            'Shift JIS bytes with its ECI' => [fn (Generator $generator) => $generator->encoding('shift_jis'), '漢字', "\x8A\xBF\x8E\x9A", new EncodeOptions(ErrorCorrection::Low, eci: 20)],
         ];
     }
 

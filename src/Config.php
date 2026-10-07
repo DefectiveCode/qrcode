@@ -62,7 +62,7 @@ class Config
 
         return new self(
             optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
-            encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from($encoder),
+            encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from(strtolower($encoder)),
         );
     }
 

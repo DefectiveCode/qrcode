@@ -37,9 +37,10 @@ class ConfigTest extends TestCase
         $this->assertSame([EncoderDriver::Auto, Modules::BUILT_IN, Eyes::BUILT_IN], [Config::current()->encoder, Config::current()->modules, Config::current()->eyes]);
     }
 
-    public function testItReadsTheEncoderFromTheEnvironment(): void
+    #[DataProvider('encoders')]
+    public function testItReadsTheEncoderFromTheEnvironment(string $value): void
     {
-        putenv('QRCODE_ENCODER=php');
+        putenv("QRCODE_ENCODER={$value}");
 
         $this->assertSame(EncoderDriver::Php, Config::fromEnvironment()->encoder);
     }
@@ -135,6 +136,17 @@ class ConfigTest extends TestCase
         $this->expectException(ValueError::class);
 
         Config::fromEnvironment();
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function encoders(): array
+    {
+        return [
+            'php' => ['php'],
+            'PHP' => ['PHP'],
+        ];
     }
 
     /**

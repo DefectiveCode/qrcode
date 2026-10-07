@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
-use Illuminate\Support\Str;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 /** @phpstan-consistent-constructor */
@@ -51,7 +50,7 @@ readonly class Url extends DataType
 
     public function __toString(): string
     {
-        $base = Str::before($this->url, '#');
+        $base = explode('#', $this->url, 2)[0];
 
         return $this->query === [] ? $this->url : $base.(str_contains($base, '?') ? '&' : '?').http_build_query($this->query, '', '&', PHP_QUERY_RFC3986).(strstr($this->url, '#') ?: '');
     }
