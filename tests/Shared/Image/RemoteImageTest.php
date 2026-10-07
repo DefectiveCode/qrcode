@@ -9,13 +9,12 @@ use Illuminate\Support\Str;
 use DefectiveCode\QrCode\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
-
 use DefectiveCode\QrCode\Shared\Image\RemoteImage;
 
 class RemoteImageTest extends TestCase
 {
-    /** @var resource|null */
-    protected static $server = null;
+    /** @var resource */
+    protected static $server;
 
     protected static int $port = 0;
 
@@ -25,17 +24,17 @@ class RemoteImageTest extends TestCase
         $socket = stream_socket_server('tcp://127.0.0.1:0');
         self::$port = (int) Str::afterLast((string) stream_socket_get_name($socket, false), ':');
         fclose($socket);
-        self::$server = proc_open([PHP_BINARY, '-S', '127.0.0.1:'.self::$port, dirname(__DIR__, 2).'/Fixtures/RemoteImage/router.php'], [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2']) ?: null;
+        /** @var resource $server */
+        $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:'.self::$port, dirname(__DIR__, 2).'/Fixtures/RemoteImage/router.php'], [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '4']);
+        self::$server = $server;
 
         retry(100, fn () => fclose(@fsockopen('127.0.0.1', self::$port) ?: throw new RuntimeException('The test server did not start.')), 20);
     }
 
     public static function tearDownAfterClass(): void
     {
-        if (self::$server !== null) {
-            proc_terminate(self::$server);
-            proc_close(self::$server);
-        }
+        proc_terminate(self::$server);
+        proc_close(self::$server);
     }
 
     #[DataProvider('refused')]
@@ -94,6 +93,10 @@ class RemoteImageTest extends TestCase
             'unspecified' => ['http://0.0.0.0/logo.png'],
             'unique local' => ['http://[fd00::1]/logo.png'],
             'mapped loopback' => ['http://[::ffff:127.0.0.1]/logo.png'],
+            'NAT64 link-local' => ['http://[64:ff9b::a9fe:a9fe]/logo.png'],
+            'local-use NAT64' => ['http://[64:ff9b:1::a00:1]/logo.png'],
+            'IPv4-compatible loopback' => ['http://[::7f00:1]/logo.png'],
+            'IPv4-translated loopback' => ['http://[::ffff:0:7f00:1]/logo.png'],
             'localhost' => ['http://localhost/logo.png'],
         ];
     }
@@ -108,6 +111,7 @@ class RemoteImageTest extends TestCase
             'not found' => ['/missing'],
             'over 16 MiB' => ['/large'],
             'past the timeout' => ['/slow'],
+            'dripping past the timeout' => ['/drip'],
         ];
     }
 

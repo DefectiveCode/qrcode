@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Exceptions;
 
+use ReflectionClass;
 use InvalidArgumentException;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 
@@ -44,6 +45,6 @@ class InvalidOptions extends InvalidArgumentException
      */
     public static function shape(string $kind, string $name, string $interface): self
     {
-        return new self(sprintf('The %s shape "%s" must be an object or class name implementing %s.', $kind, $name, class_basename($interface)));
+        return new self(sprintf('The %s shape "%s" must be an object or class name implementing %s.', $kind, $name, (new ReflectionClass($interface))->getShortName()));
     }
 }

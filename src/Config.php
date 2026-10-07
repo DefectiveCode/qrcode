@@ -64,7 +64,7 @@ class Config
 
         return new self(
             optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
-            encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from($encoder),
+            encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from(strtolower($encoder)),
             metadata: in_array($metadata, [false, ''], true) || filter_var($metadata, FILTER_VALIDATE_BOOL),
         );
     }

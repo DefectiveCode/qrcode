@@ -71,37 +71,21 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 class Generator
 {
     public const array ECI = [
-        'ISO8859_1' => 1,
         'ISO-8859-2' => 4,
-        'ISO8859_2' => 4,
         'ISO-8859-3' => 5,
-        'ISO8859_3' => 5,
         'ISO-8859-4' => 6,
-        'ISO8859_4' => 6,
         'ISO-8859-5' => 7,
-        'ISO8859_5' => 7,
         'ISO-8859-6' => 8,
-        'ISO8859_6' => 8,
         'ISO-8859-7' => 9,
-        'ISO8859_7' => 9,
         'ISO-8859-8' => 10,
-        'ISO8859_8' => 10,
         'ISO-8859-9' => 11,
-        'ISO8859_9' => 11,
         'ISO-8859-10' => 12,
-        'ISO8859_10' => 12,
         'ISO-8859-11' => 13,
-        'ISO8859_11' => 13,
         'ISO-8859-12' => 14,
-        'ISO8859_12' => 14,
         'ISO-8859-13' => 15,
-        'ISO8859_13' => 15,
         'ISO-8859-14' => 16,
-        'ISO8859_14' => 16,
         'ISO-8859-15' => 17,
-        'ISO8859_15' => 17,
         'ISO-8859-16' => 18,
-        'ISO8859_16' => 18,
         'SJIS' => 20,
         'SHIFT_JIS' => 20,
         'CP1250' => 21,
@@ -318,6 +302,10 @@ class Generator
             throw InvalidData::encoding($encoding);
         }
 
+        if ($this->logo !== null && $this->logoPercentage > 1) {
+            throw InvalidLogo::percentage();
+        }
+
         $kanji = $encoding === 'SHIFT-JIS' && $this->kanji($bytes);
         $data = $kanji ? $text : $bytes;
         $options = [
@@ -410,10 +398,6 @@ class Generator
     {
         if ($this->logo === null) {
             return null;
-        }
-
-        if ($this->logoPercentage > 1) {
-            throw InvalidLogo::percentage();
         }
 
         return new Logo($this->logo->image, scale: $this->logoPercentage * ($matrix->size + 2 * $this->margin) / $matrix->size / min(1, $this->logo->aspect()));

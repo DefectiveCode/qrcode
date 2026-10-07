@@ -61,7 +61,7 @@ The builder keeps the contrast check and every [scan limit](#scan-limits). To go
 
 `merge()` reads a path relative to `base_path()`, or an absolute path with `$absolute`. The logo is `$percentage` of the output's width, margin included, and keeps its aspect ratio. With no error correction chosen, a logo encodes at High and the builder grows the version until the logo fits the [logo limits](#logo). An explicit `errorCorrection()` is kept, so a logo below `H` throws `ScanLimitExceeded` unless the encoder could raise the level to High at the same version.
 
-`merge()` also fetches `http` and `https` URLs. Every address the host resolves to must be public, the connection goes to the address that was checked, redirects aren't followed, and the response must be a 2xx of at most 16 MiB within 5 seconds. The image then passes the same checks as a local file.
+`merge()` also fetches `http` and `https` URLs through `ext-curl`. Pass `absolute: true` for a URL, or Laravel prefixes it with `base_path()`. Every address the host resolves to must be public, the connection goes to the address that was checked, redirects aren't followed, and the whole fetch must return a 2xx of at most 16 MiB within 5 seconds. The image then passes the same checks as a local file.
 
 ### Data types
 
@@ -115,7 +115,7 @@ Publish the config file to change the package settings:
 php artisan vendor:publish --tag=qrcode-config
 ```
 
-Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules`, `eyes` and `metadata`. `encoder`, `optimizeFor` and `metadata` come from `QRCODE_ENCODER`, `QRCODE_OPTIMIZE_FOR` and `QRCODE_METADATA` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` on boot, and every value survives `config:cache`.
+Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules`, `eyes` and `metadata`. `encoder`, `optimizeFor` and `metadata` come from `QRCODE_ENCODER`, `QRCODE_OPTIMIZE_FOR` and `QRCODE_METADATA` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` when it registers, so `DataTypes::register()`, `Modules::register()` and `Eyes::register()` calls in your own providers are kept, and every value survives `config:cache`.
 
 ## Encoding
 
