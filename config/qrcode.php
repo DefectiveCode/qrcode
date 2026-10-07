@@ -23,4 +23,6 @@ return [
     'modules' => Modules::BUILT_IN,
 
     'eyes' => Eyes::BUILT_IN,
+
+    'metadata' => $environment->metadata,
 ];

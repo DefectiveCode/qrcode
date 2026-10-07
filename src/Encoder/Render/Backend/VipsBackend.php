@@ -10,6 +10,7 @@ use Jcupitt\Vips\Exception as VipsException;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Canvas;
 use DefectiveCode\QrCode\Encoder\Render\Format;
+use DefectiveCode\QrCode\Encoder\Render\Signature;
 use DefectiveCode\QrCode\Encoder\Render\Resolution;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Gif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
@@ -29,7 +30,7 @@ class VipsBackend implements Backend
 
     public function draw(Canvas $canvas, Format $format): string
     {
-        $image = $this->resolution(Image::newFromBuffer((new SvgBackend)->draw($canvas, new Svg)), $format);
+        $image = $this->signed($this->resolution(Image::newFromBuffer((new SvgBackend)->draw($canvas, new Svg)), $format), $format);
 
         return Rescue::from(VipsException::class, fn () => $image->writeToBuffer('.'.$format->name(), $this->options($format)), fn () => throw UnsupportedFormat::on($this, $format));
     }
@@ -41,6 +42,25 @@ class VipsBackend implements Backend
         }
 
         return $image->copy(['xres' => $format->dpi / 25.4, 'yres' => $format->dpi / 25.4]);
+    }
+
+    protected function signed(Image $image, Format $format): Image
+    {
+        $tag = Signature::tag();
+        $field = match (true) {
+            $format instanceof WebP, $format instanceof Avif => 'exif-ifd0-Software',
+            $format instanceof Tiff => 'image-description',
+            default => null,
+        };
+
+        if ($tag === null || $field === null) {
+            return $image;
+        }
+
+        $copy = $image->copy();
+        $copy->set($field, $tag);
+
+        return $copy;
     }
 
     /**
