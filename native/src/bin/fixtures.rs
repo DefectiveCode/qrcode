@@ -2,11 +2,12 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use qrcode::{QrEncodeOptions, encode, kanji_value};
+use qrcode::{QrEncodeOptions, QrEncodeResult, encode, kanji_value, segments};
+use qrcodegen::QrSegmentMode;
 
 type Case = (Vec<u8>, QrEncodeOptions);
 
-const HEADER: &str = "data_hex\tmode\tecl\tmin_version\tmax_version\tmask\tboost\tkanji\toptimize_for\teci\tstatus\tversion\tout_ecl\tout_mask\tmodules_hex";
+const HEADER: &str = "data_hex\tmode\tecl\tmin_version\tmax_version\tmask\tboost\tkanji\toptimize_for\teci\tstatus\tversion\tout_ecl\tout_mask\tsegments\tmodules_hex";
 const CAPACITY: usize = 177 * 177;
 const LEVELS: [u8; 4] = [0, 1, 2, 3];
 const MODES: [u8; 4] = [1, 2, 3, 4];
@@ -24,6 +25,36 @@ const TEXTS: [&[u8]; 6] = [
     b"",
 ];
 const UTF8: &str = "h\u{e9}llo w\u{f6}rld \u{2713}";
+const SEGMENTED: [&[u8]; 15] = [
+    b"AAAAAAa",
+    b"a1234567b",
+    b"a12345678b",
+    b"8675309",
+    b"HELLO WORLD",
+    b"https://defectivecode.com",
+    b"",
+    "点茗abc".as_bytes(),
+    "Tokyo Tower 東京タワー 333m".as_bytes(),
+    "東京 café".as_bytes(),
+    "a点b".as_bytes(),
+    "漢字テスト".as_bytes(),
+    b"\xff1234567890",
+    b"https://defectivecode.com/orders/20261006123456",
+    "Grüße 2026-10-06 ✓".as_bytes(),
+];
+const CLASSED: [&[u8]; 2] = [b"a1234567b", b"a12345678b"];
+const MIXED: [&str; 4] = [
+    "0123456789",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ ",
+    "abcdefghijklmnopqrstuvwxyz",
+    "é✓点茗ｱ",
+];
+const ELIGIBLE: [&str; 4] = [
+    "0123456789",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ ",
+    "abcdefghijklmnopqrstuvwxyz",
+    "点茗",
+];
 
 const DEFAULT: QrEncodeOptions = QrEncodeOptions {
     error_correction: 1,
@@ -72,6 +103,10 @@ fn cases() -> Vec<Case> {
         unboosted_eci(),
         kanji(),
         oversized(),
+        segmented(),
+        fuzz(),
+        segmented_eci(),
+        speed(),
     ]
     .into_iter()
     .flatten()
@@ -304,6 +339,139 @@ fn oversized() -> Vec<Case> {
     ]
 }
 
+fn segmented_texts() -> Vec<Vec<u8>> {
+    SEGMENTED
+        .iter()
+        .map(|text| text.to_vec())
+        .chain([long_text()])
+        .collect()
+}
+
+fn long_text() -> Vec<u8> {
+    [
+        "the quick brown fox jumps over the lazy dog "
+            .repeat(4)
+            .as_bytes(),
+        b"1234567",
+        "the quick brown fox jumps over the lazy dog "
+            .repeat(3)
+            .as_bytes(),
+        b"end",
+    ]
+    .concat()
+}
+
+fn segmented() -> Vec<Case> {
+    let classed = CLASSED.iter().flat_map(|&text| {
+        [10, 27].map(|version| {
+            (
+                text.to_vec(),
+                QrEncodeOptions {
+                    min_version: version,
+                    max_version: version,
+                    ..DEFAULT
+                },
+            )
+        })
+    });
+
+    segmented_texts()
+        .into_iter()
+        .map(|text| (text, DEFAULT))
+        .chain(classed)
+        .flat_map(|(text, options)| {
+            LEVELS.iter().flat_map(move |&error_correction| {
+                [false, true].map(|kanji| {
+                    (
+                        text.clone(),
+                        QrEncodeOptions {
+                            error_correction,
+                            kanji,
+                            ..options
+                        },
+                    )
+                })
+            })
+        })
+        .collect()
+}
+
+fn fuzz() -> Vec<Case> {
+    (1..=64)
+        .flat_map(|seed| {
+            [false, true].map(|kanji| {
+                (
+                    fuzzed(seed),
+                    QrEncodeOptions {
+                        error_correction: LEVELS[random(seed, 1 << 40) % 4],
+                        kanji,
+                        ..DEFAULT
+                    },
+                )
+            })
+        })
+        .collect()
+}
+
+fn fuzzed(seed: u64) -> Vec<u8> {
+    let groups = if seed.is_multiple_of(2) {
+        MIXED
+    } else {
+        ELIGIBLE
+    };
+    let length = random(seed, 1 << 41) % 2000 + 1;
+    let block = random(seed, 1 << 42) % 12 + 1;
+
+    (0..length)
+        .map(|index| {
+            let group: Vec<char> = groups[random(seed, (1 << 32) + (index / block) as u64) % 4]
+                .chars()
+                .collect();
+
+            group[random(seed, index as u64) % group.len()]
+        })
+        .collect::<String>()
+        .into_bytes()
+}
+
+fn random(seed: u64, index: u64) -> usize {
+    xorshift(xorshift(
+        (seed << 48 ^ index).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1,
+    )) as usize
+}
+
+fn xorshift(state: u64) -> u64 {
+    let state = state ^ (state << 13);
+    let state = state ^ (state >> 7);
+
+    state ^ (state << 17)
+}
+
+fn segmented_eci() -> Vec<Case> {
+    segmented_texts()
+        .into_iter()
+        .flat_map(|text| [3, 26].map(|eci| (text.clone(), QrEncodeOptions { eci, ..DEFAULT })))
+        .collect()
+}
+
+fn speed() -> Vec<Case> {
+    [auto(), unboosted(), masks(), eci(), unboosted_eci()]
+        .into_iter()
+        .flatten()
+        .filter(|(_, options)| options.mode == 0)
+        .chain(segmented_texts().into_iter().map(|text| (text, DEFAULT)))
+        .map(|(text, options)| {
+            (
+                text,
+                QrEncodeOptions {
+                    optimize_for: 1,
+                    ..options
+                },
+            )
+        })
+        .collect()
+}
+
 fn capacity(mode: u8, error_correction: u8, version: u8) -> usize {
     let options = QrEncodeOptions {
         error_correction,
@@ -349,7 +517,7 @@ fn row((data, options): &Case) -> String {
         .collect();
 
     format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
         hex(data),
         options.mode,
         options.error_correction,
@@ -364,8 +532,26 @@ fn row((data, options): &Case) -> String {
         result.version,
         result.error_correction,
         result.mask,
+        described(data, options, &result),
         hex(&packed),
     )
+}
+
+fn described(data: &[u8], options: &QrEncodeOptions, result: &QrEncodeResult) -> String {
+    match result.status {
+        0 => segments(data, options, result.version).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+    .iter()
+    .map(|segment| match segment.mode() {
+        QrSegmentMode::Eci => format!("E{}", options.eci),
+        QrSegmentMode::Numeric => format!("N{}", segment.num_chars()),
+        QrSegmentMode::Alphanumeric => format!("A{}", segment.num_chars()),
+        QrSegmentMode::Byte => format!("B{}", segment.num_chars()),
+        QrSegmentMode::Kanji => format!("K{}", segment.num_chars()),
+    })
+    .collect::<Vec<_>>()
+    .join(",")
 }
 
 fn hex(bytes: &[u8]) -> String {

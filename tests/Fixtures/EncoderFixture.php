@@ -79,7 +79,7 @@ readonly class EncoderFixture
 
     protected static function parse(string $line, int $index): self
     {
-        [$data, $mode, $errorCorrection, $minVersion, $maxVersion, $mask, $boost, $kanji, $optimizeFor, $eci, $status, $version, $outErrorCorrection, $outMask, $modules] = explode("\t", $line);
+        [$data, $mode, $errorCorrection, $minVersion, $maxVersion, $mask, $boost, $kanji, $optimizeFor, $eci, $status, $version, $outErrorCorrection, $outMask, , $modules] = explode("\t", $line);
 
         $options = [
             'errorCorrection' => ErrorCorrection::from((int) $errorCorrection),
