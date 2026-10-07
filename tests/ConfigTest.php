@@ -89,9 +89,10 @@ class ConfigTest extends TestCase
         $this->assertSame($expected, Config::fromEnvironment()->optimizeFor);
     }
 
-    public function testItRejectsAnUnknownOptimization(): void
+    #[DataProvider('unknownOptimizations')]
+    public function testItRejectsAnUnknownOptimization(string $value): void
     {
-        putenv('QRCODE_OPTIMIZE_FOR=smallest');
+        putenv("QRCODE_OPTIMIZE_FOR={$value}");
 
         $this->expectException(ValueError::class);
 
@@ -108,6 +109,18 @@ class ConfigTest extends TestCase
             'speed' => ['speed', Optimize::Speed],
             'SPEED' => ['SPEED', Optimize::Speed],
             'Size' => ['Size', Optimize::Size],
+            'empty' => ['', Optimize::Size],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unknownOptimizations(): array
+    {
+        return [
+            'smallest' => ['smallest'],
+            'zero' => ['0'],
         ];
     }
 

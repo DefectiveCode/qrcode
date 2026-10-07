@@ -60,6 +60,11 @@ class SegmentTest extends TestCase
         $this->assertStringStartsWith('0100', $segments[1]->encode(1));
     }
 
+    public function testItUnwindsThousandsOfRunsWithoutRecursing(): void
+    {
+        $this->assertCount(1000, Segment::for(str_repeat('a1234567', 500), new EncodeOptions, 1));
+    }
+
     public function testItRejectsCharactersOutsideAForcedMode(): void
     {
         $this->expectException(InvalidData::class);
@@ -101,6 +106,9 @@ class SegmentTest extends TestCase
             'kanji between ascii runs' => ['Tokyo Tower 東京タワー 333m', [], 1, 'B12,K5,B5'],
             'kanji beside other non-ascii' => ['東京 café', [], 1, 'B12'],
             'utf-8 strictly cheaper' => ['a点b', [], 1, 'B5'],
+            'one kanji' => ['点', [], 1, 'K1'],
+            'one digit' => ['1', [], 1, 'N1'],
+            'kanji at the end' => ['abc点茗', [], 1, 'B3,K2'],
             'speed keeps one segment' => ['a1234567b', $speed, 1, 'B9'],
             'speed never uses kanji' => ['漢字テスト', $speed, 1, 'B15'],
             'pure kanji' => ['漢字テスト', [], 1, 'K5'],

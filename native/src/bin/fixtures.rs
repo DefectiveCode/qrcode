@@ -2,8 +2,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use qrcode::{QrEncodeOptions, QrEncodeResult, encode, kanji_value, segments};
-use qrcodegen::QrSegmentMode;
+use qrcode::{QrEncodeOptions, QrEncodeResult, describe, encode, kanji_value, segments};
 
 type Case = (Vec<u8>, QrEncodeOptions);
 
@@ -25,7 +24,7 @@ const TEXTS: [&[u8]; 6] = [
     b"",
 ];
 const UTF8: &str = "h\u{e9}llo w\u{f6}rld \u{2713}";
-const SEGMENTED: [&[u8]; 15] = [
+const SEGMENTED: [&[u8]; 17] = [
     b"AAAAAAa",
     b"a1234567b",
     b"a12345678b",
@@ -41,6 +40,8 @@ const SEGMENTED: [&[u8]; 15] = [
     b"\xff1234567890",
     b"https://defectivecode.com/orders/20261006123456",
     "Grüße 2026-10-06 ✓".as_bytes(),
+    "点".as_bytes(),
+    "abc点茗".as_bytes(),
 ];
 const CLASSED: [&[u8]; 2] = [b"a1234567b", b"a12345678b"];
 const MIXED: [&str; 4] = [
@@ -363,7 +364,7 @@ fn long_text() -> Vec<u8> {
 
 fn segmented() -> Vec<Case> {
     let classed = CLASSED.iter().flat_map(|&text| {
-        [10, 27].map(|version| {
+        [10, 27, 9, 26].map(|version| {
             (
                 text.to_vec(),
                 QrEncodeOptions {
@@ -538,20 +539,12 @@ fn row((data, options): &Case) -> String {
 }
 
 fn described(data: &[u8], options: &QrEncodeOptions, result: &QrEncodeResult) -> String {
-    match result.status {
+    let segments = match result.status {
         0 => segments(data, options, result.version).unwrap_or_default(),
         _ => Vec::new(),
-    }
-    .iter()
-    .map(|segment| match segment.mode() {
-        QrSegmentMode::Eci => format!("E{}", options.eci),
-        QrSegmentMode::Numeric => format!("N{}", segment.num_chars()),
-        QrSegmentMode::Alphanumeric => format!("A{}", segment.num_chars()),
-        QrSegmentMode::Byte => format!("B{}", segment.num_chars()),
-        QrSegmentMode::Kanji => format!("K{}", segment.num_chars()),
-    })
-    .collect::<Vec<_>>()
-    .join(",")
+    };
+
+    describe(&segments, options)
 }
 
 fn hex(bytes: &[u8]) -> String {

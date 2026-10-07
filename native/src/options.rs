@@ -184,20 +184,13 @@ mod tests {
     }
 
     fn described(data: &[u8], options: QrEncodeOptions, version: u8) -> String {
-        Options::try_from(&options)
-            .unwrap()
-            .segments(data, Version::new(version))
-            .unwrap()
-            .iter()
-            .map(|segment| match segment.mode() {
-                QrSegmentMode::Eci => format!("E{}", options.eci),
-                QrSegmentMode::Numeric => format!("N{}", segment.num_chars()),
-                QrSegmentMode::Alphanumeric => format!("A{}", segment.num_chars()),
-                QrSegmentMode::Byte => format!("B{}", segment.num_chars()),
-                QrSegmentMode::Kanji => format!("K{}", segment.num_chars()),
-            })
-            .collect::<Vec<_>>()
-            .join(",")
+        crate::describe(
+            &Options::try_from(&options)
+                .unwrap()
+                .segments(data, Version::new(version))
+                .unwrap(),
+            &options,
+        )
     }
 
     #[test]
@@ -227,7 +220,7 @@ mod tests {
             ..AUTO
         };
         let eci = QrEncodeOptions { eci: 26, ..AUTO };
-        let rows: [(&[u8], QrEncodeOptions, u8, &str); 21] = [
+        let rows: [(&[u8], QrEncodeOptions, u8, &str); 24] = [
             (b"AAAAAAa", AUTO, 1, "A6,B1"),
             (b"a1234567b", AUTO, 1, "B1,N7,B1"),
             (b"a1234567b", AUTO, 10, "B9"),
@@ -247,6 +240,9 @@ mod tests {
             ),
             ("東京 café".as_bytes(), AUTO, 1, "B12"),
             ("a点b".as_bytes(), AUTO, 1, "B5"),
+            ("点".as_bytes(), AUTO, 1, "K1"),
+            (b"1", AUTO, 1, "N1"),
+            ("abc点茗".as_bytes(), AUTO, 1, "B3,K2"),
             (b"a1234567b", speed, 1, "B9"),
             ("漢字テスト".as_bytes(), speed, 1, "B15"),
             ("漢字テスト".as_bytes(), AUTO, 1, "K5"),

@@ -18,7 +18,7 @@ readonly class Segmentation
         $characters = mb_str_split($data, 1, 'UTF-8');
         $costs = self::costs($characters);
         $utf8 = self::search($characters, $costs, $version, false);
-        $sjis = $kanji && self::eligible($characters) ? self::search($characters, $costs, $version, true) : null;
+        $sjis = $kanji && self::eligible($characters, $costs) ? self::search($characters, $costs, $version, true) : null;
         $cheapest = $sjis !== null && intdiv($sjis[0] + 5, 6) < intdiv($utf8[0] + 5, 6) ? $sjis : $utf8;
         $runs = $cheapest[1]?->all() ?? [];
         $ends = [...array_map(fn (Run $run) => $run->start, array_slice($runs, 1)), count($characters)];
@@ -28,28 +28,29 @@ readonly class Segmentation
 
     /**
      * @param  list<string>  $characters
-     * @return array<string, list<?int>>
+     * @return array<string, array<string, ?int>>
      */
     protected static function costs(array $characters): array
     {
         return collect($characters)
             ->unique()
-            ->mapWithKeys(fn (string $character) => [$character => array_map(fn (Mode $mode) => Segment::cost($mode, $character), self::MODES)])
+            ->mapWithKeys(fn (string $character) => [$character => collect(self::MODES)->mapWithKeys(fn (Mode $mode) => [$mode->name => Segment::cost($mode, $character)])->all()])
             ->all();
     }
 
     /**
      * @param  list<string>  $characters
+     * @param  array<string, array<string, ?int>>  $costs
      */
-    protected static function eligible(array $characters): bool
+    protected static function eligible(array $characters, array $costs): bool
     {
         return collect($characters)->contains(fn (string $character) => strlen($character) > 1)
-            && collect($characters)->unique()->every(fn (string $character) => strlen($character) === 1 || Segment::cost(Mode::Kanji, $character) !== null);
+            && collect($characters)->every(fn (string $character) => strlen($character) === 1 || $costs[$character][Mode::Kanji->name] !== null);
     }
 
     /**
      * @param  list<string>  $characters
-     * @param  array<string, list<?int>>  $costs
+     * @param  array<string, array<string, ?int>>  $costs
      * @return array{int, ?Run}
      */
     protected static function search(array $characters, array $costs, int $version, bool $kanji): array
@@ -65,7 +66,7 @@ readonly class Segmentation
 
     /**
      * @param  list<array{int, ?Run}>  $states
-     * @param  list<?int>  $costs
+     * @param  array<string, ?int>  $costs
      * @param  list<int>  $heads
      * @return list<array{int, ?Run}>
      */

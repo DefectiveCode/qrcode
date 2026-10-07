@@ -1,6 +1,7 @@
 import hashlib
 import sys
 from collections import Counter
+from functools import reduce
 from importlib.metadata import version
 from itertools import cycle, islice
 from pathlib import Path
@@ -130,9 +131,7 @@ def checked(data, mode, kanji, optimize_for, segments, ecl, version, mask, eci, 
 
 def split(data, segments):
     parts = [(part[0], int(part[1:])) for part in segments.split(',') if not part.startswith('E')]
-    offsets = [0]
-    for letter, count in parts:
-        offsets.append(offsets[-1] + width(data[offsets[-1]:], letter, count))
+    offsets = reduce(lambda offsets, part: [*offsets, offsets[-1] + width(data[offsets[-1]:], *part)], parts, [0])
 
     return [(letter, data[start:end]) for (letter, _), start, end in zip(parts, offsets, offsets[1:])]
 

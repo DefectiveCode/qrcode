@@ -39,7 +39,9 @@ class Config
 
     public static function fromEnvironment(): self
     {
-        return new self(optimizeFor: Optimize::from(strtolower((string) getenv('QRCODE_OPTIMIZE_FOR') ?: 'size')));
+        $optimizeFor = getenv('QRCODE_OPTIMIZE_FOR');
+
+        return new self(optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)));
     }
 
     public static function current(): self

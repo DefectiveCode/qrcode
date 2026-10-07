@@ -56,7 +56,7 @@ $fast = Encoders::make()->encode('Order 1234567890', new EncodeOptions(optimizeF
 Config::use(Config::current()->with(optimizeFor: Optimize::Speed));
 ```
 
-`Optimize::Size` runs the search. `Optimize::Speed` skips it and encodes the whole input in one segment, as Numeric if every byte is a digit, Alphanumeric if every byte is in that set, and Byte otherwise. It's the fastest, and sometimes one version larger. `EncodeOptions` takes `optimizeFor` from `Config::current()` unless you pass it, and `Config::fromEnvironment()` reads `QRCODE_OPTIMIZE_FOR=size|speed`, in any case. Unset means `size`, and any other value throws `ValueError`.
+`Optimize::Size` runs the search. `Optimize::Speed` skips it and encodes the whole input in one segment, as Numeric if every byte is a digit, Alphanumeric if every byte is in that set, and Byte otherwise. It's the fastest, and sometimes one version larger. `EncodeOptions` takes `optimizeFor` from `Config::current()` unless you pass it, and `Config::fromEnvironment()` reads `QRCODE_OPTIMIZE_FOR=size|speed`, in any case. Unset or empty means `size`, and any other value, `0` included, throws `ValueError`.
 
 The package never adds an ECI itself, so Byte segments carry the input's bytes unlabelled. Pass `eci: 26` to label them as UTF-8.
 
@@ -390,7 +390,7 @@ The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`, which both engin
 docker run --rm -v "$PWD":/app -w /app python:3.13-slim sh -c 'pip install --no-cache-dir segno==1.6.6 qrcode==8.2 && python tools/reference.py'
 ```
 
-`tools/reference.py` replays every encoded fixture row, and every mode and error correction level at all 40 versions, through segno 1.6.6 with its padding fix and python-qrcode 8.2, and stops on any disagreement. Both engines must match the version, error correction, mask and module hash of every row.
+`tools/reference.py` checks every mode and error correction level at all 40 versions, and every encoded fixture row except those under an ECI other than 26, ECI 26 rows with more than one data segment or a non-Byte one, and rows with no data or an empty forced-mode segment, which stay covered by engine parity only. Each row runs through segno 1.6.6 with its padding fix, and through python-qrcode 8.2 too when it has no Kanji or ECI, and the script stops on any disagreement. Both engines must match the version, error correction, mask and module hash of every row.
 
 Raster formats render with libvips when it loads (through `jcupitt/vips`, which needs `ffi.enable=1`), otherwise Imagick when the extension is loaded, otherwise GD, skipping any engine that can't write the format. When none of them can, `Renderers::for()` throws `UnsupportedFormat`. Pick an engine explicitly by registering it:
 

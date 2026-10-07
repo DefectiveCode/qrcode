@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Php;
 
+use Generator;
 use DefectiveCode\QrCode\Shared\Mode;
 
 readonly class Run
@@ -20,6 +21,16 @@ readonly class Run
      */
     public function all(): array
     {
-        return [...$this->previous?->all() ?? [], $this];
+        return array_reverse(iterator_to_array($this->chain(), false));
+    }
+
+    /**
+     * @return Generator<int, self>
+     */
+    protected function chain(): Generator
+    {
+        for ($run = $this; $run !== null; $run = $run->previous) {
+            yield $run;
+        }
     }
 }
