@@ -52,4 +52,39 @@ class InvalidPayload extends InvalidArgumentException
     {
         return new self('The EPC payload must be at most 331 bytes.');
     }
+
+    public static function url(string $url): self
+    {
+        return new self(sprintf('The URL "%s" must be a valid http or https URL.', $url));
+    }
+
+    public static function secret(): self
+    {
+        return new self('The one-time password secret must be uppercase base32 (A-Z, 2-7).');
+    }
+
+    public static function label(): self
+    {
+        return new self('The one-time password issuer and account must not contain a colon.');
+    }
+
+    public static function algorithm(string $algorithm): self
+    {
+        return new self(sprintf('The one-time password algorithm must be SHA1, SHA256 or SHA512 (%s).', $algorithm));
+    }
+
+    public static function digits(int $digits): self
+    {
+        return new self(sprintf('The one-time password must have 6 or 8 digits (%d).', $digits));
+    }
+
+    public static function period(int $period): self
+    {
+        return new self(sprintf('The one-time password period must be at least 1 second (%d).', $period));
+    }
+
+    public static function vpa(string $address): self
+    {
+        return new self(sprintf('The UPI address "%s" is not a valid VPA.', $address));
+    }
 }

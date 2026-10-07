@@ -62,7 +62,7 @@ readonly class BTC extends DataType
             return null;
         }
 
-        $query = static::query($matches[2]);
+        $query = static::parameters($matches[2]);
 
         return new static($matches[1], $query['amount'] ?? null, ['label' => $query['label'] ?? null, 'message' => $query['message'] ?? null, 'returnAddress' => $query['r'] ?? null]);
     }

@@ -11,12 +11,15 @@ use DefectiveCode\QrCode\DataTypes\BTC;
 use DefectiveCode\QrCode\DataTypes\EPC;
 use DefectiveCode\QrCode\DataTypes\Geo;
 use DefectiveCode\QrCode\DataTypes\SMS;
+use DefectiveCode\QrCode\DataTypes\Upi;
+use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\DataTypes\WiFi;
 use DefectiveCode\QrCode\DataTypes\Email;
 use DefectiveCode\QrCode\DataTypes\VCard;
 use DefectiveCode\QrCode\DataTypes\MeCard;
 use DefectiveCode\QrCode\DataTypes\Calendar;
 use DefectiveCode\QrCode\DataTypes\PhoneNumber;
+use DefectiveCode\QrCode\DataTypes\OneTimePassword;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Memo;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Note;
@@ -85,7 +88,10 @@ class DataTypesTest extends TestCase
             new SMS('555', 'hi'),
             new Geo(1, 2),
             new WiFi(['ssid' => 'Home', 'password' => 'p;w']),
+            new OneTimePassword('JBSWY3DPEHPK3PXP', 'alice@google.com', 'Example'),
+            new Upi('shop@okaxis', 'Shop', '10.50'),
             new BTC('btcaddress', 0.0034),
+            new Url('https://example.com/a?q=a%20b'),
         ])->each(fn ($type) => $this->assertEquals($type, DataTypes::detect((string) $type)));
 
         $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:anything?amount=x&r=y'));
@@ -103,6 +109,8 @@ class DataTypesTest extends TestCase
         $this->assertSame(StrictWiFi::class, DataTypes::named('wifi'));
         $this->assertInstanceOf(StrictWiFi::class, DataTypes::detect('WIFI:S:Home;;'));
         $this->assertInstanceOf(Greedy::class, DataTypes::detect('bitcoin:addr?'));
+        $this->assertInstanceOf(Greedy::class, DataTypes::detect('https://example.com'));
+        $this->assertInstanceOf(Url::class, DataTypes::detect('http://example.com'));
     }
 
     public function testOnlyEpcDeclaresAnEncodingAndErrorCorrection(): void

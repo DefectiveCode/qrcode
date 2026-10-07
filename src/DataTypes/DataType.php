@@ -36,11 +36,16 @@ abstract readonly class DataType implements Stringable
     /**
      * @return array<array-key, string>
      */
-    protected static function query(string $query): array
+    protected static function parameters(string $query): array
     {
         parse_str($query, $values);
 
         return array_filter($values, is_string(...));
+    }
+
+    protected static function uri(string $value): string
+    {
+        return str_replace('%40', '@', rawurlencode($value));
     }
 
     protected static function string(int|float|string|null $value): ?string
