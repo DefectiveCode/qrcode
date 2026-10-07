@@ -25,3 +25,5 @@ qr_encode_result qr_encode(
     uint8_t *modules,
     size_t modules_capacity
 );
+
+const char *qr_version(void);

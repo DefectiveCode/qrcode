@@ -47,6 +47,20 @@ class QrCodeServiceProviderTest extends TestCase
         $this->assertSame([EncoderDriver::Php, false], [Config::current()->encoder, Config::current()->typeLogos]);
     }
 
+    #[WithConfig('qrcode.library', '/opt/libqrcode.so', defer: false)]
+    #[WithConfig('qrcode.download', false, defer: false)]
+    #[WithConfig('qrcode.downloadUrl', 'https://mirror.example.com/qrcode/', defer: false)]
+    #[WithConfig('qrcode.downloadTimeout', 5, defer: false)]
+    public function testItMapsTheNativeLibrarySettingsOntoTheCoreConfig(): void
+    {
+        $this->assertSame(['/opt/libqrcode.so', false, 'https://mirror.example.com/qrcode/', 5], [Config::current()->library, Config::current()->download, Config::current()->downloadUrl, Config::current()->downloadTimeout]);
+    }
+
+    public function testItRegistersTheDownloadCommand(): void
+    {
+        $this->assertArrayHasKey('qrcode:download', Artisan::all());
+    }
+
     public function testTheConfigFileRejectsAFalsyButUnknownSetting(): void
     {
         putenv('QRCODE_OPTIMIZE_FOR=0');

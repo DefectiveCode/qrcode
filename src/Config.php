@@ -9,6 +9,7 @@ use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
+use DefectiveCode\QrCode\Shared\Native\Binary;
 use DefectiveCode\QrCode\Encoder\EncoderDriver;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
 use DefectiveCode\QrCode\Encoder\Render\EyeShape;
@@ -34,6 +35,10 @@ class Config
         public readonly array $modules = Modules::BUILT_IN,
         public readonly array $eyes = Eyes::BUILT_IN,
         public readonly bool $metadata = true,
+        public readonly ?string $library = null,
+        public readonly bool $download = true,
+        public readonly string $downloadUrl = Binary::URL,
+        public readonly int $downloadTimeout = 2,
     ) {
         $type = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class));
         /** @phpstan-ignore instanceof.alwaysTrue, booleanOr.alwaysTrue */
@@ -62,11 +67,14 @@ class Config
         $optimizeFor = getenv('QRCODE_OPTIMIZE_FOR');
         $encoder = getenv('QRCODE_ENCODER');
         $metadata = getenv('QRCODE_METADATA');
+        $download = getenv('QRCODE_DOWNLOAD');
 
         return new self(
             optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
             encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from(strtolower($encoder)),
             metadata: in_array($metadata, [false, ''], true) || (filter_var($metadata, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new ValueError(sprintf('"%s" is not a valid QRCODE_METADATA value.', $metadata))),
+            library: getenv('QRCODE_NATIVE_LIBRARY') ?: null,
+            download: (in_array($download, [false, ''], true) || (filter_var($download, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new ValueError(sprintf('"%s" is not a valid QRCODE_DOWNLOAD value.', $download)))) && getenv('COMPOSER_DEV_MODE') === false,
         );
     }
 

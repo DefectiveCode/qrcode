@@ -12,4 +12,9 @@ class NativeLibraryUnavailable extends RuntimeException
     {
         return new self(sprintf('The native QR code library at [%s] cannot be loaded over FFI.', $path));
     }
+
+    public static function version(string $path, string $found, ?string $expected): self
+    {
+        return new self(sprintf('The native QR code library at [%s] is version [%s], not [%s].', $path, $found, $expected));
+    }
 }

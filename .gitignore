@@ -11,3 +11,6 @@ node_modules
 !/native/Cargo.lock
 /native/target
 /gallery
+/bin/*
+!/bin/.gitkeep
+.env

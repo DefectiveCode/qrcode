@@ -19,21 +19,20 @@ class EncodersTest extends TestCase
     protected function tearDown(): void
     {
         putenv('QRCODE_ENCODER');
-        putenv('QRCODE_NATIVE_LIBRARY');
 
         parent::tearDown();
     }
 
     public function testItMakesThePhpEncoderWhenForced(): void
     {
-        $this->environment('QRCODE_ENCODER=php');
+        $this->configure(EncoderDriver::Php);
 
         $this->assertInstanceOf(PhpEncoder::class, Encoders::make());
     }
 
     public function testItThrowsWhenTheNativeLibraryIsMissing(): void
     {
-        $this->environment('QRCODE_ENCODER=native', 'QRCODE_NATIVE_LIBRARY=/missing/libqrcode.so');
+        $this->configure(EncoderDriver::Native, '/missing/libqrcode.so');
 
         $this->expectException(NativeLibraryUnavailable::class);
 
@@ -42,23 +41,23 @@ class EncodersTest extends TestCase
 
     public function testItFallsBackToPhpWhenTheNativeLibraryIsMissing(): void
     {
-        $this->environment('QRCODE_ENCODER=auto', 'QRCODE_NATIVE_LIBRARY=/missing/libqrcode.so');
+        $this->configure(EncoderDriver::Auto, '/missing/libqrcode.so');
 
         $this->assertInstanceOf(PhpEncoder::class, Encoders::make());
     }
 
     public function testItFallsBackToPhpWhenTheNativeLibraryCannotLoad(): void
     {
-        $this->environment('QRCODE_ENCODER=auto', 'QRCODE_NATIVE_LIBRARY='.__FILE__);
+        $this->configure(EncoderDriver::Auto, __FILE__);
 
         $this->assertInstanceOf(PhpEncoder::class, Encoders::make());
     }
 
     public function testItFollowsTheCurrentConfigOverTheEnvironment(): void
     {
-        $this->environment('QRCODE_ENCODER=native', 'QRCODE_NATIVE_LIBRARY=/missing/libqrcode.so');
+        putenv('QRCODE_ENCODER=native');
 
-        Config::use(Config::current()->with(encoder: EncoderDriver::Php));
+        Config::use(Config::fromEnvironment()->with(encoder: EncoderDriver::Php));
 
         $this->assertInstanceOf(PhpEncoder::class, Encoders::make());
     }
@@ -66,7 +65,7 @@ class EncodersTest extends TestCase
     #[Group('native')]
     public function testItSurfacesTheFfiExceptionWhenForced(): void
     {
-        $this->environment('QRCODE_ENCODER=native', 'QRCODE_NATIVE_LIBRARY='.__FILE__);
+        $this->configure(EncoderDriver::Native, __FILE__);
 
         $this->expectException(Exception::class);
 
@@ -76,7 +75,7 @@ class EncodersTest extends TestCase
     #[Group('native')]
     public function testItMakesTheNativeEncoderWhenForced(): void
     {
-        $this->environment('QRCODE_ENCODER=native');
+        $this->configure(EncoderDriver::Native);
 
         $this->assertInstanceOf(NativeEncoder::class, Encoders::make());
     }
@@ -84,15 +83,13 @@ class EncodersTest extends TestCase
     #[Group('native')]
     public function testItPrefersTheNativeEncoderWhenLoadable(): void
     {
-        $this->environment('QRCODE_ENCODER=auto');
+        $this->configure(EncoderDriver::Auto);
 
         $this->assertInstanceOf(NativeEncoder::class, Encoders::make());
     }
 
-    protected function environment(string ...$settings): void
+    protected function configure(EncoderDriver $encoder, ?string $library = null): void
     {
-        array_map(putenv(...), $settings);
-
-        Config::use(Config::fromEnvironment());
+        Config::use(Config::current()->with(encoder: $encoder, library: $library));
     }
 }
