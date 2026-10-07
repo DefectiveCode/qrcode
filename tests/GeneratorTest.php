@@ -37,6 +37,7 @@ use DefectiveCode\QrCode\Encoder\Render\RoundedFrame;
 use DefectiveCode\QrCode\Encoder\Render\SquareModule;
 use DefectiveCode\QrCode\Encoder\Render\RoundedModule;
 use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
@@ -192,6 +193,7 @@ class GeneratorTest extends TestCase
      * @param  int<1, max>  $height
      */
     #[DataProvider('aspects')]
+    #[RunInSeparateProcess]
     public function testItSizesTheMergedLogoFromTheOutputWidth(int $width, int $height): void
     {
         $file = tempnam(sys_get_temp_dir(), 'qr');
