@@ -34,6 +34,21 @@ class SegmentTest extends TestCase
         $this->assertSame('1000'.'00000010'.'0110110011111'.'1101010101010', $segments[0]->encode(1));
     }
 
+    public function testItAgreesWithTheNativeKanjiTableOnEveryBmpCharacter(): void
+    {
+        $expected = collect(explode("\n", rtrim((string) file_get_contents(__DIR__.'/../../Fixtures/kanji.tsv'), "\n")))
+            ->skip(1)
+            ->map(fn (string $line) => explode("\t", $line))
+            ->mapWithKeys(fn (array $row) => [(int) hexdec($row[0]) => (int) $row[1]]);
+        $actual = collect(range(0, 0xFFFF))
+            ->reject(fn (int $codePoint) => $codePoint >= 0xD800 && $codePoint <= 0xDFFF)
+            ->map(fn (int $codePoint) => mb_chr($codePoint, 'UTF-8'))
+            ->filter(fn (string $character) => Segment::cost(Mode::Kanji, $character) !== null)
+            ->map(fn (string $character) => (int) bindec(substr(Segment::for($character, new EncodeOptions(mode: Mode::Kanji))[0]->encode(1), -13)));
+
+        $this->assertSame($expected->all(), $actual->all());
+    }
+
     public function testItPrependsTheEciDesignator(): void
     {
         $segments = Segment::for('é', new EncodeOptions(eci: 26));

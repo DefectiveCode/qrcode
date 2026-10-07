@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use qrcode::{QrEncodeOptions, encode};
+use qrcode::{QrEncodeOptions, encode, kanji_value};
 
 type Case = (Vec<u8>, QrEncodeOptions);
 
@@ -43,7 +43,19 @@ fn main() -> io::Result<()> {
     fs::write(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/Fixtures/encoder.tsv"),
         format!("{HEADER}\n{rows}"),
+    )?;
+    fs::write(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/Fixtures/kanji.tsv"),
+        format!("code_point\tvalue\n{}", kanji_rows()),
     )
+}
+
+fn kanji_rows() -> String {
+    ('\0'..=char::MAX)
+        .filter_map(|character| {
+            kanji_value(character).map(|value| format!("{:04x}\t{value}\n", u32::from(character)))
+        })
+        .collect()
 }
 
 fn cases() -> Vec<Case> {

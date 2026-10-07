@@ -24,6 +24,22 @@ readonly class Segment
         return [...self::eci($options->eci), ...self::data($data, $options->mode)];
     }
 
+    public static function cost(Mode $mode, string $character): ?int
+    {
+        return match (true) {
+            $mode === Mode::Byte => strlen($character) * 48,
+            $mode === Mode::Alphanumeric && self::isAlphanumeric($character) => 33,
+            $mode === Mode::Numeric && self::isNumeric($character) => 20,
+            $mode === Mode::Kanji && self::kanjiCode($character) !== null => 78,
+            default => null,
+        };
+    }
+
+    public static function header(Mode $mode, int $version): int
+    {
+        return (4 + $mode->countBits($version)) * 6;
+    }
+
     public function fits(int $version): bool
     {
         return $this->characters < 1 << $this->countWidth($version);
@@ -111,11 +127,11 @@ readonly class Segment
         $characters = mb_check_encoding($data, 'UTF-8') ? mb_str_split($data, 1, 'UTF-8') : throw InvalidData::for(Mode::Kanji);
 
         return new self(0x8, Mode::Kanji, count($characters), collect($characters)
-            ->map(fn (string $character) => self::binary(self::kanjiValue($character), 13))
+            ->map(fn (string $character) => self::binary(self::kanjiCode($character) ?? throw InvalidData::for(Mode::Kanji), 13))
             ->implode(''));
     }
 
-    protected static function kanjiValue(string $character): int
+    protected static function kanjiCode(string $character): ?int
     {
         $encoded = (string) mb_convert_encoding($character, 'CP932', 'UTF-8');
         $code = self::roundTrips($character, $encoded) ? ord($encoded[0]) << 8 | ord($encoded[1]) : 0;
@@ -123,7 +139,7 @@ readonly class Segment
         return match (true) {
             $code >= 0x8140 && $code <= 0x9FFC => self::kanjiPack($code - 0x8140),
             $code >= 0xE040 && $code <= 0xEBBF => self::kanjiPack($code - 0xC140),
-            default => throw InvalidData::for(Mode::Kanji),
+            default => null,
         };
     }
 

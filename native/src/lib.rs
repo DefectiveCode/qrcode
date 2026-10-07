@@ -7,6 +7,8 @@ use std::slice;
 use options::Options;
 use qrcodegen::QrCode;
 
+pub use kanji::value as kanji_value;
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct QrEncodeOptions {
