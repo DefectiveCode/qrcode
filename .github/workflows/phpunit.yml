@@ -74,6 +74,7 @@ jobs:
         run: composer test -- --order-by random
 
       - name: BC conformance (PHP encoder)
+        if: ${{ !cancelled() }}
         run: composer test -- --group compatibility
         env:
           QRCODE_ENCODER: php
