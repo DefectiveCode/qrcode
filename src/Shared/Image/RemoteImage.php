@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Shared\Image;
 
+use CurlHandle;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 
 class RemoteImage
 {
     protected const float TIMEOUT = 5.0;
+
+    protected const array EMBEDDING = [
+        "\0\0\0\0\0\0\0\0\0\0\0\0",
+        "\0\0\0\0\0\0\0\0\0\0\xff\xff",
+        "\0\0\0\0\0\0\0\0\xff\xff\0\0",
+        "\0\x64\xff\x9b\0\0\0\0\0\0\0\0",
+    ];
 
     public static function fetch(string $url): string
     {
@@ -21,12 +29,21 @@ class RemoteImage
             throw InvalidImage::remote($url);
         }
 
-        $bytes = @file_get_contents(static::pinned($scheme, $parts, $addresses[0]), false, stream_context_create([
-            'http' => ['follow_location' => 0, 'timeout' => static::TIMEOUT, 'header' => 'Host: '.$host.(isset($parts['port']) ? ":{$parts['port']}" : '')],
-            'ssl' => ['peer_name' => $host],
-        ]), 0, Bitmap::BYTES + 1);
+        $handle = curl_init($url) ?: throw InvalidImage::remote($url);
+        curl_setopt_array($handle, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROXY => '',
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_CONNECT_TO => ['::'.(filter_var($addresses[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? "[{$addresses[0]}]" : $addresses[0]).':'],
+            CURLOPT_TIMEOUT_MS => (int) (static::TIMEOUT * 1000),
+            CURLOPT_NOPROGRESS => false,
+            CURLOPT_XFERINFOFUNCTION => fn (CurlHandle $handle, int $total, int $received) => (int) ($received > Bitmap::BYTES),
+        ]);
+        $bytes = curl_exec($handle);
+        $status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
 
-        return $bytes === false || strlen($bytes) > Bitmap::BYTES || preg_match('#^HTTP/\S+ 2\d\d#', http_get_last_response_headers()[0] ?? '') !== 1 ? throw InvalidImage::remote($url) : $bytes;
+        return ! is_string($bytes) || strlen($bytes) > Bitmap::BYTES || $status < 200 || $status > 299 ? throw InvalidImage::remote($url) : $bytes;
     }
 
     /**
@@ -41,16 +58,13 @@ class RemoteImage
 
     protected static function allowed(string $address): bool
     {
-        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
-    }
+        $packed = (string) inet_pton($address);
+        $embedded = strlen($packed) === 16 && in_array(substr($packed, 0, 12), static::EMBEDDING, true) ? (string) inet_ntop(substr($packed, 12)) : null;
 
-    /**
-     * @param  array{host?: string, port?: int, path?: string, query?: string}  $parts
-     */
-    protected static function pinned(string $scheme, array $parts, string $address): string
-    {
-        $host = filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? "[{$address}]" : $address;
-
-        return "{$scheme}://{$host}".(isset($parts['port']) ? ":{$parts['port']}" : '').($parts['path'] ?? '/').(isset($parts['query']) ? "?{$parts['query']}" : '');
+        return match (true) {
+            str_starts_with($packed, "\0\x64\xff\x9b\0\x01") => false,
+            $embedded !== null => static::allowed($embedded),
+            default => filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false,
+        };
     }
 }

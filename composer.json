@@ -21,6 +21,7 @@
   ],
   "require": {
     "php": ">=8.5",
+    "ext-curl": "*",
     "ext-iconv": "*",
     "ext-mbstring": "*",
     "illuminate/collections": "^13.0"
