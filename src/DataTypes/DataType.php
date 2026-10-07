@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\DataTypes;
+
+use Stringable;
+use DefectiveCode\QrCode\Encoder\Render\Logo;
+use DefectiveCode\QrCode\Shared\ErrorCorrection;
+
+abstract readonly class DataType implements Stringable
+{
+    abstract public static function parse(string $payload): ?self;
+
+    public static function encoding(): ?string
+    {
+        return null;
+    }
+
+    public static function errorCorrection(): ?ErrorCorrection
+    {
+        return null;
+    }
+
+    public function logo(): ?Logo
+    {
+        return null;
+    }
+
+    protected function with(string $field, mixed $value): static
+    {
+        /** @phpstan-ignore new.static */
+        return new static(...[...get_object_vars($this), $field => $value]);
+    }
+
+    protected static function string(int|float|string|null $value): ?string
+    {
+        return $value === null ? null : (string) $value;
+    }
+}

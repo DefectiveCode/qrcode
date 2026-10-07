@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode;
+
+use DefectiveCode\QrCode\DataTypes\DataType;
+
+class DataTypes
+{
+    public const array TYPES = [];
+
+    public const array CATCH_ALL = ['btc', 'url'];
+
+    /**
+     * @return class-string<DataType>|null
+     */
+    public static function named(string $name): ?string
+    {
+        return Config::current()->dataTypes[strtolower($name)] ?? null;
+    }
+
+    /**
+     * @param  class-string<DataType>  $class
+     */
+    public static function register(string $name, string $class): void
+    {
+        Config::use(Config::current()->with(dataTypes: [...Config::current()->dataTypes, strtolower($name) => $class]));
+    }
+
+    public static function detect(string $text): ?DataType
+    {
+        $types = Config::current()->dataTypes;
+        $order = [...array_diff(array_keys(self::TYPES), self::CATCH_ALL), ...array_keys(array_diff_key($types, self::TYPES)), ...self::CATCH_ALL];
+
+        return collect($order)->lazy()->filter(fn (string $name) => isset($types[$name]))->map(fn (string $name) => $types[$name]::parse($text))->filter()->first();
+    }
+}
