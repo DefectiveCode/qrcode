@@ -46,6 +46,10 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
         working-directory: native
 
+      - name: Cargo test
+        run: cargo test
+        working-directory: native
+
       - name: Install PHP dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 

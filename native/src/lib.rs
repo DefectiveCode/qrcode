@@ -1,11 +1,12 @@
 mod kanji;
 mod options;
+mod segmentation;
 
 use std::ffi::c_char;
 use std::slice;
 
 use options::Options;
-use qrcodegen::QrCode;
+use qrcodegen::{QrCode, QrSegment, Version};
 
 pub use kanji::value as kanji_value;
 
@@ -74,6 +75,14 @@ pub fn encode(data: &[u8], options: &QrEncodeOptions, modules: &mut [u8]) -> QrE
         .and_then(|options| options.encode(data))
         .and_then(|qr| write_into(&qr, modules))
         .unwrap_or_else(QrEncodeResult::from)
+}
+
+pub fn segments(
+    data: &[u8],
+    options: &QrEncodeOptions,
+    version: u8,
+) -> Result<Vec<QrSegment>, Status> {
+    Options::try_from(options)?.segments(data, Version::new(version))
 }
 
 fn write_into(qr: &QrCode, modules: &mut [u8]) -> Result<QrEncodeResult, Status> {

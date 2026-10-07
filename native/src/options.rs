@@ -2,9 +2,11 @@ use std::str;
 
 use qrcodegen::{Mask, QrCode, QrCodeEcc, QrSegment, Version};
 
-use crate::{QrEncodeOptions, Status, kanji};
+use crate::{QrEncodeOptions, Status, kanji, segmentation};
 
 const MAX_LENGTH: usize = 7089;
+
+const CLASSES: [(u8, u8); 3] = [(1, 9), (10, 26), (27, 40)];
 
 const LEVELS: [QrCodeEcc; 4] = [
     QrCodeEcc::Low,
@@ -30,6 +32,14 @@ enum Mode {
     Kanji,
 }
 
+const OPTIMIZATIONS: [Optimize; 2] = [Optimize::Size, Optimize::Speed];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Optimize {
+    Size,
+    Speed,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     error_correction: QrCodeEcc,
@@ -38,6 +48,8 @@ pub struct Options {
     max_version: Version,
     mask: Option<Mask>,
     boost_error_correction: bool,
+    kanji: bool,
+    optimize_for: Optimize,
     eci: u32,
 }
 
@@ -48,7 +60,6 @@ impl TryFrom<&QrEncodeOptions> for Options {
         let in_range = (1..=40).contains(&options.min_version)
             && (options.min_version..=40).contains(&options.max_version)
             && (-1..=7).contains(&options.mask)
-            && options.optimize_for < 2
             && options.eci < 1_000_000;
 
         if !in_range {
@@ -66,6 +77,10 @@ impl TryFrom<&QrEncodeOptions> for Options {
             max_version: Version::new(options.max_version),
             mask: u8::try_from(options.mask).ok().map(Mask::new),
             boost_error_correction: options.boost_error_correction,
+            kanji: options.kanji,
+            optimize_for: *OPTIMIZATIONS
+                .get(usize::from(options.optimize_for))
+                .ok_or(Status::InvalidOptions)?,
             eci: options.eci,
         })
     }
@@ -77,29 +92,57 @@ impl Options {
             return Err(Status::DataTooLong);
         }
 
-        QrCode::encode_segments_advanced(
-            &self.segments(data)?,
+        CLASSES
+            .iter()
+            .map(|&(low, high)| {
+                (
+                    low.max(self.min_version.value()),
+                    high.min(self.max_version.value()),
+                )
+            })
+            .filter(|(min, max)| min <= max)
+            .find_map(|(min, max)| {
+                self.encode_within(data, Version::new(min), Version::new(max))
+                    .transpose()
+            })
+            .unwrap_or(Err(Status::DataTooLong))
+    }
+
+    fn encode_within(
+        &self,
+        data: &[u8],
+        min: Version,
+        max: Version,
+    ) -> Result<Option<QrCode>, Status> {
+        Ok(QrCode::encode_segments_advanced(
+            &self.segments(data, min)?,
             self.error_correction,
-            self.min_version,
-            self.max_version,
+            min,
+            max,
             self.mask,
             self.boost_error_correction,
         )
-        .map_err(|_| Status::DataTooLong)
+        .ok())
     }
 
-    fn segments(&self, data: &[u8]) -> Result<Vec<QrSegment>, Status> {
+    pub fn segments(&self, data: &[u8], version: Version) -> Result<Vec<QrSegment>, Status> {
         let eci = (self.eci != 0).then(|| QrSegment::make_eci(self.eci));
 
-        Ok(eci.into_iter().chain(self.data_segments(data)?).collect())
+        Ok(eci
+            .into_iter()
+            .chain(self.data_segments(data, version)?)
+            .collect())
     }
 
-    fn data_segments(&self, data: &[u8]) -> Result<Vec<QrSegment>, Status> {
+    fn data_segments(&self, data: &[u8], version: Version) -> Result<Vec<QrSegment>, Status> {
         match self.mode {
-            Mode::Auto => Ok(str::from_utf8(data).map_or_else(
-                |_| vec![QrSegment::make_bytes(data)],
-                QrSegment::make_segments,
-            )),
+            Mode::Auto => match str::from_utf8(data) {
+                Ok(text) if self.optimize_for == Optimize::Size && matches!(self.eci, 0 | 26) => {
+                    segmentation::segments(text, version, self.kanji && self.eci == 0)
+                }
+                Ok(text) => Ok(QrSegment::make_segments(text)),
+                Err(_) => Ok(vec![QrSegment::make_bytes(data)]),
+            },
             Mode::Numeric => {
                 text(data, QrSegment::is_numeric).map(|text| vec![QrSegment::make_numeric(text)])
             }
@@ -124,24 +167,44 @@ mod tests {
 
     use super::*;
 
+    const AUTO: QrEncodeOptions = QrEncodeOptions {
+        error_correction: 1,
+        mode: 0,
+        min_version: 1,
+        max_version: 40,
+        mask: -1,
+        boost_error_correction: true,
+        kanji: true,
+        optimize_for: 0,
+        eci: 0,
+    };
+
     fn options(mode: u8, eci: u32) -> Options {
-        Options::try_from(&QrEncodeOptions {
-            error_correction: 1,
-            mode,
-            min_version: 1,
-            max_version: 40,
-            mask: -1,
-            boost_error_correction: true,
-            kanji: true,
-            optimize_for: 0,
-            eci,
-        })
-        .unwrap()
+        Options::try_from(&QrEncodeOptions { mode, eci, ..AUTO }).unwrap()
+    }
+
+    fn described(data: &[u8], options: QrEncodeOptions, version: u8) -> String {
+        Options::try_from(&options)
+            .unwrap()
+            .segments(data, Version::new(version))
+            .unwrap()
+            .iter()
+            .map(|segment| match segment.mode() {
+                QrSegmentMode::Eci => format!("E{}", options.eci),
+                QrSegmentMode::Numeric => format!("N{}", segment.num_chars()),
+                QrSegmentMode::Alphanumeric => format!("A{}", segment.num_chars()),
+                QrSegmentMode::Byte => format!("B{}", segment.num_chars()),
+                QrSegmentMode::Kanji => format!("K{}", segment.num_chars()),
+            })
+            .collect::<Vec<_>>()
+            .join(",")
     }
 
     #[test]
     fn it_prepends_the_eci_designator() {
-        let segments = options(3, 26).segments("é".as_bytes()).unwrap();
+        let segments = options(3, 26)
+            .segments("é".as_bytes(), Version::new(1))
+            .unwrap();
         let bits: String = segments[0]
             .data()
             .iter()
@@ -154,43 +217,75 @@ mod tests {
     }
 
     #[test]
-    fn it_encodes_auto_mode_like_make_segments() {
-        let modes = ["8675309", "HELLO WORLD", "hello", ""].map(|text| {
-            options(0, 0)
-                .segments(text.as_bytes())
-                .unwrap()
-                .iter()
-                .map(QrSegment::mode)
-                .collect::<Vec<_>>()
-        });
+    fn it_splits_auto_mode_into_the_cheapest_segments_behind_its_gates() {
+        let speed = QrEncodeOptions {
+            optimize_for: 1,
+            ..AUTO
+        };
+        let without_kanji = QrEncodeOptions {
+            kanji: false,
+            ..AUTO
+        };
+        let eci = QrEncodeOptions { eci: 26, ..AUTO };
+        let rows: [(&[u8], QrEncodeOptions, u8, &str); 21] = [
+            (b"AAAAAAa", AUTO, 1, "A6,B1"),
+            (b"a1234567b", AUTO, 1, "B1,N7,B1"),
+            (b"a1234567b", AUTO, 10, "B9"),
+            (b"a12345678b", AUTO, 10, "B1,N8,B1"),
+            (b"a12345678b", AUTO, 27, "B10"),
+            (b"8675309", AUTO, 1, "N7"),
+            (b"HELLO WORLD", AUTO, 1, "A11"),
+            (b"https://defectivecode.com", AUTO, 1, "B25"),
+            (b"", AUTO, 1, ""),
+            ("点茗abc".as_bytes(), AUTO, 1, "K2,B3"),
+            ("点茗abc".as_bytes(), without_kanji, 1, "B9"),
+            (
+                "Tokyo Tower 東京タワー 333m".as_bytes(),
+                AUTO,
+                1,
+                "B12,K5,B5",
+            ),
+            ("東京 café".as_bytes(), AUTO, 1, "B12"),
+            ("a点b".as_bytes(), AUTO, 1, "B5"),
+            (b"a1234567b", speed, 1, "B9"),
+            ("漢字テスト".as_bytes(), speed, 1, "B15"),
+            ("漢字テスト".as_bytes(), AUTO, 1, "K5"),
+            ("漢字テスト".as_bytes(), eci, 1, "E26,B15"),
+            ("漢字テスト".as_bytes(), without_kanji, 1, "B15"),
+            (b"\xff1234567890", AUTO, 1, "B11"),
+            (b"\xff1234567890", AUTO, 27, "B11"),
+        ];
 
         assert_eq!(
-            modes,
-            [
-                vec![QrSegmentMode::Numeric],
-                vec![QrSegmentMode::Alphanumeric],
-                vec![QrSegmentMode::Byte],
-                vec![]
-            ]
+            rows.map(|(data, options, version, _)| described(data, options, version)),
+            rows.map(|(_, _, _, expected)| expected.to_string())
+        );
+    }
+
+    #[test]
+    fn it_keeps_single_mode_segments_for_other_ecis_and_forced_modes() {
+        assert_eq!(
+            described(b"a1234567b", QrEncodeOptions { eci: 3, ..AUTO }, 1),
+            "E3,B9"
         );
         assert_eq!(
-            options(0, 0).segments(&[0xff, 0x30]).unwrap()[0].num_chars(),
-            2
+            described(b"12345", QrEncodeOptions { mode: 3, ..AUTO }, 1),
+            "B5"
         );
     }
 
     #[test]
     fn it_rejects_characters_outside_a_forced_mode() {
         assert_eq!(
-            options(1, 0).segments(b"12a").err(),
+            options(1, 0).segments(b"12a", Version::new(1)).err(),
             Some(Status::InvalidData)
         );
         assert_eq!(
-            options(2, 0).segments(b"hello").err(),
+            options(2, 0).segments(b"hello", Version::new(1)).err(),
             Some(Status::InvalidData)
         );
         assert_eq!(
-            options(4, 0).segments(b"A").err(),
+            options(4, 0).segments(b"A", Version::new(1)).err(),
             Some(Status::InvalidData)
         );
     }
