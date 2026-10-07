@@ -56,7 +56,7 @@ readonly class Pix extends DataType
         $text = fn (int $id) => is_string($tags[$id] ?? null) ? $tags[$id] : null;
         $arguments = [$account['01'] ?? '', $text(59) ?? '', $text(60) ?? '', $text(54), $txid, $account['02'] ?? null];
 
-        return static::violation(...$arguments) === null && static::emvco(...$arguments)->tags === $tags ? new static(...$arguments) : null;
+        return static::violation(...$arguments) === null && collect(static::emvco(...$arguments)->tags)->sortKeys()->all() === collect($tags)->reject(fn (string|array $value, int|string $id) => $id === '01' && in_array($value, ['11', '12'], true))->sortKeys()->all() ? new static(...$arguments) : null;
     }
 
     public function __toString(): string

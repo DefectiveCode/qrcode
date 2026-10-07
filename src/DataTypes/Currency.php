@@ -109,7 +109,9 @@ enum Currency: string
      */
     protected static function base58(string $address, array $versions): bool
     {
-        return strlen($address) <= 35 && in_array(Base58::version($address), $versions, true);
+        $payload = strlen($address) <= 35 ? Base58::check($address) : null;
+
+        return $payload !== null && strlen($payload) === 21 && in_array(ord($payload[0]), $versions, true);
     }
 
     protected static function monero(string $address): bool

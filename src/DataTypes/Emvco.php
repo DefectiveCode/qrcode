@@ -75,18 +75,16 @@ readonly class Emvco extends DataType
         };
     }
 
-    /**
-     * @param  string|array<int|string, string>  $value
-     */
-    protected static function valid(int|string $id, string|array $value, bool $top): bool
+    protected static function valid(int|string $id, mixed $value, bool $top): bool
     {
         $named = is_int($id) ? $id >= 10 && $id <= 99 : preg_match('/^0\d$/D', $id) === 1;
 
         return match (true) {
             ! $named => false,
             is_string($value) => preg_match('/^[\x20-\x7E]{1,99}$/D', $value) === 1,
-            default => $top && preg_match(self::TEMPLATES, (string) $id) === 1 && $value !== [] && strlen(static::tlv($value)) <= 99
-                && collect($value)->every(fn (string $nested, int|string $key) => static::valid($key, $nested, false)),
+            ! is_array($value) || ! $top || preg_match(self::TEMPLATES, (string) $id) !== 1 || $value === [] => false,
+            /** @phpstan-ignore argument.type */
+            default => collect($value)->every(fn (mixed $nested, int|string $key) => static::valid($key, $nested, false)) && strlen(static::tlv($value)) <= 99,
         };
     }
 

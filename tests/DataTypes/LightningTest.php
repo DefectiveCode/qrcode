@@ -48,6 +48,7 @@ class LightningTest extends TestCase
     {
         $this->assertThrows(fn () => Lightning::invoice(substr(self::COFFEE, 0, -1).'q'), InvalidPayload::class, 'is not a valid BOLT11 invoice');
         $this->assertThrows(fn () => Lightning::invoice(self::COFFEE)->fallback('1RustyRX2oai4EYYDpQGWvEL62BBGqN9U'), InvalidPayload::class, 'The Bitcoin address');
+        $this->assertThrows(fn () => Lightning::invoice(self::COFFEE)->fallback('1Wh4bh'), InvalidPayload::class, 'The Bitcoin address');
 
         collect([
             'lightning:'.substr(self::COFFEE, 0, -1).'q',

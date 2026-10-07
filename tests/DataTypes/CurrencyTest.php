@@ -61,6 +61,8 @@ class CurrencyTest extends TestCase
         $this->assertTrue(Currency::Polygon->valid('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'));
         $this->assertFalse(Currency::Bitcoin->valid('LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9'));
         $this->assertFalse(Currency::Bitcoin->valid(str_repeat('1', 5000)));
+        $this->assertFalse(Currency::Bitcoin->valid('1Wh4bh'));
+        $this->assertFalse(Currency::Bitcoin->valid('17GuhfEA8T1Zvj872QAa'));
     }
 
     public function testItNormalisesBech32CashAddrAndEvmAddresses(): void

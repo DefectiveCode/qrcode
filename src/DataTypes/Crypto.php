@@ -138,7 +138,7 @@ readonly class Crypto extends DataType
             return null;
         }
 
-        $query = static::parameters($matches[4] ?? '');
+        $query = $currency->evm() ? static::parameters($matches[4] ?? '') : array_change_key_case(static::parameters($matches[4] ?? ''));
         $keys = $currency->keys();
 
         if (array_diff(array_keys($query), array_filter($keys)) !== []) {

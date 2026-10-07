@@ -13,6 +13,8 @@ readonly class EthereumToken extends DataType
 
     public const int DIGITS = 78;
 
+    public const string MAXIMUM = '115792089237316195423570985008687907853269984665640564039457584007913129639935';
+
     public string $token;
 
     public string $recipient;
@@ -72,12 +74,13 @@ readonly class EthereumToken extends DataType
     protected static function violation(string $token, string $recipient, string $amount, int $decimals, Currency $chain): ?InvalidPayload
     {
         $address = collect([$token, $recipient])->first(fn (string $address) => ! $chain->valid($address));
+        $atomic = static::atomic($amount, max(0, $decimals));
 
         return match (true) {
             ! $chain->evm() => InvalidPayload::chain($chain->name),
             $address !== null => InvalidPayload::address($chain->name, $address),
             $decimals < 0 || $decimals >= self::DIGITS => InvalidPayload::decimals($decimals),
-            ! static::fits($amount, $decimals, self::DIGITS - $decimals) => InvalidPayload::amount($amount, $decimals),
+            ! static::fits($amount, $decimals, self::DIGITS - $decimals) || (strlen($atomic) === self::DIGITS && strcmp($atomic, self::MAXIMUM) > 0) => InvalidPayload::amount($amount, $decimals),
             default => null,
         };
     }

@@ -90,6 +90,9 @@ class CryptoTest extends TestCase
     {
         $this->assertEquals(Crypto::bitcoin('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa')->amount('0.5'), DataTypes::detect((string) new BTC('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 0.5)));
         $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:btcaddress?'));
+        $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:1Wh4bh'));
+        $this->assertEquals(Crypto::bitcoin(self::SEGWIT)->amount('1'), DataTypes::detect('BITCOIN:'.self::SEGWIT.'?AMOUNT=1'));
+        $this->assertNull(Crypto::parse('ethereum:'.self::EIP55.'?VALUE=1'));
         $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:'.self::SEGWIT.'?lightning=lnbc1'));
         $this->assertEquals(Crypto::polygon(self::EIP55), DataTypes::detect('ethereum:'.self::EIP55.'@137'));
     }

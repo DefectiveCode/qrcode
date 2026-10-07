@@ -42,6 +42,7 @@ class PixTest extends TestCase
 
         $dynamic = (string) Emvco::tags(['00' => '01', '01' => '12', 26 => ['00' => 'br.gov.bcb.pix', '25' => 'pix.example.com/qr/v2/abc'], 52 => '0000', 53 => '986', 58 => 'BR', 59 => 'Fulano', 60 => 'BRASILIA', 62 => ['05' => '***']]);
 
+        $this->assertEquals(Pix::key('k', 'Fulano', 'BRASILIA'), DataTypes::detect((string) Emvco::tags(['00' => '01', '01' => '12', 26 => ['00' => Pix::GUI, '01' => 'k'], 52 => '0000', 53 => '986', 58 => 'BR', 59 => 'Fulano', 60 => 'BRASILIA', 62 => ['05' => '***']])));
         $this->assertNull(Pix::parse($dynamic));
         $this->assertInstanceOf(Emvco::class, DataTypes::detect($dynamic));
     }
