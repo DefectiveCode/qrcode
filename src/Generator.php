@@ -160,7 +160,7 @@ class Generator
 
     public function format(string $format): self
     {
-        Renderers::format($format);
+        Renderers::for($format);
 
         $this->format = $format;
 

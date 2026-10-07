@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests;
 
 use Closure;
+use ReflectionProperty;
 use InvalidArgumentException;
 use Illuminate\Support\HtmlString;
 use DefectiveCode\QrCode\Generator;
@@ -23,6 +24,7 @@ use DefectiveCode\QrCode\Encoder\Render\EyeFill;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
+use DefectiveCode\QrCode\Encoder\Render\Renderer;
 use DefectiveCode\QrCode\Encoder\Render\CircleEye;
 use DefectiveCode\QrCode\Encoder\Render\DotModule;
 use DefectiveCode\QrCode\Encoder\Render\ModuleEye;
@@ -38,6 +40,13 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
 class GeneratorTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        (new ReflectionProperty(Renderers::class, 'renderers'))->setValue(null, []);
+
+        parent::tearDown();
+    }
+
     /**
      * @param  Closure(Generator): Generator  $chain
      */
@@ -73,6 +82,19 @@ class GeneratorTest extends TestCase
     public function testItRendersEveryFormat(): void
     {
         $this->assertSame($this->render($this->encode('x'), $this->style(), 'png'), (string) (new Generator)->format('png')->generate('x'));
+    }
+
+    public function testItAcceptsARegisteredFormat(): void
+    {
+        Renderers::register('text', new class implements Renderer
+        {
+            public function render(Matrix $matrix, Style $style): string
+            {
+                return "version {$matrix->version} at {$style->size}";
+            }
+        });
+
+        $this->assertSame('version 1 at 100', (string) (new Generator)->format('text')->generate('x'));
     }
 
     public function testItAppliesTheChosenErrorCorrectionAndVersion(): void
