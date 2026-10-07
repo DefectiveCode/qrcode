@@ -7,7 +7,9 @@ namespace DefectiveCode\QrCode\Encoder\Render;
 use GdImage;
 use SimpleXMLElement;
 use Jcupitt\Vips\Image;
+use DefectiveCode\QrCode\Shared\Image\Vips;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Shared\Image\Images;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
@@ -32,7 +34,7 @@ readonly class Logo implements Paint
 
     public static function fromPath(string $path, float $scale = 0.2, int $padding = 1): self
     {
-        return self::fromBytes(Bitmap::read($path), $scale, $padding);
+        return self::fromBytes(Images::read($path), $scale, $padding);
     }
 
     public static function fromBytes(string $bytes, float $scale = 0.2, int $padding = 1): self
@@ -99,7 +101,7 @@ readonly class Logo implements Paint
 
     protected static function normalised(string $image, bool $svg): string
     {
-        return $svg ? self::scalable($image) : Bitmap::png(Bitmap::bounded(Bitmap::decode($image), self::SIZE));
+        return $svg ? self::scalable($image) : Bitmap::png(Bitmap::bounded(Bitmap::decode(Images::png($image, Images::LIMIT)), self::SIZE));
     }
 
     protected static function scalable(string $svg): string
@@ -146,6 +148,6 @@ readonly class Logo implements Paint
 
     protected static function vipsLoads(): bool
     {
-        return Renderers::vipsLoads();
+        return Vips::available();
     }
 }

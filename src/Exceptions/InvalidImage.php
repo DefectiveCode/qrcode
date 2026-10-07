@@ -10,7 +10,7 @@ class InvalidImage extends InvalidArgumentException
 {
     public static function format(): self
     {
-        return new self('The image must be PNG, JPEG, GIF or WebP.');
+        return new self('The image must be a raster image that an installed image engine can read.');
     }
 
     public static function size(int $width, int $height, int $maximum): self
