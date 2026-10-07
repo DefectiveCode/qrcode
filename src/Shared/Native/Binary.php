@@ -57,6 +57,7 @@ class Binary
 
         $temporary = (string) tempnam(dirname($path), 'qrcode');
         file_put_contents($temporary, $bytes);
+        chmod($temporary, 0644);
         rename($temporary, $path);
 
         return $path;
