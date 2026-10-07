@@ -117,4 +117,19 @@ class InvalidPayload extends InvalidArgumentException
     {
         return new self(sprintf('The token decimals must be 0 to 77 (%d).', $decimals));
     }
+
+    public static function emvco(): self
+    {
+        return new self('An EMVCo payload starts with tag 00, leaves tag 63 (the CRC) to be computed and stays within 512 characters.');
+    }
+
+    public static function tag(string $id): self
+    {
+        return new self(sprintf('The EMVCo tag %s needs a two-digit ID and 1 to 99 printable ASCII characters, nested only in a template.', $id));
+    }
+
+    public static function account(string $account): self
+    {
+        return new self(sprintf('The PromptPay account "%s" must be a 10-digit mobile number starting with 0 or a 13-digit national or tax ID.', $account));
+    }
 }
