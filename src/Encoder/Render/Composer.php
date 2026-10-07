@@ -87,7 +87,7 @@ class Composer
             return;
         }
 
-        $limit = self::SCAN_LIMITS[$style->module::class] ?? null;
+        $limit = $style->mandatedLogo ? null : self::SCAN_LIMITS[$style->module::class] ?? null;
 
         if ($limit !== null && $matrix->version > $limit) {
             throw ScanLimitExceeded::shape($style->module, $matrix->version, $limit);
@@ -97,11 +97,11 @@ class Composer
             return;
         }
 
-        if ($matrix->errorCorrection !== ErrorCorrection::High) {
+        if (! $style->mandatedLogo && $matrix->errorCorrection !== ErrorCorrection::High) {
             throw ScanLimitExceeded::logoErrorCorrection($matrix->errorCorrection);
         }
 
-        $logoLimit = self::LOGO_SCAN_LIMITS[$style->module::class] ?? null;
+        $logoLimit = $style->mandatedLogo ? null : self::LOGO_SCAN_LIMITS[$style->module::class] ?? null;
 
         if ($logoLimit !== null && $matrix->version > $logoLimit) {
             throw ScanLimitExceeded::logoShape($style->module, $matrix->version, $logoLimit);
