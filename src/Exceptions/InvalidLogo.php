@@ -33,4 +33,9 @@ class InvalidLogo extends InvalidArgumentException
     {
         return new self(sprintf('The logo knock-out covers %s modules, which error correction cannot restore. Use a smaller logo scale or padding, or encode at a higher version.', $type->name));
     }
+
+    public static function percentage(): self
+    {
+        return new self('$percentage must be less than 1');
+    }
 }

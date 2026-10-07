@@ -75,7 +75,7 @@ class Renderers
             ?? throw UnsupportedFormat::anywhere($format);
     }
 
-    protected static function format(string $format): Format
+    public static function format(string $format): Format
     {
         return match ($format) {
             'svg' => new Svg,

@@ -27,4 +27,9 @@ class InvalidGradient extends InvalidArgumentException
     {
         return new self(sprintf('A radial gradient needs a centre within 1000 of the box and a radius from 0.001 to 10000 (%g, %g, %g).', $centerX, $centerY, $radius));
     }
+
+    public static function type(string $type): self
+    {
+        return new self(sprintf('The gradient type must be vertical, horizontal, diagonal, inverse_diagonal or radial (%s).', $type));
+    }
 }

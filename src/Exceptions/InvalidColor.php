@@ -18,4 +18,9 @@ class InvalidColor extends InvalidArgumentException
     {
         return new self(sprintf('The hex color must be #rgb, #rrggbb or #rrggbbaa (%s).', $hex));
     }
+
+    public static function alpha(int $alpha): self
+    {
+        return new self(sprintf('The alpha must be from 0 to 100 (%d).', $alpha));
+    }
 }

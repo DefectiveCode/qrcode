@@ -1,0 +1,230 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Tests;
+
+use Closure;
+use InvalidArgumentException;
+use Illuminate\Support\HtmlString;
+use DefectiveCode\QrCode\Generator;
+use DefectiveCode\QrCode\Shared\Mode;
+use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Encoder\Encoders;
+use DefectiveCode\QrCode\Encoder\Render\Eye;
+use DefectiveCode\QrCode\Encoder\Render\Fill;
+use DefectiveCode\QrCode\Encoder\Render\Stop;
+use DefectiveCode\QrCode\Encoder\Render\Color;
+use DefectiveCode\QrCode\Encoder\Render\Style;
+use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
+use DefectiveCode\QrCode\Tests\Fixtures\Raster;
+use DefectiveCode\QrCode\Encoder\Render\EyeFill;
+use DefectiveCode\QrCode\Exceptions\InvalidData;
+use DefectiveCode\QrCode\Exceptions\InvalidLogo;
+use DefectiveCode\QrCode\Shared\ErrorCorrection;
+use DefectiveCode\QrCode\Encoder\Render\CircleEye;
+use DefectiveCode\QrCode\Encoder\Render\DotModule;
+use DefectiveCode\QrCode\Encoder\Render\ModuleEye;
+use DefectiveCode\QrCode\Encoder\Render\Renderers;
+use DefectiveCode\QrCode\Encoder\Render\LeafModule;
+use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
+use DefectiveCode\QrCode\Encoder\Render\RoundedFrame;
+use DefectiveCode\QrCode\Encoder\Render\SquareModule;
+use DefectiveCode\QrCode\Encoder\Render\RoundedModule;
+use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
+use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
+use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
+
+class GeneratorTest extends TestCase
+{
+    /**
+     * @param  Closure(Generator): Generator  $chain
+     */
+    #[DataProvider('mappings')]
+    public function testEachSetterRendersLikeTheObjectApi(Closure $chain, Style $style): void
+    {
+        $this->assertSame($this->render($this->encode('x'), $style), (string) $chain(new Generator)->generate('x'));
+    }
+
+    /**
+     * @param  Closure(Generator): mixed  $call
+     * @param  class-string<InvalidArgumentException>  $exception
+     */
+    #[DataProvider('invalid')]
+    public function testItRejectsInvalidArgumentsWhenTheyAreGiven(Closure $call, string $exception, string $message): void
+    {
+        $this->expectException($exception);
+        $this->expectExceptionMessage($message);
+
+        $call(new Generator);
+    }
+
+    public function testItDefersTheContrastCheckToGenerate(): void
+    {
+        $generator = (new Generator)->color(255, 255, 255)->backgroundColor(255, 255, 255);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/contrast/');
+
+        $generator->generate('x');
+    }
+
+    public function testItRendersEveryFormat(): void
+    {
+        $this->assertSame($this->render($this->encode('x'), $this->style(), 'png'), (string) (new Generator)->format('png')->generate('x'));
+    }
+
+    public function testItAppliesTheChosenErrorCorrectionAndVersion(): void
+    {
+        $this->assertSame($this->render($this->encode('x', new EncodeOptions(ErrorCorrection::High, version: 5)), $this->style()), (string) (new Generator)->errorCorrection('h')->version(5)->generate('x'));
+    }
+
+    public function testItReturnsAnHtmlStringOrWritesTheFile(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'qr');
+        $expected = $this->render($this->encode('x'), $this->style());
+
+        $this->assertInstanceOf(HtmlString::class, (new Generator)->generate('x'));
+        $this->assertNull((new Generator)->generate('x', $file));
+        $this->assertSame($expected, file_get_contents($file));
+
+        unlink($file);
+    }
+
+    public function testItReturnsAStringWithoutLaravel(): void
+    {
+        exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__DIR__.'/Fixtures/standalone.php'), $output, $status);
+
+        $this->assertSame(0, $status);
+        $this->assertSame(['type' => 'string', 'laravel' => []], json_decode(implode($output), true));
+    }
+
+    /**
+     * @param  Closure(Generator): Generator  $chain
+     */
+    #[DataProvider('encodings')]
+    public function testItTranscodesToTheEncoding(Closure $chain, string $text, string $data, EncodeOptions $options): void
+    {
+        $this->assertSame($this->render($this->encode($data, $options), $this->style()), (string) $chain(new Generator)->generate($text));
+    }
+
+    public function testItRefusesTextOutsideTheEncoding(): void
+    {
+        $this->expectException(InvalidData::class);
+        $this->expectExceptionMessage("The data cannot be encoded in ISO-8859-1. Call encoding('UTF-8') to encode any text.");
+
+        (new Generator)->generate('✓');
+    }
+
+    public function testALogoRaisesTheErrorCorrectionToHighAndGrowsToTheSmallestVersionThatComposes(): void
+    {
+        $logo = Raster::picture('logo');
+
+        $this->assertSame((string) (new Generator)->errorCorrection('H')->version(2)->mergeString($logo)->generate('hi'), (string) (new Generator)->mergeString($logo)->generate('hi'));
+        $this->expectException(InvalidLogo::class);
+
+        (new Generator)->errorCorrection('H')->version(1)->mergeString($logo)->generate('hi');
+    }
+
+    public function testALogoKeepsTheCallersLowerErrorCorrection(): void
+    {
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage('Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::Low given).');
+
+        (new Generator)->errorCorrection('L')->mergeString(Raster::picture('logo'))->generate(str_repeat('a', 32));
+    }
+
+    public function testALogoAboveTheShapeCapThrowsFromTheNaturalVersion(): void
+    {
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage('DotModule with a logo scans reliably on iPhone cameras up to version 11 (version 15 given).');
+
+        (new Generator)->style('dot')->mergeString(Raster::picture('logo'))->generate(str_repeat('a', 200));
+    }
+
+    public function testTheWorstGrowthStaysFast(): void
+    {
+        $start = hrtime(true);
+
+        (new Generator)->format('png')->size(300)->mergeString(Raster::picture('logo'), .4)->generate('hello');
+
+        $this->assertLessThan(5.0, (hrtime(true) - $start) / 1e9);
+    }
+
+    /**
+     * @return array<string, array{Closure(Generator): Generator, Style}>
+     */
+    public static function mappings(): array
+    {
+        $stops = [new Stop(0, new Color(0, 0, 0)), new Stop(1, new Color(0, 0, 255))];
+        $gradient = fn (string $type) => fn (Generator $generator) => $generator->color(255, 0, 0)->gradient('0', '0', '0', 0, 0, 255.0, $type);
+        $shaped = fn (ModuleShape $module) => new Style(100, 0, $module, new ModuleEye($module));
+
+        return [
+            'size and margin' => [fn (Generator $generator) => $generator->size(200)->margin(2), new Style(200, 2, eye: new ModuleEye(new SquareModule))],
+            'colour with alpha' => [fn (Generator $generator) => $generator->color(30, 64, 175, 90), self::style(new Fill(new Color(30, 64, 175, 230)))],
+            'background colour' => [fn (Generator $generator) => $generator->backgroundColor(250, 250, 200, 100), self::style(new Fill(background: new Color(250, 250, 200)))],
+            'eye colours' => [fn (Generator $generator) => $generator->eyeColor(1, 255, 0, 0, 0, 0, 255)->eyeColor(2, 0, 128, 0), self::style(new Fill(topRight: new EyeFill(new Color(255, 0, 0), new Color(0, 0, 255)), bottomLeft: new EyeFill(new Color(0, 128, 0), new Color(0, 0, 0))))],
+            'vertical gradient' => [$gradient('VERTICAL'), self::style(new Fill(new LinearGradient($stops, 90)))],
+            'horizontal gradient' => [$gradient('horizontal'), self::style(new Fill(new LinearGradient($stops, 0)))],
+            'diagonal gradient' => [$gradient('diagonal'), self::style(new Fill(new LinearGradient($stops, 45)))],
+            'inverse diagonal gradient' => [$gradient('inverse_diagonal'), self::style(new Fill(new LinearGradient($stops, -45)))],
+            'radial gradient' => [$gradient('radial'), self::style(new Fill(new RadialGradient($stops)))],
+            'dots' => [fn (Generator $generator) => $generator->style('dot', 0.3), $shaped(new DotModule(0.3))],
+            'round' => [fn (Generator $generator) => $generator->style('round'), $shaped(new RoundedModule(0.25))],
+            'a named package shape' => [fn (Generator $generator) => $generator->style('Leaf'), $shaped(new LeafModule)],
+            'a shape object' => [fn (Generator $generator) => $generator->style(new LeafModule(0.5)), $shaped(new LeafModule(0.5))],
+            'circle eyes' => [fn (Generator $generator) => $generator->style('dot')->eye('circle'), new Style(100, 0, new DotModule(0.5), new CircleEye)],
+            'square eyes' => [fn (Generator $generator) => $generator->style('dot')->eye('SQUARE'), new Style(100, 0, new DotModule(0.5), new Eye)],
+            'an eye object' => [fn (Generator $generator) => $generator->eye(new Eye(new RoundedFrame)), new Style(100, 0, eye: new Eye(new RoundedFrame))],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure(Generator): mixed, class-string<InvalidArgumentException>, string}>
+     */
+    public static function invalid(): array
+    {
+        return [
+            'unknown format' => [fn (Generator $generator) => $generator->format('pdf'), InvalidArgumentException::class, 'No renderer is registered for the pdf format.'],
+            'colour channel' => [fn (Generator $generator) => $generator->color(256, 0, 0), InvalidArgumentException::class, 'The color channels must be between 0 and 255 (256, 0, 0, 255).'],
+            'alpha' => [fn (Generator $generator) => $generator->backgroundColor(0, 0, 0, 101), InvalidArgumentException::class, 'The alpha must be from 0 to 100 (101).'],
+            'eye number' => [fn (Generator $generator) => $generator->eyeColor(3, 0, 0, 0), InvalidArgumentException::class, '$eyeNumber must be 0, 1, or 2.  3 is not valid.'],
+            'gradient type' => [fn (Generator $generator) => $generator->gradient(0, 0, 0, 0, 0, 0, 'spiral'), InvalidArgumentException::class, 'The gradient type must be vertical, horizontal, diagonal, inverse_diagonal or radial (spiral).'],
+            'style name' => [fn (Generator $generator) => $generator->style('blob'), InvalidArgumentException::class, '$style must be square, dot, round, rounded, leaf, classy, classy-rounded, bars, connected-dots, diamond, gapped-square, heart, hexagon, plus, squircle, star, triangle, or varied-dots. blob is not a valid.'],
+            'style size' => [fn (Generator $generator) => $generator->style('dot', 1), InvalidArgumentException::class, '$size must be between 0 and 1.  1 is not valid.'],
+            'eye name' => [fn (Generator $generator) => $generator->eye('star'), InvalidArgumentException::class, '$style must be square or circle. star is not a valid eye style.'],
+            'error correction' => [fn (Generator $generator) => $generator->errorCorrection('X'), InvalidArgumentException::class, 'The error correction must be L, M, Q or H (X).'],
+            'version' => [fn (Generator $generator) => $generator->version(41), InvalidArgumentException::class, 'The encode options are invalid (version: 41, eci: none).'],
+            'percentage at generate' => [fn (Generator $generator) => $generator->mergeString(Raster::picture('logo'), 1.1)->generate('x'), InvalidLogo::class, '$percentage must be less than 1'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{Closure(Generator): Generator, string, string, EncodeOptions}>
+     */
+    public static function encodings(): array
+    {
+        return [
+            'Latin-1 by default' => [fn (Generator $generator) => $generator, 'é', "\xE9", new EncodeOptions(ErrorCorrection::Low)],
+            'UTF-8 with its ECI' => [fn (Generator $generator) => $generator->encoding('utf-8'), '✓', '✓', new EncodeOptions(ErrorCorrection::Low, eci: 26)],
+            'Shift JIS Kanji' => [fn (Generator $generator) => $generator->encoding('shift-jis'), '漢字', '漢字', new EncodeOptions(ErrorCorrection::Low, Mode::Kanji)],
+        ];
+    }
+
+    protected static function style(Fill $fill = new Fill): Style
+    {
+        return new Style(100, 0, eye: new ModuleEye(new SquareModule), fill: $fill);
+    }
+
+    protected function encode(string $data, EncodeOptions $options = new EncodeOptions(ErrorCorrection::Low)): Matrix
+    {
+        return Encoders::make()->encode($data, $options);
+    }
+
+    protected function render(Matrix $matrix, Style $style, string $format = 'svg'): string
+    {
+        return Renderers::for($format)->render($matrix, $style);
+    }
+}

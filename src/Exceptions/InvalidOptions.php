@@ -23,4 +23,9 @@ class InvalidOptions extends InvalidArgumentException
     {
         return new self(sprintf('The type logo override "%s" needs a lowercase type name (or crypto.<currency>) and a Logo, an image path or false.', $key));
     }
+
+    public static function errorCorrection(string $errorCorrection): self
+    {
+        return new self(sprintf('The error correction must be L, M, Q or H (%s).', $errorCorrection));
+    }
 }
