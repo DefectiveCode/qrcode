@@ -102,6 +102,11 @@ class DataTypesTest extends TestCase
         $this->assertNull(DataTypes::detect('javascript:alert(1)'));
     }
 
+    public function testDetectNeverThrowsOnAnOversizedQuery(): void
+    {
+        $this->assertEquals(new Email('a@b.com'), DataTypes::detect('mailto:a@b.com?'.str_repeat('a&', 1001)));
+    }
+
     public function testAnOverriddenBuiltInKeepsItsSlotAndCustomTypesComeBeforeTheCatchAlls(): void
     {
         DataTypes::register('wifi', StrictWiFi::class);

@@ -9,6 +9,8 @@ use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 /** @phpstan-consistent-constructor */
 readonly class Upi extends DataType
 {
+    public const int MAXIMUM = 500000;
+
     public string $address;
 
     public string $name;
@@ -32,7 +34,7 @@ readonly class Upi extends DataType
 
         $this->address = $address;
         $this->name = $name;
-        $this->amount = $normalised;
+        $this->amount = $normalised === null ? null : number_format((float) $normalised, 2, '.', '');
         $this->note = $note;
         $this->reference = $reference;
         $this->merchantCode = $merchantCode;
@@ -65,7 +67,7 @@ readonly class Upi extends DataType
 
     public static function parse(string $payload): ?self
     {
-        $query = preg_match('/^upi:\/\/pay\?(.*)$/is', $payload, $matches) === 1 ? static::parameters($matches[1]) : [];
+        $query = preg_match('/^upi:\/\/pay\?(.*)$/isD', $payload, $matches) === 1 ? static::parameters($matches[1]) : [];
 
         if (! isset($query['pa'], $query['pn']) || static::violation($query['pa'], $query['am'] ?? null) !== null) {
             return null;
@@ -79,7 +81,7 @@ readonly class Upi extends DataType
         return 'upi://pay?'.collect(array_filter([
             'pa' => $this->address,
             'pn' => $this->name,
-            'am' => $this->amount === null ? null : number_format((float) $this->amount, 2, '.', ''),
+            'am' => $this->amount,
             'cu' => 'INR',
             'tn' => $this->note,
             'tr' => $this->reference,
@@ -90,8 +92,8 @@ readonly class Upi extends DataType
     protected static function violation(string $address, ?string $amount): ?InvalidPayload
     {
         return match (true) {
-            preg_match('/^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$/', $address) !== 1 => InvalidPayload::vpa($address),
-            $amount !== null && (preg_match('/^\d+(\.\d{1,2})?$/', $amount) !== 1 || (float) $amount <= 0) => InvalidPayload::amount($amount),
+            preg_match('/^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$/D', $address) !== 1 => InvalidPayload::vpa($address),
+            $amount !== null && (preg_match('/^\d{1,6}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0 || (float) $amount > self::MAXIMUM) => InvalidPayload::amount($amount),
             default => null,
         };
     }

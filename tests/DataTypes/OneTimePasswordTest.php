@@ -23,6 +23,7 @@ class OneTimePasswordTest extends TestCase
             new OneTimePassword('HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ', 'john.doe@email.com', 'ACME Co'),
             OneTimePassword::parse('otpauth://totp/ACME%20Co:john.doe@email.com?secret=HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ&issuer=ACME%20Co&algorithm=SHA1&digits=6&period=30'),
         );
+        $this->assertEquals(new OneTimePassword('JBSWY3DPEHPK3PXP', 'ada', algorithm: 'SHA256'), OneTimePassword::parse('otpauth://totp/ada?secret=jbswy3dpehpk3pxp&algorithm=sha256'));
         $this->assertEquals(new OneTimePassword('JBSWY3DPEHPK3PXP', 'alice@bigco.com', 'Big Corporation'), OneTimePassword::parse('otpauth://totp/Big%20Corporation%3A%20alice%40bigco.com?secret=JBSWY3DPEHPK3PXP'));
     }
 

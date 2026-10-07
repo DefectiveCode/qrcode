@@ -30,8 +30,8 @@ readonly class SMS extends DataType
     public static function parse(string $payload): ?self
     {
         $arguments = match (true) {
-            preg_match('/^sms:([^&?]*)(?:[&?]body=(.*))?$/is', $payload, $matches) === 1 => [$matches[1], isset($matches[2]) ? rawurldecode($matches[2]) : null],
-            preg_match('/^(?:SMSTO|MMSTO):(.*)$/is', $payload, $matches) === 1 => array_pad(explode(':', $matches[1], 2), 2, null),
+            preg_match('/^sms:([^&?]*)(?:[&?]body=(.*))?$/isD', $payload, $matches) === 1 => [$matches[1], isset($matches[2]) ? rawurldecode($matches[2]) : null],
+            preg_match('/^(?:SMSTO|MMSTO):(.*)$/isD', $payload, $matches) === 1 => array_pad(explode(':', $matches[1], 2), 2, null),
             default => null,
         };
 

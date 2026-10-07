@@ -21,7 +21,7 @@ readonly class PhoneNumber extends DataType
 
     public static function parse(string $payload): ?self
     {
-        return preg_match('/^tel:(.+)$/is', $payload, $matches) === 1 ? new static($matches[1]) : null;
+        return preg_match('/^tel:(.+)$/isD', $payload, $matches) === 1 ? new static($matches[1]) : null;
     }
 
     public function __toString(): string

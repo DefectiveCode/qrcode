@@ -37,6 +37,14 @@ class EPCTest extends TestCase
         $this->assertSame("BCD\n002\n1\nSCT\nBHBLDEHHXXX\nFranz Mustermänn\nDE71110220330123456789\nEUR12.30\nGDDS\nRF18539007547034", (string) $epc);
     }
 
+    public function testItRejectsATrailingLineFeedAndReadsAThirdPartyTrailingSeparator(): void
+    {
+        $this->assertThrows(fn () => new EPC('Ada', 'FR1420041010050500013M02606', "DEUTDEFF\n", '1.00'), InvalidPayload::class, 'is not a valid 8 or 11 character BIC.');
+        $this->assertThrows(fn () => new EPC('Ada', "FR1420041010050500013M02606\n"), InvalidPayload::class, 'fails its mod-97 check.');
+        $this->assertEquals(new EPC('Ada', 'FR1420041010050500013M02606', amount: '12.3'), EPC::parse("BCD\n002\n1\nSCT\n\nAda\nFR1420041010050500013M02606\nEUR12.30\n"));
+        $this->assertSame('12.30', EPC::payee('Ada', 'FR1420041010050500013M02606')->amount('12.3')->amount);
+    }
+
     public function testItNormalisesAFloatAmountAndValidatesInTheSetter(): void
     {
         $this->assertSame('0.30', EPC::payee('Ada', 'FR1420041010050500013M02606')->amount(0.1 + 0.2)->amount);

@@ -8,6 +8,7 @@ use DateTimeZone;
 use DateTimeImmutable;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\DataTypes\Calendar;
+use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 class CalendarTest extends TestCase
 {
@@ -50,5 +51,7 @@ class CalendarTest extends TestCase
         $this->assertNull(Calendar::parse("BEGIN:VEVENT\r\nSUMMARY:x\r\nDTSTART:20261006T140000\r\nEND:VEVENT"));
         $this->assertNull(Calendar::parse("BEGIN:VEVENT\r\nSUMMARY:x\r\nDTSTART:20261006T140000Z\r\nDTEND:tomorrow\r\nEND:VEVENT"));
         $this->assertNull(Calendar::parse("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR"));
+        $this->assertNull(Calendar::parse("BEGIN:VEVENT\r\nSUMMARY:x\r\nDTSTART:20261399T999999Z\r\nEND:VEVENT"));
+        $this->assertThrows(fn () => Calendar::event('x', new DateTimeImmutable('2026-10-06 18:00Z'))->url("https://a\r\nATTENDEE:mailto:x@y"), InvalidPayload::class, 'The url must not contain a line break.');
     }
 }

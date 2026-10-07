@@ -59,7 +59,7 @@ readonly class OneTimePassword extends DataType
 
     public static function parse(string $payload): ?self
     {
-        if (preg_match('/^otpauth:\/\/(totp|hotp)\/([^?]*)\??(.*)$/is', $payload, $matches) !== 1) {
+        if (preg_match('/^otpauth:\/\/(totp|hotp)\/([^?]*)\??(.*)$/isD', $payload, $matches) !== 1) {
             return null;
         }
 
@@ -67,7 +67,7 @@ readonly class OneTimePassword extends DataType
         $label = explode(':', rawurldecode($matches[2]), 2);
         $query = static::parameters($matches[3]);
         $numbers = array_map(fn (string $key) => isset($query[$key]) && ctype_digit($query[$key]) ? (int) $query[$key] : null, ['digits', 'period', 'counter']);
-        $arguments = [$query['secret'] ?? '', ltrim($label[1] ?? $label[0]), $query['issuer'] ?? (isset($label[1]) ? $label[0] : null), $query['algorithm'] ?? 'SHA1', $numbers[0] ?? 6, $numbers[1] ?? 30];
+        $arguments = [strtoupper($query['secret'] ?? ''), ltrim($label[1] ?? $label[0]), $query['issuer'] ?? (isset($label[1]) ? $label[0] : null), strtoupper($query['algorithm'] ?? 'SHA1'), $numbers[0] ?? 6, $numbers[1] ?? 30];
 
         if ($hotp === ($numbers[2] === null) || static::violation(...$arguments) !== null) {
             return null;
@@ -91,7 +91,7 @@ readonly class OneTimePassword extends DataType
     protected static function violation(string $secret, string $account, ?string $issuer, string $algorithm, int $digits, int $period): ?InvalidPayload
     {
         return match (true) {
-            preg_match('/^[A-Z2-7]+=*$/', $secret) !== 1 => InvalidPayload::secret(),
+            preg_match('/^[A-Z2-7]+=*$/D', $secret) !== 1 => InvalidPayload::secret(),
             str_contains($account, ':') || str_contains((string) $issuer, ':') => InvalidPayload::label(),
             ! in_array($algorithm, self::ALGORITHMS, true) => InvalidPayload::algorithm($algorithm),
             ! in_array($digits, [6, 8], true) => InvalidPayload::digits($digits),

@@ -20,7 +20,7 @@ class Bech32
         $lower = strtolower($encoded);
         $separator = strrpos($lower, '1');
 
-        if (preg_match('/^[\x21-\x7E]+$/', $encoded) !== 1 || ($lower !== $encoded && strtoupper($encoded) !== $encoded) || ($limit && strlen($encoded) > 90)) {
+        if (preg_match('/^[\x21-\x7E]+$/D', $encoded) !== 1 || ($lower !== $encoded && strtoupper($encoded) !== $encoded) || ($limit && strlen($encoded) > 90)) {
             return null;
         }
 

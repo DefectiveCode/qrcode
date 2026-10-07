@@ -58,7 +58,7 @@ readonly class BTC extends DataType
 
     public static function parse(string $payload): ?self
     {
-        if (preg_match('/^bitcoin:([^?]+)\??(.*)$/is', $payload, $matches) !== 1) {
+        if (preg_match('/^bitcoin:([^?]+)\??(.*)$/isD', $payload, $matches) !== 1) {
             return null;
         }
 

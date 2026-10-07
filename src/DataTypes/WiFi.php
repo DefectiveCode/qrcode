@@ -85,14 +85,14 @@ readonly class WiFi extends DataType
     {
         $fields = str_starts_with($payload, 'WIFI:') ? array_map(fn (array $values) => static::unmecard($values[0]), static::fields(substr($payload, 5))) : null;
 
-        if ($fields === null || preg_match('/^[0-9a-f]?$/i', $fields['R'] ?? '') !== 1) {
+        if ($fields === null || ! isset($fields['S']) || (isset($fields['R']) && preg_match('/^[0-9a-f]$/iD', $fields['R']) !== 1)) {
             return null;
         }
 
         $transitionDisable = isset($fields['R']) ? (int) hexdec($fields['R']) : null;
 
         return static::violation($transitionDisable, $fields['E'] ?? null, $fields['I'] ?? null) === null ? new static([
-            'ssid' => $fields['S'] ?? null,
+            'ssid' => $fields['S'],
             'encryption' => $fields['T'] ?? null,
             'password' => $fields['P'] ?? null,
             'hidden' => $fields['H'] ?? null,

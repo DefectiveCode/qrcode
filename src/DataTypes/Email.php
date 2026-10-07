@@ -48,9 +48,9 @@ readonly class Email extends DataType
     public static function parse(string $payload): ?self
     {
         $arguments = match (true) {
-            preg_match('/^mailto:([^?]*)\??(.*)$/is', $payload, $matches) === 1 => static::mailto($matches[1], static::parameters($matches[2])),
-            preg_match('/^MATMSG:(.*)$/is', $payload, $matches) === 1 => static::matmsg(static::fields($matches[1])),
-            preg_match('/^SMTP:(.*)$/is', $payload, $matches) === 1 => static::smtp(explode(':', $matches[1], 3)),
+            preg_match('/^mailto:([^?]*)\??(.*)$/isD', $payload, $matches) === 1 => static::mailto($matches[1], static::parameters($matches[2])),
+            preg_match('/^MATMSG:(.*)$/isD', $payload, $matches) === 1 => static::matmsg(static::fields($matches[1])),
+            preg_match('/^SMTP:(.*)$/isD', $payload, $matches) === 1 => static::smtp(explode(':', $matches[1], 3)),
             default => null,
         };
 
@@ -73,7 +73,7 @@ readonly class Email extends DataType
      */
     protected static function mailto(string $address, array $query): array
     {
-        return [$address === '' ? null : $address, $query['subject'] ?? null, $query['body'] ?? null];
+        return [$address === '' ? null : rawurldecode($address), $query['subject'] ?? null, $query['body'] ?? null];
     }
 
     /**

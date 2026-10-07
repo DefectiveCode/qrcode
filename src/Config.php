@@ -16,7 +16,7 @@ class Config
      */
     public function __construct(public readonly array $dataTypes = DataTypes::TYPES)
     {
-        $invalid = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/', $name) !== 1 || ! is_subclass_of($class, DataType::class));
+        $invalid = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class));
 
         if ($invalid !== false) {
             throw InvalidOptions::dataType($invalid);

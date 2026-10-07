@@ -48,6 +48,7 @@ class EmailTest extends TestCase
         $this->assertEquals(new Email('a@b.com', 'Hi', 'Line 1'), Email::parse('MATMSG:TO:a@b.com;SUB:Hi;BODY:Line 1;;'));
         $this->assertEquals(new Email('a@b.com', 'Hi', 'a:b'), Email::parse('SMTP:a@b.com:Hi:a:b'));
         $this->assertEquals(new Email(null, 'foo'), Email::parse('mailto:?subject=foo'));
+        $this->assertEquals(new Email('a@b.com'), Email::parse('mailto:a%40b.com'));
         $this->assertNull(Email::parse('mailto:foo'));
         $this->assertNull(Email::parse('hello'));
     }

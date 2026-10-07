@@ -15,6 +15,7 @@ class UrlTest extends TestCase
         $this->assertSame('https://example.com/a?q=a%20b', (string) new Url('https://example.com/a', ['q' => 'a b']));
         $this->assertSame('https://example.com/a?x=1&q=a%20b', (string) Url::to('https://example.com/a?x=1')->query(['q' => 'a b']));
         $this->assertSame('http://example.com', (string) Url::to('http://example.com'));
+        $this->assertSame('https://x.test/a?q=1#frag', (string) Url::to('https://x.test/a#frag')->query(['q' => 1]));
     }
 
     public function testItParsesTheBareUrlAndItsPrefixedForms(): void

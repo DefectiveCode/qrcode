@@ -53,6 +53,11 @@ class InvalidPayload extends InvalidArgumentException
         return new self('The EPC payload must be at most 331 bytes.');
     }
 
+    public static function line(string $field): self
+    {
+        return new self(sprintf('The %s must not contain a line break.', $field));
+    }
+
     public static function url(string $url): self
     {
         return new self(sprintf('The URL "%s" must be a valid http or https URL.', $url));

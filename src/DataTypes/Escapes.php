@@ -20,7 +20,7 @@ trait Escapes
 
     protected static function text(string $value): string
     {
-        return strtr($value, ['\\' => '\\\\', ';' => '\;', ',' => '\,', "\r\n" => '\n', "\n" => '\n']);
+        return strtr($value, ['\\' => '\\\\', ';' => '\;', ',' => '\,', "\r\n" => '\n', "\n" => '\n', "\r" => '\n']);
     }
 
     protected static function untext(string $value): string
@@ -41,7 +41,7 @@ trait Escapes
      */
     protected static function fields(string $body): array
     {
-        return static::group(static::split($body, ';'), '/^([A-Za-z0-9-]+):(.*)$/s');
+        return static::group(static::split($body, ';'), '/^([A-Za-z0-9-]+):(.*)$/sD');
     }
 
     /**
@@ -49,7 +49,7 @@ trait Escapes
      */
     protected static function lines(string $text): array
     {
-        return static::group(preg_split('/\r?\n/', (string) preg_replace('/\r?\n[ \t]/', '', $text)) ?: [], '/^([A-Za-z0-9-]+)(?:;[^:]*)?:(.*)$/s');
+        return static::group(preg_split('/\r?\n/', (string) preg_replace('/\r?\n[ \t]/', '', $text)) ?: [], '/^([A-Za-z0-9-]+)(?:;[^:]*)?:(.*)$/sD');
     }
 
     /**

@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Tests\DataTypes;
 
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\DataTypes\VCard;
+use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 class VCardTest extends TestCase
 {
@@ -45,5 +46,7 @@ class VCardTest extends TestCase
             VCard::parse("BEGIN:VCARD\nVERSION:3.0\nN:Lovelace;Ada;;;\nTEL;TYPE=CELL:+44 20\nADR;TYPE=HOME:;;12 Square;London;;;UK\nEND:VCARD"),
         );
         $this->assertNull(VCard::parse("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nEND:VCARD"));
+        $this->assertThrows(fn () => new VCard('A', 'B', url: "https://a\r\nTEL:999"), InvalidPayload::class, 'The url must not contain a line break.');
+        $this->assertSame('NOTE:a\nb', explode("\r\n", (string) VCard::named('A', 'B')->note("a\rb"))[4]);
     }
 }

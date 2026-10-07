@@ -7,6 +7,7 @@ namespace DefectiveCode\QrCode\DataTypes;
 use DateTimeZone;
 use DateTimeImmutable;
 use DateTimeInterface;
+use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 /** @phpstan-consistent-constructor */
 readonly class Calendar extends DataType
@@ -29,6 +30,12 @@ readonly class Calendar extends DataType
 
     public function __construct(string $summary, DateTimeInterface $start, ?DateTimeInterface $end = null, ?string $location = null, ?string $description = null, ?string $url = null)
     {
+        $violation = static::violation($url);
+
+        if ($violation !== null) {
+            throw $violation;
+        }
+
         $this->summary = $summary;
         $this->start = static::utc($start);
         $this->end = $end === null ? null : static::utc($end);
@@ -68,7 +75,7 @@ readonly class Calendar extends DataType
         $start = static::date($lines['DTSTART'][0] ?? '');
         $end = isset($lines['DTEND']) ? static::date($lines['DTEND'][0]) : null;
 
-        if (! isset($lines['SUMMARY']) || $start === null || (isset($lines['DTEND']) && $end === null)) {
+        if (! isset($lines['SUMMARY']) || $start === null || (isset($lines['DTEND']) && $end === null) || static::violation($lines['URL'][0] ?? null) !== null) {
             return null;
         }
 
@@ -100,6 +107,11 @@ readonly class Calendar extends DataType
         ], fn (?string $line) => $line !== null));
     }
 
+    protected static function violation(?string $url): ?InvalidPayload
+    {
+        return $url !== null && preg_match('/[\r\n]/', $url) === 1 ? InvalidPayload::line('url') : null;
+    }
+
     protected static function utc(DateTimeInterface $date): DateTimeImmutable
     {
         return DateTimeImmutable::createFromInterface($date)->setTimezone(new DateTimeZone('UTC'));
@@ -107,6 +119,8 @@ readonly class Calendar extends DataType
 
     protected static function date(string $value): ?DateTimeImmutable
     {
-        return preg_match('/^\d{8}T\d{6}Z$/', $value) === 1 ? (DateTimeImmutable::createFromFormat(self::FORMAT, $value, new DateTimeZone('UTC')) ?: null) : null;
+        $date = preg_match('/^\d{8}T\d{6}Z$/D', $value) === 1 ? DateTimeImmutable::createFromFormat(self::FORMAT, $value, new DateTimeZone('UTC')) : false;
+
+        return $date !== false && $date->format(self::FORMAT) === $value ? $date : null;
     }
 }

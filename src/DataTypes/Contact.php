@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
+use DefectiveCode\QrCode\Exceptions\InvalidPayload;
+
 /** @phpstan-consistent-constructor */
 abstract readonly class Contact extends DataType
 {
@@ -23,7 +25,18 @@ abstract readonly class Contact extends DataType
         public ?string $url = null,
         public ?string $address = null,
         public ?string $note = null,
-    ) {}
+    ) {
+        $violation = static::violation($url);
+
+        if ($violation !== null) {
+            throw $violation;
+        }
+    }
+
+    protected static function violation(?string $url): ?InvalidPayload
+    {
+        return $url !== null && preg_match('/[\r\n]/', $url) === 1 ? InvalidPayload::line('url') : null;
+    }
 
     public static function named(string $firstName, string $lastName): static
     {

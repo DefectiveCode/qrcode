@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\DataTypes;
 
 use Stringable;
+use Illuminate\Support\Str;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 
@@ -38,9 +39,10 @@ abstract readonly class DataType implements Stringable
      */
     protected static function parameters(string $query): array
     {
-        parse_str($query, $values);
-
-        return array_filter($values, is_string(...));
+        return collect(explode('&', $query))
+            ->filter(fn (string $pair) => $pair !== '')
+            ->mapWithKeys(fn (string $pair) => [urldecode(Str::before($pair, '=')) => str_contains($pair, '=') ? urldecode(Str::after($pair, '=')) : ''])
+            ->all();
     }
 
     protected static function uri(string $value): string

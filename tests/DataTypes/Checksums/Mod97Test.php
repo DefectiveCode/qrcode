@@ -23,6 +23,8 @@ class Mod97Test extends TestCase
     {
         $this->assertFalse(Mod97::valid('DE71110220330123456788'));
         $this->assertFalse(Mod97::valid('de71110220330123456789'));
+        $this->assertFalse(Mod97::valid("DE71110220330123456789\n"));
+        $this->assertFalse(Mod97::reference("RF18539007547034\n"));
         $this->assertFalse(Mod97::reference('RF18539007547035'));
         $this->assertFalse(Mod97::reference('XX18539007547034'));
     }

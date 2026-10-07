@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
+use Illuminate\Support\Str;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 /** @phpstan-consistent-constructor */
@@ -39,9 +40,9 @@ readonly class Url extends DataType
     public static function parse(string $payload): ?self
     {
         $url = match (true) {
-            preg_match('/^(?:URL|URI):(.*)$/is', $payload, $matches) === 1 => $matches[1],
-            preg_match('/^URLTO:[^:]*:(.*)$/is', $payload, $matches) === 1 => $matches[1],
-            preg_match('/^MEBKM:(.*)$/is', $payload, $matches) === 1 => static::unmecard(static::fields($matches[1])['URL'][0] ?? ''),
+            preg_match('/^(?:URL|URI):(.*)$/isD', $payload, $matches) === 1 => $matches[1],
+            preg_match('/^URLTO:[^:]*:(.*)$/isD', $payload, $matches) === 1 => $matches[1],
+            preg_match('/^MEBKM:(.*)$/isD', $payload, $matches) === 1 => static::unmecard(static::fields($matches[1])['URL'][0] ?? ''),
             default => $payload,
         };
 
@@ -50,7 +51,9 @@ readonly class Url extends DataType
 
     public function __toString(): string
     {
-        return $this->query === [] ? $this->url : $this->url.(str_contains($this->url, '?') ? '&' : '?').http_build_query($this->query, '', '&', PHP_QUERY_RFC3986);
+        $base = Str::before($this->url, '#');
+
+        return $this->query === [] ? $this->url : $base.(str_contains($base, '?') ? '&' : '?').http_build_query($this->query, '', '&', PHP_QUERY_RFC3986).(strstr($this->url, '#') ?: '');
     }
 
     protected static function violation(string $url): ?InvalidPayload

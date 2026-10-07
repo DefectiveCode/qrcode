@@ -41,7 +41,7 @@ readonly class EPC extends DataType
         $this->name = $name;
         $this->iban = $iban;
         $this->bic = $bic;
-        $this->amount = $normalised;
+        $this->amount = $normalised === null ? null : number_format((float) $normalised, 2, '.', '');
         $this->purpose = $purpose;
         $this->reference = $reference;
         $this->text = $text;
@@ -95,10 +95,10 @@ readonly class EPC extends DataType
 
     public static function parse(string $payload): ?self
     {
-        $lines = array_pad(preg_split('/\r?\n/', $payload) ?: [], 12, '');
+        $lines = array_pad(preg_split('/\r?\n/', rtrim($payload, "\r\n")) ?: [], 12, '');
         $value = fn (string $line) => $line === '' ? null : $line;
 
-        if (count($lines) > 12 || $lines[0] !== 'BCD' || ! in_array($lines[1], ['001', '002'], true) || preg_match('/^[1-8]$/', $lines[2]) !== 1 || $lines[3] !== 'SCT' || preg_match('/^(EUR.+)?$/', $lines[7]) !== 1) {
+        if (count($lines) > 12 || $lines[0] !== 'BCD' || ! in_array($lines[1], ['001', '002'], true) || preg_match('/^[1-8]$/D', $lines[2]) !== 1 || $lines[3] !== 'SCT' || preg_match('/^(EUR.+)?$/D', $lines[7]) !== 1) {
             return null;
         }
 
@@ -119,8 +119,8 @@ readonly class EPC extends DataType
 
         return match (true) {
             ! Mod97::valid($iban) => InvalidPayload::iban($iban),
-            $bic !== null && preg_match('/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/', $bic) !== 1 => InvalidPayload::bic($bic),
-            $amount !== null && (preg_match('/^\d{1,9}(\.\d{1,2})?$/', $amount) !== 1 || (float) $amount < 0.01) => InvalidPayload::amount($amount),
+            $bic !== null && preg_match('/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/D', $bic) !== 1 => InvalidPayload::bic($bic),
+            $amount !== null && (preg_match('/^\d{1,9}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount < 0.01) => InvalidPayload::amount($amount),
             $field !== false => InvalidPayload::field($field, self::LIMITS[$field]),
             $reference !== null && $text !== null => InvalidPayload::remittance(),
             strlen(static::payload($name, $iban, $bic, $amount, $purpose, $reference, $text, $information)) > 331 => InvalidPayload::length(),
