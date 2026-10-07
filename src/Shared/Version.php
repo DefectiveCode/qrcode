@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Shared;
 
-use DefectiveCode\QrCode\Encoder\Php\Segment;
-use DefectiveCode\QrCode\Encoder\EncodeOptions;
-
 class Version
 {
     protected const array ECC_CODEWORDS_PER_BLOCK = [
@@ -22,27 +19,6 @@ class Version
         [1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
         [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
     ];
-
-    /**
-     * @param  list<Segment>  $segments
-     * @return int<1, 40>|null
-     */
-    public static function smallestFitting(array $segments, EncodeOptions $options): ?int
-    {
-        /** @var int<1, 40>|null */
-        return collect(range($options->version ?? 1, $options->version ?? 40))
-            ->first(fn (int $version) => self::fits($segments, $version, $options->errorCorrection));
-    }
-
-    /**
-     * @param  list<Segment>  $segments
-     */
-    public static function boosted(array $segments, int $version, EncodeOptions $options): ErrorCorrection
-    {
-        return $options->boostErrorCorrection
-            ? collect(ErrorCorrection::cases())->reverse()->first(fn (ErrorCorrection $level) => self::fits($segments, $version, $level), $options->errorCorrection)
-            : $options->errorCorrection;
-    }
 
     public static function dataCodewords(int $version, ErrorCorrection $errorCorrection): int
     {
@@ -66,14 +42,5 @@ class Version
     public static function errorCorrectionBlocks(int $version, ErrorCorrection $errorCorrection): int
     {
         return self::ERROR_CORRECTION_BLOCKS[$errorCorrection->value][$version - 1];
-    }
-
-    /**
-     * @param  list<Segment>  $segments
-     */
-    protected static function fits(array $segments, int $version, ErrorCorrection $errorCorrection): bool
-    {
-        return collect($segments)->every(fn (Segment $segment) => $segment->fits($version))
-            && collect($segments)->sum(fn (Segment $segment) => $segment->length($version)) <= self::dataCodewords($version, $errorCorrection) * 8;
     }
 }

@@ -14,10 +14,7 @@ readonly class Segment
 
     protected const string MINUS_SIGN = "\u{2212}";
 
-    /**
-     * @param  array{int, int, int}  $countWidths
-     */
-    protected function __construct(protected int $indicator, protected array $countWidths, protected int $characters, protected string $bits) {}
+    protected function __construct(protected int $indicator, protected ?Mode $mode, protected int $characters, protected string $bits) {}
 
     /**
      * @return list<self>
@@ -44,11 +41,7 @@ readonly class Segment
 
     protected function countWidth(int $version): int
     {
-        return $this->countWidths[match (true) {
-            $version <= 9 => 0,
-            $version <= 26 => 1,
-            default => 2,
-        }];
+        return $this->mode?->countBits($version) ?? 0;
     }
 
     /**
@@ -56,7 +49,7 @@ readonly class Segment
      */
     protected static function eci(?int $eci): array
     {
-        return $eci === null ? [] : [new self(0x7, [0, 0, 0], 0, match (true) {
+        return $eci === null ? [] : [new self(0x7, null, 0, match (true) {
             $eci < 1 << 7 => self::binary($eci, 8),
             $eci < 1 << 14 => '10'.self::binary($eci, 14),
             default => '110'.self::binary($eci, 21),
@@ -89,7 +82,7 @@ readonly class Segment
     protected static function numeric(string $data): self
     {
         return self::isNumeric($data)
-            ? new self(0x1, [10, 12, 14], strlen($data), collect(str_split($data, 3))
+            ? new self(0x1, Mode::Numeric, strlen($data), collect(str_split($data, 3))
                 ->map(fn (string $group) => self::binary((int) $group, strlen($group) * 3 + 1))
                 ->implode(''))
             : throw InvalidData::for(Mode::Numeric);
@@ -98,7 +91,7 @@ readonly class Segment
     protected static function alphanumeric(string $data): self
     {
         return self::isAlphanumeric($data)
-            ? new self(0x2, [9, 11, 13], strlen($data), collect(str_split($data, 2))
+            ? new self(0x2, Mode::Alphanumeric, strlen($data), collect(str_split($data, 2))
                 ->map(fn (string $pair) => strlen($pair) === 2
                     ? self::binary(self::alphanumericValue($pair[0]) * 45 + self::alphanumericValue($pair[1]), 11)
                     : self::binary(self::alphanumericValue($pair), 6))
@@ -108,7 +101,7 @@ readonly class Segment
 
     protected static function bytes(string $data): self
     {
-        return new self(0x4, [8, 16, 16], strlen($data), collect(str_split($data))
+        return new self(0x4, Mode::Byte, strlen($data), collect(str_split($data))
             ->map(fn (string $byte) => self::binary(ord($byte), 8))
             ->implode(''));
     }
@@ -117,7 +110,7 @@ readonly class Segment
     {
         $characters = mb_check_encoding($data, 'UTF-8') ? mb_str_split($data, 1, 'UTF-8') : throw InvalidData::for(Mode::Kanji);
 
-        return new self(0x8, [8, 10, 12], count($characters), collect($characters)
+        return new self(0x8, Mode::Kanji, count($characters), collect($characters)
             ->map(fn (string $character) => self::binary(self::kanjiValue($character), 13))
             ->implode(''));
     }

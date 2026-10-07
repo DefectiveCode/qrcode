@@ -6,7 +6,6 @@ namespace DefectiveCode\QrCode\Encoder\Php;
 
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Mask;
-use DefectiveCode\QrCode\Shared\Symbol;
 use DefectiveCode\QrCode\Shared\FunctionMap;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 
@@ -18,7 +17,7 @@ class MaskPenalty
     public static function best(string $placed, int $version, ErrorCorrection $errorCorrection): Mask
     {
         return collect(Mask::cases())
-            ->mapWithKeys(fn (Mask $mask) => [$mask->value => self::score(Symbol::draw($placed, $version, $errorCorrection, $mask), FunctionMap::for($version)->size)])
+            ->mapWithKeys(fn (Mask $mask) => [$mask->value => self::score(Placement::draw($placed, $version, $errorCorrection, $mask), FunctionMap::for($version)->size)])
             ->sort()
             ->keys()
             ->map(fn (int $value) => Mask::from($value))
