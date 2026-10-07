@@ -14,6 +14,9 @@ class Library
 {
     public const string SCOPE = 'DEFECTIVECODE_QRCODE';
 
+    /** @var array<string, FFI|null> */
+    protected static array $loaded = [];
+
     public static function open(): FFI
     {
         $ffi = static::loadable()
@@ -25,7 +28,7 @@ class Library
 
     public static function load(): ?FFI
     {
-        return static::scoped() ?? static::attempt() ?? (static::fetch(Config::current()) ? static::attempt() : null);
+        return static::scoped() ?? (self::$loaded[static::path()] ??= static::attempt() ?? (static::fetch(Config::current()) ? static::attempt() : null));
     }
 
     public static function preload(): FFI

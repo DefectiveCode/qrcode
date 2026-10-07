@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Decoder;
+
+enum DecodeStatus: int
+{
+    case Ok = 0;
+    case InvalidImage = 1;
+    case Unsupported = 3;
+    case TooLarge = 4;
+}

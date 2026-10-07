@@ -36,7 +36,7 @@
     "jcupitt/vips": "^2.6"
   },
   "suggest": {
-    "ext-ffi": "Uses the native Rust encoder when FFI can load it.",
+    "ext-ffi": "Uses the native Rust encoder when FFI can load it, and is required for reading QR codes.",
     "ext-gd": "Fallback engine for PNG, GIF and BMP, plus JPEG, WebP and AVIF when built with them.",
     "ext-imagick": "Optional engine for PNG, JPEG, GIF, WebP, TIFF and BMP, plus AVIF with a libheif AV1 encoder plugin.",
     "ext-dom": "Normalises SVG logos.",
@@ -64,6 +64,10 @@
     "gallery": [
       "Composer\\Config::disableProcessTimeout",
       "@php tools/gallery.php"
+    ],
+    "decoder-bench": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php tools/decoder-bench.php"
     ],
     "capabilities": "@php tools/capabilities.php",
     "logos": "@php tools/logos.php"

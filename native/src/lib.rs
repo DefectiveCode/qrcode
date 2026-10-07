@@ -1,3 +1,4 @@
+pub mod decode;
 mod kanji;
 mod options;
 mod segmentation;
@@ -5,6 +6,7 @@ mod segmentation;
 use std::ffi::c_char;
 use std::slice;
 
+use decode::{QrDecodeResult, QrDecodeSymbol};
 use options::Options;
 use qrcodegen::{QrCode, QrSegment, QrSegmentMode, Version};
 
@@ -68,6 +70,24 @@ pub unsafe extern "C" fn qr_encode(
     let modules = unsafe { slice::from_raw_parts_mut(modules, modules_capacity) };
 
     encode(data, options, modules)
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qr_decode(
+    image: *const c_char,
+    image_len: usize,
+    limit: u32,
+    max_symbols: u8,
+    symbols: *mut QrDecodeSymbol,
+    payload: *mut u8,
+    payload_capacity: usize,
+) -> QrDecodeResult {
+    let image = unsafe { slice::from_raw_parts(image.cast::<u8>(), image_len) };
+    let symbols = unsafe { slice::from_raw_parts_mut(symbols, usize::from(max_symbols)) };
+    let payload = unsafe { slice::from_raw_parts_mut(payload, payload_capacity) };
+
+    decode::decode(image, limit, symbols, payload)
 }
 
 #[unsafe(no_mangle)]
