@@ -61,7 +61,8 @@ readonly class Logo implements Paint
         self::guard($data['scale'], $data['padding']);
 
         $this->image = self::normalised($data['image'], $data['svg']);
-        ['svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding, 'fallback' => $this->fallback] = $data;
+        $this->fallback = $data['fallback'] === null ? null : self::normalised($data['fallback'], false);
+        ['svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding] = $data;
     }
 
     /**

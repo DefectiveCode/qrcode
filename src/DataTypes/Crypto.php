@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
+use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 /** @phpstan-consistent-constructor */
@@ -106,6 +107,18 @@ readonly class Crypto extends DataType
     public function message(string $message): static
     {
         return $this->with('message', $message);
+    }
+
+    public function logo(): ?Logo
+    {
+        return match ($this->currency) {
+            Currency::Bitcoin => Brand::Bitcoin->logo(),
+            Currency::Ethereum => Brand::Ethereum->logo(),
+            Currency::Monero => Brand::Monero->logo(),
+            Currency::BitcoinCash => Brand::BitcoinCash->logo(),
+            Currency::Dogecoin => Brand::Dogecoin->logo(),
+            default => null,
+        };
     }
 
     public function logoKey(): string

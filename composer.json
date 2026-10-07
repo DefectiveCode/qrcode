@@ -52,6 +52,7 @@
       "Composer\\Config::disableProcessTimeout",
       "@php tools/gallery.php"
     ],
-    "capabilities": "@php tools/capabilities.php"
+    "capabilities": "@php tools/capabilities.php",
+    "logos": "@php tools/logos.php"
   }
 }

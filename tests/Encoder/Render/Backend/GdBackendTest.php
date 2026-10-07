@@ -33,6 +33,7 @@ use DefectiveCode\QrCode\Encoder\Render\Formats\Gif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Svg;
 use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
+use DefectiveCode\QrCode\Tests\Fixtures\OfflineLogo;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Avif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Tiff;
@@ -236,7 +237,7 @@ class GdBackendTest extends TestCase
             'two colours' => [self::logo(0xFF0000, 0x0000FF), [[90, 105, [255, 0, 0]], [120, 105, [0, 0, 255]]]],
             'half alpha' => [self::logo(0x40FF0000, 0x40FF0000), [[105, 105, [255, 128, 128]]]],
             'SVG through vips' => [Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="1" height="2" fill="#f00"/><rect x="1" width="1" height="2" fill="#00f"/></svg>'), [[90, 105, [255, 0, 0]], [120, 105, [0, 0, 255]]]],
-            'SVG through its PNG fallback without vips' => [Raster::offline('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="#f00"/></svg>', self::logo(0x00FF00, 0x0000FF)->image), [[90, 105, [0, 255, 0]], [120, 105, [0, 0, 255]]]],
+            'SVG through its PNG fallback without vips' => [new OfflineLogo('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="#f00"/></svg>', true, fallback: self::logo(0x00FF00, 0x0000FF)->image), [[90, 105, [0, 255, 0]], [120, 105, [0, 0, 255]]]],
         ];
     }
 

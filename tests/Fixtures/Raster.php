@@ -13,7 +13,6 @@ use PHPUnit\Framework\Assert;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
-use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Path;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
@@ -346,17 +345,6 @@ class Raster
         $color = self::color($image, $x, $y);
 
         return [$color['red'], $color['green'], $color['blue']];
-    }
-
-    public static function offline(string $svg, string $fallback, float $scale = 0.2, int $padding = 1): Logo
-    {
-        return new readonly class($svg, true, $scale, $padding, $fallback) extends Logo
-        {
-            protected static function vipsLoads(): bool
-            {
-                return false;
-            }
-        };
     }
 
     /**

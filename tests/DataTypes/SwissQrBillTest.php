@@ -101,7 +101,7 @@ class SwissQrBillTest extends TestCase
         $this->assertSame('EUR', $bill->currency('EUR')->message('Rechnung €')->currency);
     }
 
-    public function testParseIsStrict(): void
+    public function testItParsesStrictly(): void
     {
         $lines = explode("\n", (string) SwissQrBill::creditor('CH5800791123000889012', new Address('Max Muster', null, null, '8000', 'Seldwyla', 'CH'))->reference('RF18539007547034'));
 

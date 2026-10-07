@@ -15,22 +15,28 @@ use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\Upi;
 use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\DataTypes\WiFi;
+use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\DataTypes\Email;
 use DefectiveCode\QrCode\DataTypes\VCard;
 use DefectiveCode\QrCode\DataTypes\Crypto;
 use DefectiveCode\QrCode\DataTypes\MeCard;
 use DefectiveCode\QrCode\DataTypes\Address;
 use DefectiveCode\QrCode\DataTypes\Calendar;
+use DefectiveCode\QrCode\DataTypes\Lightning;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\DataTypes\PhoneNumber;
 use DefectiveCode\QrCode\DataTypes\SwissQrBill;
+use DefectiveCode\QrCode\DataTypes\EthereumToken;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\DataTypes\OneTimePassword;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 use DefectiveCode\QrCode\Tests\DataTypes\CryptoTest;
+use DefectiveCode\QrCode\Tests\DataTypes\CurrencyTest;
+use DefectiveCode\QrCode\Tests\DataTypes\LightningTest;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Memo;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Note;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Greedy;
+use DefectiveCode\QrCode\Tests\DataTypes\EthereumTokenTest;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\StrictWiFi;
 
 class DataTypesTest extends TestCase
@@ -126,7 +132,7 @@ class DataTypesTest extends TestCase
         $this->assertInstanceOf(Url::class, DataTypes::detect('http://example.com'));
     }
 
-    public function testOnlyEpcAndSwissQrBillDeclareAnEncodingAndErrorCorrection(): void
+    public function testItDeclaresAnEncodingAndErrorCorrectionOnlyForEpcAndSwissQrBill(): void
     {
         collect(DataTypes::TYPES)->except(['epc', 'swissqrbill'])->each(function (string $class): void {
             $this->assertNull($class::encoding());
@@ -139,7 +145,7 @@ class DataTypesTest extends TestCase
         $this->assertNull(Email::to('a@b.com')->logo());
     }
 
-    public function testLogoForReadsOverridesLazilyAndHonoursTheSwitch(): void
+    public function testItReadsLogoOverridesLazilyAndHonoursTheSwitch(): void
     {
         $svg = (string) tempnam(sys_get_temp_dir(), 'logo').'.svg';
         file_put_contents($svg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1"/></svg>');
@@ -155,7 +161,7 @@ class DataTypesTest extends TestCase
         $this->assertEquals(Logo::fromSvg((string) file_get_contents($svg)), DataTypes::logoFor($polygon));
         $this->assertSame($logo, DataTypes::logoFor($pix));
         $this->assertSame($logo, DataTypes::logoFor(Crypto::bitcoin(CryptoTest::SEGWIT)));
-        $this->assertNull(DataTypes::logoFor(Crypto::ethereum(CryptoTest::EIP55)));
+        $this->assertEquals(Brand::Ethereum->logo(), DataTypes::logoFor(Crypto::ethereum(CryptoTest::EIP55)));
         $this->assertThrows(fn () => DataTypes::logoFor(new BTC('addr')), InvalidImage::class);
 
         Config::use(Config::current()->with(typeLogos: false));
@@ -166,7 +172,26 @@ class DataTypesTest extends TestCase
         unlink($svg);
     }
 
-    public function testLogoForSkipsTypesWithAMandatedErrorCorrection(): void
+    public function testItDefaultsLogosToTheBundledMarksWhereTheLicenceAllows(): void
+    {
+        $this->assertEquals(Brand::Bitcoin->logo(), DataTypes::logoFor(Crypto::bitcoin(CryptoTest::SEGWIT)));
+        $this->assertEquals(Brand::Bitcoin->logo(), DataTypes::logoFor(new BTC('addr')));
+        $this->assertEquals(Brand::Lightning->logo(), DataTypes::logoFor(Lightning::invoice(LightningTest::COFFEE)));
+        $this->assertEquals(Brand::Monero->logo(), DataTypes::logoFor(Crypto::monero(CurrencyTest::MONERO)));
+        $this->assertEquals(Brand::Dogecoin->logo(), DataTypes::logoFor(Crypto::dogecoin('DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L')));
+        $this->assertEquals(Brand::BitcoinCash->logo(), DataTypes::logoFor(Crypto::bitcoinCash('qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a')));
+        $this->assertNull(DataTypes::logoFor(Crypto::polygon(CryptoTest::EIP55)));
+        $this->assertNull(DataTypes::logoFor(Crypto::litecoin('LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9')));
+        $this->assertNull(DataTypes::logoFor(Pix::key('k', 'Fulano', 'BRASILIA')));
+        $this->assertNull(DataTypes::logoFor(Upi::payee('shop@okaxis', 'Shop')));
+        $this->assertNull(DataTypes::logoFor(EthereumToken::transfer(EthereumTokenTest::USDC, CryptoTest::EIP55, 1, 6)));
+
+        Config::use(Config::current()->with(typeLogos: false));
+
+        $this->assertNull(DataTypes::logoFor(new BTC('addr')));
+    }
+
+    public function testItSkipsLogosForTypesWithAMandatedErrorCorrection(): void
     {
         $logo = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>');
         Config::use(Config::current()->with(typeLogoOverrides: ['epc' => $logo, 'swissqrbill' => $logo, 'crypto.bitcoin' => false]));

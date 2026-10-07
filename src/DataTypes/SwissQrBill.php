@@ -80,7 +80,7 @@ readonly class SwissQrBill extends DataType
 
     public static function overlay(): Logo
     {
-        return Logo::fromSvg(Brand::SwissCross->svg(), 7 / 46, 0);
+        return Logo::fromSvg(Brand::SwissCross->svg(), 7 / 46, 0, Brand::SwissCross->png());
     }
 
     public static function parse(string $payload): ?self

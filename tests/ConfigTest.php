@@ -53,7 +53,7 @@ class ConfigTest extends TestCase
         Config::current()->with(typeLogoOverrides: $overrides);
     }
 
-    public function testWithKeepsTheOtherSettings(): void
+    public function testItKeepsTheOtherSettingsWhenChangingOne(): void
     {
         Config::use(Config::current()->with(dataTypes: ['note' => Note::class], typeLogoOverrides: ['note' => false]));
 

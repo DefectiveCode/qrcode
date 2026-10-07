@@ -66,7 +66,7 @@ class CryptoTest extends TestCase
         $this->assertThrows(fn () => Crypto::ethereum('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD'), InvalidPayload::class);
     }
 
-    public function testParseIsStrictAboutKeysChainsAndChecksums(): void
+    public function testItParsesStrictlyAboutKeysChainsAndChecksums(): void
     {
         collect([
             'bitcoin:'.substr(self::SEGWIT, 0, -1).'5?amount=1',
@@ -86,7 +86,7 @@ class CryptoTest extends TestCase
         $this->assertEquals(Crypto::bitcoin(self::SEGWIT), Crypto::parse('BITCOIN:'.self::SEGWIT));
     }
 
-    public function testDetectPrefersCryptoForARealAddressAndFallsBackToBtc(): void
+    public function testItDetectsCryptoForARealAddressAndFallsBackToBtc(): void
     {
         $this->assertEquals(Crypto::bitcoin('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa')->amount('0.5'), DataTypes::detect((string) new BTC('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 0.5)));
         $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:btcaddress?'));

@@ -7,9 +7,9 @@ namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use PHPUnit\Framework\Attributes\DataProvider;
-use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
+use DefectiveCode\QrCode\Tests\Fixtures\OfflineLogo;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 
 class LogoTest extends TestCase
@@ -141,6 +141,18 @@ class LogoTest extends TestCase
         $this->assertSame([1024, 2], array_slice(getimagesizefromstring($restored->image) ?: [], 0, 2));
     }
 
+    public function testItGuardsTheFallbackWhenDecodingAndNormalisesItAgainOnUnserialize(): void
+    {
+        $logo = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>', fallback: self::halves(4, 4, 'imagepng'));
+        $restored = unserialize(str_replace(serialize($logo->fallback), serialize(self::halves(2000, 4, 'imagejpeg')), serialize($logo)));
+
+        $this->assertInstanceOf(Logo::class, $restored);
+        $this->assertStringStartsWith("\x89PNG", (string) $restored->fallback);
+        $this->assertSame([1024, 2], array_slice(getimagesizefromstring((string) $restored->fallback) ?: [], 0, 2));
+        $this->assertThrows(fn () => new OfflineLogo('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>', true, fallback: '<svg/>')->raster(), InvalidImage::class);
+        $this->assertThrows(fn () => unserialize(str_replace(serialize($logo->fallback), serialize('not an image'), serialize($logo))), InvalidImage::class);
+    }
+
     public function testItStoresAnyRasterPassedToTheConstructorAsAPng(): void
     {
         $this->assertStringStartsWith("\x89PNG", (new Logo(self::halves(8, 8, 'imagejpeg')))->image);
@@ -189,7 +201,7 @@ class LogoTest extends TestCase
 
     public function testItDecodesThePngFallbackWhenVipsCannotRasteriseTheSvg(): void
     {
-        $image = Raster::offline('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="#e5322d"/></svg>', self::halves(40, 20, 'imagepng'))->raster();
+        $image = new OfflineLogo('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="#e5322d"/></svg>', true, fallback: self::halves(40, 20, 'imagepng'))->raster();
 
         $this->assertSame([40, 20], [imagesx($image), imagesy($image)]);
     }

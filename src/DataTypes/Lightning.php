@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
+use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 use DefectiveCode\QrCode\DataTypes\Checksums\Bech32;
 
@@ -36,6 +37,11 @@ readonly class Lightning extends DataType
     public function fallback(string $fallback): static
     {
         return $this->with('fallback', $fallback);
+    }
+
+    public function logo(): Logo
+    {
+        return Brand::Lightning->logo();
     }
 
     public static function parse(string $payload): ?self

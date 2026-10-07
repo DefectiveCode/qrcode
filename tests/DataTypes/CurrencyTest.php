@@ -11,7 +11,7 @@ class CurrencyTest extends TestCase
 {
     public const string MONERO = '4AdUndXHHZ6cfufTMvppY6JwXNouMBzSkbLYfpAV5Usx3skxNgYeYTRj5UzqtReoS44qo9mtmXCqY45DJ852K5Jv2684Rge';
 
-    public function testEachCaseCarriesItsSchemeChainDecimalsAndKeys(): void
+    public function testItCarriesTheSchemeChainDecimalsAndKeysOfEachCase(): void
     {
         $this->assertSame(
             [
