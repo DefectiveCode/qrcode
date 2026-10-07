@@ -11,9 +11,12 @@ use DefectiveCode\QrCode\Exceptions\NativeLibraryUnavailable;
 
 class Library
 {
+    /** @var array<string, FFI> */
+    protected static array $opened = [];
+
     public static function open(): FFI
     {
-        return self::loadable()
+        return static::$opened[self::path()] ??= self::loadable()
             ? FFI::cdef((string) file_get_contents(dirname(__DIR__, 3).'/native/qrcode.h'), self::path())
             : throw NativeLibraryUnavailable::at(self::path());
     }
