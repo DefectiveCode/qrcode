@@ -19,7 +19,7 @@ class BoundaryTest extends TestCase
         $this->assertSame([], collect(iterator_to_array($files))
             ->keys()
             ->filter(fn (string $path) => str_contains($path, "/src/{$directory}/"))
-            ->filter(fn (string $path) => preg_match('/DefectiveCode\\\\QrCode\\\\(?:'.$forbidden.')\\\\/', (string) file_get_contents($path)) === 1)
+            ->filter(fn (string $path) => preg_match('/DefectiveCode\\\\QrCode\\\\(?:\\{[^}]*)?(?:'.$forbidden.')(?![A-Za-z0-9_])/', (string) file_get_contents($path)) === 1)
             ->values()
             ->all());
     }
