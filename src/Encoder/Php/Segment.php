@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Encoder\Php;
 
 use DefectiveCode\QrCode\Shared\Mode;
+use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
 
@@ -19,9 +20,9 @@ readonly class Segment
     /**
      * @return list<self>
      */
-    public static function for(string $data, EncodeOptions $options): array
+    public static function for(string $data, EncodeOptions $options, int $version): array
     {
-        return [...self::eci($options->eci), ...self::data($data, $options->mode)];
+        return [...self::eci($options->eci), ...array_map(fn (array $run) => self::make(...$run), self::runs($data, $options, $version))];
     }
 
     public static function cost(Mode $mode, string $character): ?int
@@ -73,25 +74,34 @@ readonly class Segment
     }
 
     /**
-     * @return list<self>
+     * @return list<array{string, Mode}>
      */
-    protected static function data(string $data, Mode $mode): array
+    protected static function runs(string $data, EncodeOptions $options, int $version): array
     {
-        return match ($mode) {
-            Mode::Auto => $data === '' ? [] : [self::auto($data)],
-            Mode::Numeric => [self::numeric($data)],
-            Mode::Alphanumeric => [self::alphanumeric($data)],
-            Mode::Byte => [self::bytes($data)],
-            Mode::Kanji => [self::kanji($data)],
+        return match (true) {
+            $options->mode !== Mode::Auto => [[$data, $options->mode]],
+            $data === '' => [],
+            $options->optimizeFor === Optimize::Size && mb_check_encoding($data, 'UTF-8') && in_array($options->eci, [null, 26], true) => Segmentation::runs($data, $version, $options->kanji && $options->eci === null),
+            default => [[$data, self::auto($data)]],
         };
     }
 
-    protected static function auto(string $data): self
+    protected static function make(string $data, Mode $mode): self
+    {
+        return match ($mode) {
+            Mode::Numeric => self::numeric($data),
+            Mode::Alphanumeric => self::alphanumeric($data),
+            Mode::Kanji => self::kanji($data),
+            default => self::bytes($data),
+        };
+    }
+
+    protected static function auto(string $data): Mode
     {
         return match (true) {
-            self::isNumeric($data) => self::numeric($data),
-            self::isAlphanumeric($data) => self::alphanumeric($data),
-            default => self::bytes($data),
+            self::isNumeric($data) => Mode::Numeric,
+            self::isAlphanumeric($data) => Mode::Alphanumeric,
+            default => Mode::Byte,
         };
     }
 
