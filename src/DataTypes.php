@@ -17,12 +17,14 @@ use DefectiveCode\QrCode\DataTypes\Crypto;
 use DefectiveCode\QrCode\DataTypes\MeCard;
 use DefectiveCode\QrCode\DataTypes\Calendar;
 use DefectiveCode\QrCode\DataTypes\DataType;
+use DefectiveCode\QrCode\DataTypes\Lightning;
 use DefectiveCode\QrCode\DataTypes\PhoneNumber;
+use DefectiveCode\QrCode\DataTypes\EthereumToken;
 use DefectiveCode\QrCode\DataTypes\OneTimePassword;
 
 class DataTypes
 {
-    public const array TYPES = ['mecard' => MeCard::class, 'vcard' => VCard::class, 'calendar' => Calendar::class, 'epc' => EPC::class, 'email' => Email::class, 'phonenumber' => PhoneNumber::class, 'sms' => SMS::class, 'geo' => Geo::class, 'wifi' => WiFi::class, 'onetimepassword' => OneTimePassword::class, 'upi' => Upi::class, 'crypto' => Crypto::class, 'btc' => BTC::class, 'url' => Url::class];
+    public const array TYPES = ['mecard' => MeCard::class, 'vcard' => VCard::class, 'calendar' => Calendar::class, 'epc' => EPC::class, 'email' => Email::class, 'phonenumber' => PhoneNumber::class, 'sms' => SMS::class, 'geo' => Geo::class, 'wifi' => WiFi::class, 'lightning' => Lightning::class, 'onetimepassword' => OneTimePassword::class, 'upi' => Upi::class, 'crypto' => Crypto::class, 'ethereumtoken' => EthereumToken::class, 'btc' => BTC::class, 'url' => Url::class];
 
     public const array CATCH_ALL = ['btc', 'url'];
 

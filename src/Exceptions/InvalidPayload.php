@@ -102,4 +102,19 @@ class InvalidPayload extends InvalidArgumentException
     {
         return new self(sprintf('%s payments have no %s.', $scheme, $field));
     }
+
+    public static function invoice(string $invoice): self
+    {
+        return new self(sprintf('The Lightning invoice "%s" is not a valid BOLT11 invoice.', $invoice));
+    }
+
+    public static function chain(string $chain): self
+    {
+        return new self(sprintf('Token transfers need an EVM chain (%s).', $chain));
+    }
+
+    public static function decimals(int $decimals): self
+    {
+        return new self(sprintf('The token decimals must be 0 to 77 (%d).', $decimals));
+    }
 }

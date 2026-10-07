@@ -13,9 +13,9 @@ trait Amounts
         return $value === null || ! str_contains($value, '.') || preg_match('/^\d+\.\d+$/D', $value) !== 1 ? $value : rtrim(rtrim($value, '0'), '.');
     }
 
-    protected static function fits(string $amount, int $decimals): bool
+    protected static function fits(string $amount, int $decimals, int $digits = 20): bool
     {
-        return preg_match('/^(0|[1-9]\d{0,19})(\.(\d+))?$/D', $amount, $matches) === 1 && strlen($matches[3] ?? '') <= $decimals && trim($amount, '0.') !== '';
+        return preg_match('/^(0|[1-9]\d{0,'.($digits - 1).'})(\.(\d+))?$/D', $amount, $matches) === 1 && strlen($matches[3] ?? '') <= $decimals && trim($amount, '0.') !== '';
     }
 
     protected static function atomic(string $amount, int $decimals): string
