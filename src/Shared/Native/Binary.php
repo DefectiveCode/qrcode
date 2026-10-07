@@ -23,7 +23,7 @@ class Binary
      */
     public static function __callStatic(string $name, array $arguments): void
     {
-        collect(Platform::named($name))->each(fn (Platform $platform) => (new self)->pull($platform));
+        array_map((new self(url: self::URL))->pull(...), Platform::named($name));
     }
 
     public function path(Platform $platform): string
@@ -84,7 +84,7 @@ class Binary
 
     protected function checksum(Platform $platform): string
     {
-        $lines = $this->version() !== null && is_file($this->root.'/SHA256SUMS') ? file($this->root.'/SHA256SUMS', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+        $lines = is_file($this->root.'/SHA256SUMS') ? file($this->root.'/SHA256SUMS', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
 
         return array_column(array_map(fn (string $line) => explode('  ', $line), $lines ?: []), 0, 1)[$platform->file()] ?? throw BinaryUnavailable::unpinned($platform);
     }
