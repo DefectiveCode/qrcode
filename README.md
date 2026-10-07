@@ -27,7 +27,95 @@ It encodes QR matrices with a pure-PHP engine, or with a native Rust engine over
 
 Keep package documentation in [`docs/`](docs/).
 
-Illuminate is suggested rather than required at runtime. Testbench provides Laravel for development; no package provider or facade is registered.
+Illuminate is suggested rather than required at runtime. The core runs without Laravel; inside Laravel, package discovery registers the service provider, the `QrCode` facade and the `<x-qrcode>` component.
+
+## Laravel
+
+`QrCode` and `new Generator` take the simple-qrcode 4.x helpers with the same signatures and defaults: 100 px, margin 0, `ISO-8859-1` and error correction L. Every facade call starts from a fresh `Generator`, so settings never leak between codes. Add a quiet zone with `margin()`; four modules is the standard:
+
+```php
+use DefectiveCode\QrCode\Laravel\Facades\QrCode;
+
+QrCode::size(300)->margin(4)->generate('https://defectivecode.com');
+QrCode::format('png')->size(600)->color(30, 64, 175)->generate('https://defectivecode.com', storage_path('qr.png'));
+```
+
+`generate()` returns an `HtmlString` when Laravel's class exists and a string otherwise, or writes the file and returns null when you pass a filename. `format()` takes every format in [Formats](#formats).
+
+| Method                                                                                                                            | Notes                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `size(int $pixels)`, `margin(int $margin)`                                                                                        | 100 and 0 by default                                                                                 |
+| `color(int $red, int $green, int $blue, ?int $alpha = null)`, `backgroundColor(…)`                                                | alpha 0–100, as in 4.x                                                                               |
+| `eyeColor(int $eyeNumber, int $innerRed, …, int $outterRed = 0, …)`                                                               | eye 0, 1 or 2; the first colour fills the frame and the second the ball, as 4.x rendered them        |
+| `gradient($startRed, …, $endBlue, string $type)`                                                                                  | `vertical`, `horizontal`, `diagonal`, `inverse_diagonal` or `radial`; it replaces `color()`          |
+| `style(string\|ModuleShape $style, float $size = 0.5)`                                                                            | a registered name or a shape object, see [Shapes by name](#shapes-by-name)                           |
+| `eye(string\|EyeShape $style)`                                                                                                    | `square`, `circle`, a registered name or a shape object; without it, the eyes use the module shape   |
+| `encoding(string $encoding)`                                                                                                      | text outside `ISO-8859-1` throws `InvalidData` until you call `encoding('UTF-8')`, which adds ECI 26 |
+| `errorCorrection(string $errorCorrection)`                                                                                        | `L`, `M`, `Q` or `H`                                                                                 |
+| `version(int $version)`                                                                                                           | 1–40; skips the automatic version growth below                                                       |
+| `merge(string $filepath, float $percentage = .2, bool $absolute = false)`, `mergeString(string $content, float $percentage = .2)` | a centred logo on every format                                                                       |
+
+The builder keeps the contrast check and every [scan limit](#scan-limits). To go past one, use the object API with `ignoreScanLimits: true`.
+
+### Logos
+
+`merge()` reads a path relative to `base_path()`, or an absolute path with `$absolute`. The logo is `$percentage` of the output's width, margin included, and keeps its aspect ratio. With no error correction chosen, a logo encodes at High and the builder grows the version until the logo fits the [logo limits](#logo). An explicit `errorCorrection()` is kept, so a logo below `H` throws `ScanLimitExceeded` unless the encoder could raise the level to High at the same version.
+
+`merge()` also fetches `http` and `https` URLs. Every address the host resolves to must be public, the connection goes to the address that was checked, redirects aren't followed, and the response must be a 2xx of at most 16 MiB within 5 seconds. The image then passes the same checks as a local file.
+
+### Data types
+
+Call a data type by name, in any case. The arguments go to its constructor:
+
+```php
+use DefectiveCode\QrCode\DataTypes\Currency;
+use DefectiveCode\QrCode\Laravel\Facades\QrCode;
+
+QrCode::wiFi(['ssid' => 'Cafe', 'encryption' => 'WPA', 'password' => 'secret']);
+QrCode::email(address: 'ada@example.com', subject: 'Hello');
+QrCode::crypto(Currency::Ethereum, '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed');
+```
+
+Types with a bundled brand mark, such as `BTC`, `crypto` and `lightning`, draw it at error correction High unless you merged your own logo or chose a lower level. `'typeLogos' => false` in the config file, or `Config::use(Config::current()->with(typeLogos: false))`, turns brand marks off. `EPC` is always encoded in UTF-8 at M unless you choose a level, and `swissQrBill` always draws its mandated Swiss cross at unboosted M, so it can't be combined with `merge()`.
+
+### Shapes by name
+
+`style()`, `eye()` and the component's `style` and `eye` attributes take a registered name or a shape object. The built-in module names are 4.x's `square`, `dot` and `round`, plus every shape in [Module shapes](#module-shapes) in kebab case (`rounded`, `leaf`, `classy-rounded`, `varied-dots`, …); the eye names are `square` and `circle`. Register your own, or override a built-in:
+
+```php
+use DefectiveCode\QrCode\Encoder\Render\Eyes;
+use DefectiveCode\QrCode\Encoder\Render\Modules;
+
+Modules::register('rounded-inner', RoundedInner::class);
+Eyes::register('blob', new BlobEye);
+```
+
+`register()` lowercases the name. `config/qrcode.php` lists them under `modules` and `eyes`, extending `Modules::BUILT_IN` and `Eyes::BUILT_IN`, with lowercase names and class names, since `config:cache` can't store objects.
+
+### Blade
+
+`<x-qrcode>` and `<x-qr-code>` take every builder option as an attribute. SVG renders inline; other formats render as an `<img>` with a data URI. Other attributes, such as `class` and `alt`, pass through to the `<svg>` or `<img>`:
+
+```blade
+@use('DefectiveCode\QrCode\Encoder\Render\LeafModule')
+
+<x-qrcode data="https://defectivecode.com" size="200" margin="4" class="w-32" />
+<x-qrcode data="https://defectivecode.com" format="png" size="300" alt="Scan me" />
+<x-qrcode data="https://defectivecode.com" color="#1e40af" :eye-color="[[0, 255, 0, 0]]" style="dot" :style-size="0.3" />
+<x-qrcode data="https://defectivecode.com" :style="new LeafModule" merge="/public/logo.png" error-correction="H" />
+```
+
+`color` and `background-color` take `#rgb`, `#rrggbb`, `#rrggbbaa` or `[red, green, blue, alpha]`; `eye-color` takes a list of `eyeColor()` argument lists, and `gradient` the seven `gradient()` arguments. `style` is the module shape, not CSS: put inline styles on a wrapper element or use `class`. Browsers don't display EPS, so `format="eps"` only suits downloads.
+
+### Configuration
+
+Publish the config file to change the package settings:
+
+```sh
+php artisan vendor:publish --tag=qrcode-config
+```
+
+Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules` and `eyes`. `encoder` and `optimizeFor` come from `QRCODE_ENCODER` and `QRCODE_OPTIMIZE_FOR` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` on boot, and every value survives `config:cache`.
 
 ## Encoding
 
@@ -415,7 +503,7 @@ docker compose run --rm dev composer test -- --group imagick --group vips --grou
 
 The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native`.
 
-`QRCODE_ENCODER` selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY` overrides the library path, which defaults to `native/target/release/`.
+`QRCODE_ENCODER`, read into `Config::current()->encoder`, selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY` overrides the library path, which defaults to `native/target/release/`.
 
 Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5, with randomized test order.
 
