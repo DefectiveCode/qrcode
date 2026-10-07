@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Exceptions;
 
+use ReflectionClass;
 use InvalidArgumentException;
 use DefectiveCode\QrCode\Shared\ModuleType;
+use DefectiveCode\QrCode\DataTypes\DataType;
 
 class InvalidLogo extends InvalidArgumentException
 {
@@ -37,5 +39,13 @@ class InvalidLogo extends InvalidArgumentException
     public static function percentage(): self
     {
         return new self('$percentage must be less than 1');
+    }
+
+    /**
+     * @param  class-string<DataType>  $type
+     */
+    public static function mandated(string $type): self
+    {
+        return new self(sprintf('The %s data type draws its own mandated overlay, so it cannot be combined with merge() or mergeString().', (new ReflectionClass($type))->getShortName()));
     }
 }

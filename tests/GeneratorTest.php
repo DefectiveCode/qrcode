@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Tests;
 
 use Closure;
 use ReflectionProperty;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Illuminate\Support\HtmlString;
 use DefectiveCode\QrCode\Generator;
@@ -25,6 +26,7 @@ use DefectiveCode\QrCode\Exceptions\InvalidData;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Encoder\Render\Renderer;
+use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\Encoder\Render\CircleEye;
 use DefectiveCode\QrCode\Encoder\Render\DotModule;
 use DefectiveCode\QrCode\Encoder\Render\ModuleEye;
@@ -174,6 +176,66 @@ class GeneratorTest extends TestCase
         $this->assertLessThan(5.0, (hrtime(true) - $start) / 1e9);
     }
 
+    public function testItMergesAPathRelativeToTheBasePath(): void
+    {
+        $logo = Raster::picture('logo');
+
+        file_put_contents(base_path().'/merge-logo.png', $logo);
+
+        $this->assertSame((string) (new Generator)->mergeString($logo)->generate('hi'), (string) (new Generator)->merge('/merge-logo.png')->generate('hi'));
+
+        unlink(base_path().'/merge-logo.png');
+    }
+
+    /**
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
+     */
+    #[DataProvider('aspects')]
+    public function testItSizesTheMergedLogoFromTheOutputWidth(int $width, int $height): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'qr');
+
+        file_put_contents($file, $this->rectangle($width, $height));
+
+        $svg = (string) (new Generator)->margin(2)->merge($file, .3, true)->generate('hello');
+
+        unlink($file);
+        $extent = (int) Str::match('/viewBox="0 0 (\d+) /', $svg);
+
+        $this->assertEqualsWithDelta([.3 * $extent, .3 * $extent * $height / $width], [(float) Str::match('/<image [^>]*width="([^"]+)"/', $svg), (float) Str::match('/<image [^>]*height="([^"]+)"/', $svg)], 1e-6);
+    }
+
+    #[DataProvider('rasters')]
+    public function testItMergesOnEveryFormat(string $format): void
+    {
+        $this->assertNotSame((string) (new Generator)->format($format)->errorCorrection('H')->version(5)->generate('hi'), (string) (new Generator)->format($format)->mergeString(Raster::picture('logo'))->version(5)->generate('hi'));
+    }
+
+    public function testItFetchesAUrlMergeThroughRemoteImage(): void
+    {
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage('(http://127.0.0.1/logo.png)');
+
+        (new Generator)->merge('http://127.0.0.1/logo.png', .3, true);
+    }
+
+    /**
+     * @return array<string, array{int<1, max>, int<1, max>}>
+     */
+    public static function aspects(): array
+    {
+        return ['square' => [64, 64], '2:1' => [128, 64], '1:2' => [64, 128]];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function rasters(): array
+    {
+        return ['png' => ['png'], 'eps' => ['eps']];
+    }
+
     /**
      * @return array<string, array{Closure(Generator): Generator, Style}>
      */
@@ -243,6 +305,20 @@ class GeneratorTest extends TestCase
     protected function encode(string $data, EncodeOptions $options = new EncodeOptions(ErrorCorrection::Low)): Matrix
     {
         return Encoders::make()->encode($data, $options);
+    }
+
+    /**
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
+     */
+    protected function rectangle(int $width, int $height): string
+    {
+        $image = imagecreatetruecolor($width, $height);
+
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
     }
 
     protected function render(Matrix $matrix, Style $style, string $format = 'svg'): string

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
+use DateTimeInterface;
+use BadMethodCallException;
 use Illuminate\Support\HtmlString;
 use DefectiveCode\QrCode\Shared\Mode;
 use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Encoder\Encoders;
+use DefectiveCode\QrCode\DataTypes\Address;
+use DefectiveCode\QrCode\DataTypes\Currency;
+use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
@@ -41,6 +46,28 @@ use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
+/**
+ * @method HtmlString|string|null meCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
+ * @method HtmlString|string|null vCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
+ * @method HtmlString|string|null calendar(string $summary, DateTimeInterface $start, ?DateTimeInterface $end = null, ?string $location = null, ?string $description = null, ?string $url = null)
+ * @method HtmlString|string|null EPC(string $name, string $iban, ?string $bic = null, int|float|string|null $amount = null, ?string $purpose = null, ?string $reference = null, ?string $text = null, ?string $information = null)
+ * @method HtmlString|string|null swissQrBill(string $iban, Address $creditor, string $currency = 'CHF', int|float|string|null $amount = null, ?Address $debtor = null, ?string $reference = null, ?string $message = null, ?string $billInformation = null)
+ * @method HtmlString|string|null pix(string $key, string $name, string $city, int|float|string|null $amount = null, ?string $txid = null, ?string $description = null, bool $singleUse = false)
+ * @method HtmlString|string|null promptPay(string $account, int|float|string|null $amount = null)
+ * @method HtmlString|string|null emvco(array<int|string, string|array<int|string, string>> $tags)
+ * @method HtmlString|string|null email(?string $address = null, int|float|string|null $subject = null, int|float|string|null $body = null)
+ * @method HtmlString|string|null phoneNumber(int|string $number)
+ * @method HtmlString|string|null SMS(int|string|null $phoneNumber = null, int|float|string|null $message = null)
+ * @method HtmlString|string|null geo(int|float|string $latitude, int|float|string $longitude)
+ * @method HtmlString|string|null wiFi(array{ssid?: int|string|null, encryption?: int|string|null, password?: int|string|null, hidden?: bool|int|string|null, eap?: ?string, anonymousIdentity?: int|string|null, identity?: int|string|null, phase2?: ?string, transitionDisable?: int|string|null} $config = [])
+ * @method HtmlString|string|null lightning(string $invoice, ?string $fallback = null)
+ * @method HtmlString|string|null oneTimePassword(string $secret, string $account, ?string $issuer = null, string $algorithm = 'SHA1', int $digits = 6, int $period = 30, ?int $counter = null)
+ * @method HtmlString|string|null upi(string $address, string $name, int|float|string|null $amount = null, ?string $note = null, ?string $reference = null, ?string $merchantCode = null)
+ * @method HtmlString|string|null crypto(Currency $currency, string $address, int|float|string|null $amount = null, ?string $label = null, ?string $message = null)
+ * @method HtmlString|string|null ethereumToken(string $token, string $recipient, int|string $amount, int $decimals, Currency $chain = Currency::Ethereum)
+ * @method HtmlString|string|null BTC(int|string $address, int|float|string|null $amount = null, array{label?: int|float|string|null, message?: int|float|string|null, returnAddress?: ?string} $options = [])
+ * @method HtmlString|string|null url(string $url, array<string, int|float|string> $query = [])
+ */
 class Generator
 {
     public const array ECI = [
@@ -133,6 +160,23 @@ class Generator
     protected float $logoPercentage = .2;
 
     protected ?int $version = null;
+
+    /**
+     * @param  array<array-key, mixed>  $arguments
+     */
+    public function __call(string $method, array $arguments): HtmlString|string|null
+    {
+        $type = DataTypes::named($method) ?? throw new BadMethodCallException;
+        $overlay = $type::overlay();
+
+        if ($overlay !== null && $this->logo !== null) {
+            throw InvalidLogo::mandated($type);
+        }
+
+        $payload = new $type(...$arguments);
+
+        return $this->render((string) $payload, $type::encoding() ?? $this->encoding, $type::errorCorrection(), $overlay ?? $this->brand($payload), $overlay !== null, null);
+    }
 
     public function generate(string $text, ?string $filename = null): HtmlString|string|null
     {
@@ -355,6 +399,11 @@ class Generator
             $this->eye instanceof EyeShape => $this->eye,
             default => new ($this->eye),
         };
+    }
+
+    protected function brand(DataType $payload): ?Logo
+    {
+        return $this->logo === null && in_array($this->errorCorrection, [null, ErrorCorrection::High], true) ? DataTypes::logoFor($payload) : null;
     }
 
     protected function scaledLogo(Matrix $matrix): ?Logo
