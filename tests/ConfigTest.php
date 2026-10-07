@@ -41,6 +41,30 @@ class ConfigTest extends TestCase
         new Config(dataTypes: $dataTypes);
     }
 
+    /**
+     * @param  array<array-key, mixed>  $overrides
+     */
+    #[DataProvider('invalidLogos')]
+    public function testItRejectsAnInvalidTypeLogoOverride(array $overrides, string $key): void
+    {
+        $this->expectException(InvalidOptions::class);
+        $this->expectExceptionMessage("The type logo override \"{$key}\" needs a lowercase type name");
+
+        Config::current()->with(typeLogoOverrides: $overrides);
+    }
+
+    public function testWithKeepsTheOtherSettings(): void
+    {
+        Config::use(Config::current()->with(dataTypes: ['note' => Note::class], typeLogoOverrides: ['note' => false]));
+
+        $config = Config::current()->with(typeLogos: false);
+
+        $this->assertFalse($config->typeLogos);
+        $this->assertSame(['note' => Note::class], $config->dataTypes);
+        $this->assertSame(['note' => false], $config->typeLogoOverrides);
+        $this->assertTrue(Config::current()->typeLogos);
+    }
+
     public function testWithRevalidates(): void
     {
         $this->expectException(InvalidOptions::class);
@@ -56,6 +80,17 @@ class ConfigTest extends TestCase
         return [
             'space in name' => [['Bad Name' => Note::class], 'Bad Name'],
             'not a data type' => [['x' => stdClass::class], 'x'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{array<array-key, mixed>, string}>
+     */
+    public static function invalidLogos(): array
+    {
+        return [
+            'space in key' => [['Bad Key' => false], 'Bad Key'],
+            'not a logo' => [['x' => 42], 'x'],
         ];
     }
 }

@@ -108,6 +108,11 @@ readonly class Crypto extends DataType
         return $this->with('message', $message);
     }
 
+    public function logoKey(): string
+    {
+        return "crypto.{$this->currency->value}";
+    }
+
     public static function parse(string $payload): ?self
     {
         if (preg_match('/^([a-z]+):([0-9A-Za-z]+)(?:@(\d{1,6}))?(?:\?(.+))?$/isD', $payload, $matches) !== 1) {

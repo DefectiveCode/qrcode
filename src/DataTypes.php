@@ -12,6 +12,7 @@ use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\Upi;
 use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\DataTypes\WiFi;
+use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\DataTypes\Email;
 use DefectiveCode\QrCode\DataTypes\Emvco;
 use DefectiveCode\QrCode\DataTypes\VCard;
@@ -21,6 +22,7 @@ use DefectiveCode\QrCode\DataTypes\Calendar;
 use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\DataTypes\Lightning;
 use DefectiveCode\QrCode\DataTypes\PromptPay;
+use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\DataTypes\PhoneNumber;
 use DefectiveCode\QrCode\DataTypes\SwissQrBill;
 use DefectiveCode\QrCode\DataTypes\EthereumToken;
@@ -46,6 +48,19 @@ class DataTypes
     public static function register(string $name, string $class): void
     {
         Config::use(Config::current()->with(dataTypes: [...Config::current()->dataTypes, strtolower($name) => $class]));
+    }
+
+    public static function logoFor(DataType $type): ?Logo
+    {
+        $config = Config::current();
+        $override = $config->typeLogoOverrides[$type->logoKey()] ?? null;
+
+        return match (true) {
+            $type::errorCorrection() !== null, ! $config->typeLogos, $override === false => null,
+            $override instanceof Logo => $override,
+            is_string($override) => Brand::file($override),
+            default => $type->logo(),
+        };
     }
 
     public static function detect(string $text): ?DataType

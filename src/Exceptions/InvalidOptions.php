@@ -18,4 +18,9 @@ class InvalidOptions extends InvalidArgumentException
     {
         return new self(sprintf('The data type "%s" needs a lowercase alphanumeric name starting with a letter and a class extending DataType.', $name));
     }
+
+    public static function typeLogo(string $key): self
+    {
+        return new self(sprintf('The type logo override "%s" needs a lowercase type name (or crypto.<currency>) and a Logo, an image path or false.', $key));
+    }
 }
