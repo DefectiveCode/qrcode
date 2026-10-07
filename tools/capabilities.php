@@ -3,20 +3,20 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use DefectiveCode\QrCode\Render\Format;
-use DefectiveCode\QrCode\Render\Renderers;
-use DefectiveCode\QrCode\Render\Formats\Bmp;
-use DefectiveCode\QrCode\Render\Formats\Eps;
-use DefectiveCode\QrCode\Render\Formats\Gif;
-use DefectiveCode\QrCode\Render\Formats\Png;
-use DefectiveCode\QrCode\Render\Formats\Svg;
-use DefectiveCode\QrCode\Render\Formats\Avif;
-use DefectiveCode\QrCode\Render\Formats\Jpeg;
-use DefectiveCode\QrCode\Render\Formats\Tiff;
-use DefectiveCode\QrCode\Render\Formats\WebP;
-use DefectiveCode\QrCode\Render\Backend\Backend;
-use DefectiveCode\QrCode\Render\Backend\EpsBackend;
-use DefectiveCode\QrCode\Render\Backend\SvgBackend;
+use DefectiveCode\QrCode\Encoder\Render\Format;
+use DefectiveCode\QrCode\Encoder\Render\Renderers;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Eps;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Gif;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Svg;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Avif;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Tiff;
+use DefectiveCode\QrCode\Encoder\Render\Formats\WebP;
+use DefectiveCode\QrCode\Encoder\Render\Backend\Backend;
+use DefectiveCode\QrCode\Encoder\Render\Backend\EpsBackend;
+use DefectiveCode\QrCode\Encoder\Render\Backend\SvgBackend;
 
 require __DIR__.'/../vendor/autoload.php';
 

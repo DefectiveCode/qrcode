@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Fixtures;
 
 use Illuminate\Support\Collection;
-use DefectiveCode\QrCode\Render\Line;
-use DefectiveCode\QrCode\Render\Move;
-use DefectiveCode\QrCode\Render\Path;
-use DefectiveCode\QrCode\Render\Curve;
-use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Encoder\Render\Line;
+use DefectiveCode\QrCode\Encoder\Render\Move;
+use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Encoder\Render\Curve;
+use DefectiveCode\QrCode\Encoder\Render\Operation;
 
 readonly class SvgPath
 {

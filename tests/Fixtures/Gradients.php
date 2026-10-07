@@ -7,17 +7,17 @@ namespace DefectiveCode\QrCode\Tests\Fixtures;
 use Closure;
 use GdImage;
 use PHPUnit\Framework\Assert;
-use DefectiveCode\QrCode\Render\Path;
-use DefectiveCode\QrCode\Render\Stop;
-use DefectiveCode\QrCode\Render\Color;
-use DefectiveCode\QrCode\Render\Layer;
-use DefectiveCode\QrCode\Render\Space;
-use DefectiveCode\QrCode\Render\Canvas;
-use DefectiveCode\QrCode\Render\Gradient;
-use DefectiveCode\QrCode\Render\Formats\Png;
-use DefectiveCode\QrCode\Render\LinearGradient;
-use DefectiveCode\QrCode\Render\RadialGradient;
-use DefectiveCode\QrCode\Render\Backend\Backend;
+use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Encoder\Render\Stop;
+use DefectiveCode\QrCode\Encoder\Render\Color;
+use DefectiveCode\QrCode\Encoder\Render\Layer;
+use DefectiveCode\QrCode\Encoder\Render\Space;
+use DefectiveCode\QrCode\Encoder\Render\Canvas;
+use DefectiveCode\QrCode\Encoder\Render\Gradient;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
+use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
+use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
+use DefectiveCode\QrCode\Encoder\Render\Backend\Backend;
 
 class Gradients
 {

@@ -6,14 +6,14 @@ namespace DefectiveCode\QrCode\Tests\Fixtures;
 
 use Throwable;
 use LogicException;
-use DefectiveCode\QrCode\Mask;
-use DefectiveCode\QrCode\Mode;
-use DefectiveCode\QrCode\Matrix;
-use DefectiveCode\QrCode\EncodeStatus;
-use DefectiveCode\QrCode\EncodeOptions;
-use DefectiveCode\QrCode\ErrorCorrection;
+use DefectiveCode\QrCode\Shared\Mask;
+use DefectiveCode\QrCode\Shared\Mode;
+use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Encoder\EncodeStatus;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
+use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 
 readonly class EncoderFixture

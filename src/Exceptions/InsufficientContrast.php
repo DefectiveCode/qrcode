@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Exceptions;
 
 use InvalidArgumentException;
-use DefectiveCode\QrCode\Render\Color;
+use DefectiveCode\QrCode\Encoder\Render\Color;
 
 class InsufficientContrast extends InvalidArgumentException
 {

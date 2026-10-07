@@ -34,13 +34,13 @@ Illuminate is suggested rather than required at runtime. Testbench provides Lara
 `Renderers::for()` writes SVG, PNG, JPEG, GIF, WebP, AVIF, TIFF, BMP and EPS. A format name uses the defaults, and a format object carries its own settings:
 
 ```php
-use DefectiveCode\QrCode\Encoders;
-use DefectiveCode\QrCode\EncodeOptions;
-use DefectiveCode\QrCode\Render\Style;
-use DefectiveCode\QrCode\Render\Renderers;
-use DefectiveCode\QrCode\Render\Formats\Jpeg;
-use DefectiveCode\QrCode\Render\Formats\WebP;
-use DefectiveCode\QrCode\Render\Backend\GdBackend;
+use DefectiveCode\QrCode\Encoder\Encoders;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
+use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Encoder\Render\Renderers;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Encoder\Render\Formats\WebP;
+use DefectiveCode\QrCode\Encoder\Render\Backend\GdBackend;
 
 $matrix = Encoders::make()->encode('https://defectivecode.com', new EncodeOptions);
 $style = new Style(size: 600);
@@ -92,10 +92,10 @@ Run `composer capabilities` to print this table for the current system.
 `Style`'s `module` draws the data modules. Every shape renders on SVG, libvips, Imagick, GD and EPS:
 
 ```php
-use DefectiveCode\QrCode\Render\Style;
-use DefectiveCode\QrCode\Render\Direction;
-use DefectiveCode\QrCode\Render\BarsModule;
-use DefectiveCode\QrCode\Render\StarModule;
+use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Encoder\Render\Direction;
+use DefectiveCode\QrCode\Encoder\Render\BarsModule;
+use DefectiveCode\QrCode\Encoder\Render\StarModule;
 
 $bars = new Style(size: 600, module: new BarsModule(Direction::Vertical));
 $stars = new Style(size: 600, module: new StarModule(inner: 0.8));
@@ -174,12 +174,12 @@ $dots = new Style(size: 600, module: new DotModule, ignoreScanLimits: true);
 `ImagePaint` colours the code itself with a logo or picture, across the whole symbol. Use it as the `Fill` foreground:
 
 ```php
-use DefectiveCode\QrCode\Render\Fit;
-use DefectiveCode\QrCode\Render\Fill;
-use DefectiveCode\QrCode\Render\Style;
-use DefectiveCode\QrCode\Render\DotModule;
-use DefectiveCode\QrCode\Render\ImagePaint;
-use DefectiveCode\QrCode\Render\ImageStyle;
+use DefectiveCode\QrCode\Encoder\Render\Fit;
+use DefectiveCode\QrCode\Encoder\Render\Fill;
+use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Encoder\Render\DotModule;
+use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
+use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
 
 $texture = new Style(size: 600, module: new DotModule, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true)));
 $mosaic = new Style(size: 600, fill: new Fill(ImagePaint::fromBytes($bytes, ImageStyle::Mosaic, Fit::Contain, contrast: 7)));
@@ -235,12 +235,12 @@ Transparent areas of the image, `Fit::Contain`'s empty bands and the area outsid
 `Logo` centres a logo on the code. The modules under it are cleared, not drawn over, so the logo sits on the background colour and every module shape stops cleanly at its edge. Pass it as `Style`'s `logo`. Logos need `ErrorCorrection::High`:
 
 ```php
-use DefectiveCode\QrCode\Encoders;
-use DefectiveCode\QrCode\EncodeOptions;
-use DefectiveCode\QrCode\Render\Logo;
-use DefectiveCode\QrCode\Render\Style;
-use DefectiveCode\QrCode\ErrorCorrection;
-use DefectiveCode\QrCode\Render\Renderers;
+use DefectiveCode\QrCode\Encoder\Encoders;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
+use DefectiveCode\QrCode\Encoder\Render\Logo;
+use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Shared\ErrorCorrection;
+use DefectiveCode\QrCode\Encoder\Render\Renderers;
 
 $matrix = Encoders::make()->encode('https://defectivecode.com', new EncodeOptions(ErrorCorrection::High));
 
@@ -356,10 +356,10 @@ The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`.
 Raster formats render with libvips when it loads (through `jcupitt/vips`, which needs `ffi.enable=1`), otherwise Imagick when the extension is loaded, otherwise GD, skipping any engine that can't write the format. When none of them can, `Renderers::for()` throws `UnsupportedFormat`. Pick an engine explicitly by registering it:
 
 ```php
-use DefectiveCode\QrCode\Render\Backend\VipsBackend;
-use DefectiveCode\QrCode\Render\ImageRenderer;
-use DefectiveCode\QrCode\Render\Renderers;
-use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
+use DefectiveCode\QrCode\Encoder\Render\ImageRenderer;
+use DefectiveCode\QrCode\Encoder\Render\Renderers;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
 
 Renderers::register('png', new ImageRenderer(new VipsBackend, new Png));
 ```

@@ -6,8 +6,8 @@ namespace DefectiveCode\QrCode\Exceptions;
 
 use ReflectionClass;
 use InvalidArgumentException;
-use DefectiveCode\QrCode\Render\Format;
-use DefectiveCode\QrCode\Render\Backend\Backend;
+use DefectiveCode\QrCode\Encoder\Render\Format;
+use DefectiveCode\QrCode\Encoder\Render\Backend\Backend;
 
 class UnsupportedFormat extends InvalidArgumentException
 {
