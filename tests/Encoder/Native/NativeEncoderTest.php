@@ -10,6 +10,7 @@ use DefectiveCode\QrCode\Shared\Native\Library;
 use DefectiveCode\QrCode\Encoder\Native\NativeEncoder;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use DefectiveCode\QrCode\Tests\Fixtures\EncoderFixture;
+use DefectiveCode\QrCode\Tests\Fixtures\ReferenceFixture;
 
 #[Group('native')]
 class NativeEncoderTest extends TestCase
@@ -26,5 +27,11 @@ class NativeEncoderTest extends TestCase
         $this->expectException($fixture->exception());
 
         (new NativeEncoder(Library::open()))->encode($fixture->data, $fixture->options());
+    }
+
+    #[DataProviderExternal(ReferenceFixture::class, 'cases')]
+    public function testItMatchesTheReferenceEncoders(ReferenceFixture $fixture): void
+    {
+        $this->assertSame($fixture->expected, ReferenceFixture::observed((new NativeEncoder(Library::open()))->encode($fixture->data, $fixture->options)));
     }
 }

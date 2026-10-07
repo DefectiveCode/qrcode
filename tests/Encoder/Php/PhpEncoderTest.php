@@ -11,6 +11,7 @@ use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use DefectiveCode\QrCode\Tests\Fixtures\EncoderFixture;
+use DefectiveCode\QrCode\Tests\Fixtures\ReferenceFixture;
 
 class PhpEncoderTest extends TestCase
 {
@@ -35,5 +36,11 @@ class PhpEncoderTest extends TestCase
         $this->expectException($fixture->exception());
 
         (new PhpEncoder)->encode($fixture->data, $fixture->options());
+    }
+
+    #[DataProviderExternal(ReferenceFixture::class, 'cases')]
+    public function testItMatchesTheReferenceEncoders(ReferenceFixture $fixture): void
+    {
+        $this->assertSame($fixture->expected, ReferenceFixture::observed((new PhpEncoder)->encode($fixture->data, $fixture->options)));
     }
 }
