@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests;
 
+use DateTimeImmutable;
 use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\DataTypes;
 use DefectiveCode\QrCode\DataTypes\BTC;
+use DefectiveCode\QrCode\DataTypes\EPC;
 use DefectiveCode\QrCode\DataTypes\Geo;
 use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\WiFi;
 use DefectiveCode\QrCode\DataTypes\Email;
+use DefectiveCode\QrCode\DataTypes\VCard;
+use DefectiveCode\QrCode\DataTypes\MeCard;
+use DefectiveCode\QrCode\DataTypes\Calendar;
 use DefectiveCode\QrCode\DataTypes\PhoneNumber;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Memo;
@@ -71,6 +76,10 @@ class DataTypesTest extends TestCase
     public function testItDetectsEachBuiltInFromItsOwnPayload(): void
     {
         collect([
+            new MeCard('Ada', 'Lovelace', phones: ['555']),
+            new VCard('Ada', 'Lovelace', emails: ['ada@example.com']),
+            new Calendar('Launch', new DateTimeImmutable('2026-10-06 18:00Z')),
+            new EPC('Ada', 'FR1420041010050500013M02606', amount: '1.00'),
             new Email('a@b.com', 'Hi'),
             new PhoneNumber('555'),
             new SMS('555', 'hi'),
@@ -80,7 +89,9 @@ class DataTypesTest extends TestCase
         ])->each(fn ($type) => $this->assertEquals($type, DataTypes::detect((string) $type)));
 
         $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:anything?amount=x&r=y'));
+        $this->assertNull(DataTypes::detect("BCD\n002\n1\nSCT\n\nAda\nFR1420041010050500013M02607"));
         $this->assertNull(DataTypes::detect('mailto:foo'));
+        $this->assertNull(DataTypes::detect('hello'));
         $this->assertNull(DataTypes::detect('javascript:alert(1)'));
     }
 
@@ -94,9 +105,9 @@ class DataTypesTest extends TestCase
         $this->assertInstanceOf(Greedy::class, DataTypes::detect('bitcoin:addr?'));
     }
 
-    public function testBuiltInsDeclareNoEncodingErrorCorrectionOrLogo(): void
+    public function testOnlyEpcDeclaresAnEncodingAndErrorCorrection(): void
     {
-        collect(DataTypes::TYPES)->each(function (string $class): void {
+        collect(DataTypes::TYPES)->except('epc')->each(function (string $class): void {
             $this->assertNull($class::encoding());
             $this->assertNull($class::errorCorrection());
         });

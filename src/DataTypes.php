@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode;
 
 use DefectiveCode\QrCode\DataTypes\BTC;
+use DefectiveCode\QrCode\DataTypes\EPC;
 use DefectiveCode\QrCode\DataTypes\Geo;
 use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\WiFi;
 use DefectiveCode\QrCode\DataTypes\Email;
+use DefectiveCode\QrCode\DataTypes\VCard;
+use DefectiveCode\QrCode\DataTypes\MeCard;
+use DefectiveCode\QrCode\DataTypes\Calendar;
 use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\DataTypes\PhoneNumber;
 
 class DataTypes
 {
-    public const array TYPES = ['email' => Email::class, 'phonenumber' => PhoneNumber::class, 'sms' => SMS::class, 'geo' => Geo::class, 'wifi' => WiFi::class, 'btc' => BTC::class];
+    public const array TYPES = ['mecard' => MeCard::class, 'vcard' => VCard::class, 'calendar' => Calendar::class, 'epc' => EPC::class, 'email' => Email::class, 'phonenumber' => PhoneNumber::class, 'sms' => SMS::class, 'geo' => Geo::class, 'wifi' => WiFi::class, 'btc' => BTC::class];
 
     public const array CATCH_ALL = ['btc', 'url'];
 

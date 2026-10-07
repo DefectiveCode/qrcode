@@ -27,4 +27,29 @@ class InvalidPayload extends InvalidArgumentException
     {
         return new self('A Wi-Fi EAP method needs an identity.');
     }
+
+    public static function iban(string $iban): self
+    {
+        return new self(sprintf('The IBAN "%s" is malformed or fails its mod-97 check.', $iban));
+    }
+
+    public static function bic(string $bic): self
+    {
+        return new self(sprintf('The BIC "%s" is not a valid 8 or 11 character BIC.', $bic));
+    }
+
+    public static function amount(string $amount): self
+    {
+        return new self(sprintf('The amount "%s" is out of range or has more than 2 decimals.', $amount));
+    }
+
+    public static function remittance(): self
+    {
+        return new self('An EPC payment carries either a structured reference or unstructured text, not both.');
+    }
+
+    public static function length(): self
+    {
+        return new self('The EPC payload must be at most 331 bytes.');
+    }
 }
