@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Shared\Codewords;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
@@ -385,16 +386,13 @@ function render(Matrix $matrix, array $entry, string $name, array $engine, strin
 {
     $start = hrtime(true);
 
-    try {
+    return Rescue::from(Throwable::class, function () use ($matrix, $entry, $name, $engine, $directory, $start): array {
         $image = $engine[1]->render($matrix, $entry['style']);
-    } catch (Throwable $error) {
-        return ['slug' => $entry['slug'], 'engine' => $name, 'seconds' => (hrtime(true) - $start) / 1e9, 'error' => $error::class.': '.$error->getMessage()];
-    }
+        $seconds = (hrtime(true) - $start) / 1e9;
+        file_put_contents("{$directory}/{$entry['slug']}-{$name}.{$engine[0]}", $image);
 
-    $seconds = (hrtime(true) - $start) / 1e9;
-    file_put_contents("{$directory}/{$entry['slug']}-{$name}.{$engine[0]}", $image);
-
-    return ['slug' => $entry['slug'], 'engine' => $name, 'seconds' => $seconds, 'error' => null];
+        return ['slug' => $entry['slug'], 'engine' => $name, 'seconds' => $seconds, 'error' => null];
+    }, fn (Throwable $error) => ['slug' => $entry['slug'], 'engine' => $name, 'seconds' => (hrtime(true) - $start) / 1e9, 'error' => $error::class.': '.$error->getMessage()]);
 }
 
 /**
@@ -414,13 +412,12 @@ function encode(Matrix $matrix, array $entry, array $combination, string $direct
     $file = "{$entry['slug']}-{$format->name()}-{$combination['name']}.{$format->name()}";
     $start = hrtime(true);
 
-    try {
+    $error = Rescue::from(Throwable::class, function () use ($directory, $file, $combination, $format, $matrix, $entry, $ghostscript): ?string {
         file_put_contents("{$directory}/{$file}", (new ImageRenderer($combination['backend'], $format))->render($matrix, $entry['style']));
         $previewed = ! ($format instanceof Eps && $ghostscript) || preview("{$directory}/{$file}");
-        $error = $previewed ? null : 'Ghostscript could not rasterize the EPS';
-    } catch (Throwable $exception) {
-        $error = $exception::class.': '.$exception->getMessage();
-    }
+
+        return $previewed ? null : 'Ghostscript could not rasterize the EPS';
+    }, fn (Throwable $exception) => $exception::class.': '.$exception->getMessage());
 
     return [...$record, 'seconds' => (hrtime(true) - $start) / 1e9, 'result' => $error === null ? $file : 'failed', 'error' => $error];
 }
@@ -430,11 +427,7 @@ function encode(Matrix $matrix, array $entry, array $combination, string $direct
  */
 function damage(Matrix $matrix, Logo $logo): array
 {
-    try {
-        return ['skipped' => null, 'damage' => Knockout::for($matrix, $logo)->damage($matrix)->max() ?? 0];
-    } catch (InvalidLogo $error) {
-        return ['skipped' => $error->getMessage(), 'damage' => 0];
-    }
+    return Rescue::from(InvalidLogo::class, fn () => ['skipped' => null, 'damage' => Knockout::for($matrix, $logo)->damage($matrix)->max() ?? 0], fn (Throwable $error) => ['skipped' => $error->getMessage(), 'damage' => 0]);
 }
 
 function preview(string $eps): bool

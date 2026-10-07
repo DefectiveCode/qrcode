@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Encoder\Render;
 
 use Jcupitt\Vips\Image;
 use Jcupitt\Vips\Config;
+use DefectiveCode\QrCode\Shared\Rescue;
 use Jcupitt\Vips\Exception as VipsException;
 use DefectiveCode\QrCode\Exceptions\UnknownFormat;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Bmp;
@@ -96,11 +97,7 @@ class Renderers
             return false;
         }
 
-        try {
-            return Config::version() !== '' && Image::findLoadBuffer('<svg xmlns="http://www.w3.org/2000/svg"/>') === 'VipsForeignLoadSvgBuffer';
-        } catch (VipsException) {
-            return false;
-        }
+        return Rescue::from(VipsException::class, fn () => Config::version() !== '' && Image::findLoadBuffer('<svg xmlns="http://www.w3.org/2000/svg"/>') === 'VipsForeignLoadSvgBuffer', false);
     }
 
     protected static function imagickLoaded(): bool

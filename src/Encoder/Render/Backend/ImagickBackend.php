@@ -9,6 +9,7 @@ use ImagickDraw;
 use ImagickPixel;
 use ImagickException;
 use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Encoder\Render\Line;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Move;
@@ -45,13 +46,11 @@ class ImagickBackend implements Backend
 
     public function supports(Format $format): bool
     {
-        try {
+        return Rescue::from(UnsupportedFormat::class, function () use ($format): bool {
             $bytes = $this->encode($this->image(1, 1, new ImagickPixel('transparent')), $format);
 
             return ! $format instanceof Avif || $this->transparent($bytes);
-        } catch (UnsupportedFormat) {
-            return false;
-        }
+        }, false);
     }
 
     public function draw(Canvas $canvas, Format $format): string
@@ -113,13 +112,11 @@ class ImagickBackend implements Backend
 
     protected function blob(Imagick $image, Format $format): string
     {
-        try {
+        return Rescue::from(ImagickException::class, function () use ($image, $format): string {
             $image->setImageFormat($format->name());
 
             return $image->getImageBlob();
-        } catch (ImagickException) {
-            throw UnsupportedFormat::on($this, $format);
-        }
+        }, fn () => throw UnsupportedFormat::on($this, $format));
     }
 
     /** @return array<string, string> */

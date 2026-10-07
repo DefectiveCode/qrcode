@@ -35,8 +35,8 @@ Illuminate is suggested rather than required at runtime. Testbench provides Lara
 
 ```php
 use DefectiveCode\QrCode\Encoder\Encoders;
-use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Encoder\Render\Renderers;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
 use DefectiveCode\QrCode\Encoder\Render\Formats\WebP;
@@ -236,9 +236,9 @@ Transparent areas of the image, `Fit::Contain`'s empty bands and the area outsid
 
 ```php
 use DefectiveCode\QrCode\Encoder\Encoders;
-use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Encoder\Render\Renderers;
 
@@ -356,10 +356,10 @@ The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`.
 Raster formats render with libvips when it loads (through `jcupitt/vips`, which needs `ffi.enable=1`), otherwise Imagick when the extension is loaded, otherwise GD, skipping any engine that can't write the format. When none of them can, `Renderers::for()` throws `UnsupportedFormat`. Pick an engine explicitly by registering it:
 
 ```php
-use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
-use DefectiveCode\QrCode\Encoder\Render\ImageRenderer;
 use DefectiveCode\QrCode\Encoder\Render\Renderers;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
+use DefectiveCode\QrCode\Encoder\Render\ImageRenderer;
+use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
 
 Renderers::register('png', new ImageRenderer(new VipsBackend, new Png));
 ```

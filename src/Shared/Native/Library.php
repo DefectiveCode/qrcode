@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Shared\Native;
 
 use FFI;
 use FFI\Exception;
+use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Exceptions\NativeLibraryUnavailable;
 
 class Library
@@ -19,11 +20,7 @@ class Library
 
     public static function load(): ?FFI
     {
-        try {
-            return self::open();
-        } catch (NativeLibraryUnavailable|Exception) {
-            return null;
-        }
+        return Rescue::from([NativeLibraryUnavailable::class, Exception::class], self::open(...));
     }
 
     public static function path(): string
