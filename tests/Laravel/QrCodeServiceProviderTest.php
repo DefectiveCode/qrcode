@@ -6,14 +6,12 @@ namespace DefectiveCode\QrCode\Tests\Laravel;
 
 use ValueError;
 use DefectiveCode\QrCode\Config;
-use Illuminate\Config\Repository;
 use Illuminate\Support\HtmlString;
 use DefectiveCode\QrCode\Generator;
-use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
+use Orchestra\Testbench\Attributes\WithConfig;
 use DefectiveCode\QrCode\Encoder\EncoderDriver;
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
-use Orchestra\Testbench\Attributes\DefineEnvironment;
 use DefectiveCode\QrCode\Laravel\QrCodeServiceProvider;
 
 class QrCodeServiceProviderTest extends TestCase
@@ -42,7 +40,8 @@ class QrCodeServiceProviderTest extends TestCase
         $this->assertEquals(Config::fromEnvironment(), Config::current());
     }
 
-    #[DefineEnvironment('configure')]
+    #[WithConfig('qrcode.encoder', EncoderDriver::Php, defer: false)]
+    #[WithConfig('qrcode.typeLogos', false, defer: false)]
     public function testItMapsTheLaravelConfigOntoTheCoreConfig(): void
     {
         $this->assertSame([EncoderDriver::Php, false], [Config::current()->encoder, Config::current()->typeLogos]);
@@ -72,13 +71,5 @@ class QrCodeServiceProviderTest extends TestCase
             ['providers' => [QrCodeServiceProvider::class], 'aliases' => ['QrCode' => QrCode::class]],
             data_get(json_decode((string) file_get_contents(dirname(__DIR__, 2).'/composer.json'), true), 'extra.laravel'),
         );
-    }
-
-    /**
-     * @param  Application  $app
-     */
-    protected function configure($app): void
-    {
-        $app->make(Repository::class)->set(['qrcode.encoder' => EncoderDriver::Php, 'qrcode.typeLogos' => false]);
     }
 }
