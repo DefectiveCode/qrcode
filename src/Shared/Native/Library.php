@@ -14,13 +14,12 @@ class Library
 {
     public const string SCOPE = 'DEFECTIVECODE_QRCODE';
 
+    /** @var array<string, FFI> */
+    protected static array $opened = [];
+
     public static function open(): FFI
     {
-        $ffi = static::loadable()
-            ? FFI::cdef(static::header(), static::path())
-            : throw NativeLibraryUnavailable::at(static::path());
-
-        return static::current($ffi) ? $ffi : throw NativeLibraryUnavailable::version(static::path(), $ffi->qr_version(), static::binary()->version());
+        return self::$opened[static::path()] ??= static::define();
     }
 
     public static function load(): ?FFI
@@ -30,10 +29,14 @@ class Library
 
     public static function preload(): FFI
     {
-        $header = sys_get_temp_dir().'/defectivecode-qrcode-'.hash('xxh3', static::path()).'.h';
+        $header = (string) tempnam(sys_get_temp_dir(), 'qrcode');
         file_put_contents($header, sprintf("#define FFI_SCOPE \"%s\"\n#define FFI_LIB \"%s\"\n%s", self::SCOPE, static::path(), static::header()));
 
-        return FFI::load($header) ?? throw NativeLibraryUnavailable::at(static::path());
+        try {
+            return FFI::load($header) ?? throw NativeLibraryUnavailable::at(static::path());
+        } finally {
+            unlink($header);
+        }
     }
 
     public static function scoped(): ?FFI
@@ -49,6 +52,15 @@ class Library
             $platform === null, is_file(static::built()) => static::built(),
             default => static::binary()->path($platform),
         };
+    }
+
+    protected static function define(): FFI
+    {
+        $ffi = static::loadable()
+            ? FFI::cdef(static::header(), static::path())
+            : throw NativeLibraryUnavailable::at(static::path());
+
+        return static::current($ffi) ? $ffi : throw NativeLibraryUnavailable::version(static::path(), $ffi->qr_version(), static::binary()->version());
     }
 
     protected static function attempt(): ?FFI

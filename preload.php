@@ -7,5 +7,8 @@ use DefectiveCode\QrCode\Encoder\Native\NativeEncoder;
 
 require_once dirname(__DIR__, 2).'/autoload.php';
 
-Library::preload();
+if (is_file(Library::path())) {
+    Library::preload();
+}
+
 class_exists(NativeEncoder::class);

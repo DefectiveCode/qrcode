@@ -44,6 +44,11 @@ class BinaryTest extends TestCase
         $this->assertStringEqualsFile($this->root.'/bin/qrcode-linux-x64-musl.so', self::BYTES);
     }
 
+    public function testItWritesALibraryEveryUserCanRead(): void
+    {
+        $this->assertSame(0644, fileperms($this->binary->pull(Platform::LinuxX64Musl)) & 0777);
+    }
+
     public function testItRejectsADownloadThatDoesNotMatchThePin(): void
     {
         file_put_contents($this->root.'/cdn/1.0.0/qrcode-linux-x64-musl.so', "\x7fELF native librarz");

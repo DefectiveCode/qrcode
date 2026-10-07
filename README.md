@@ -121,7 +121,7 @@ Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, 
 
 The native Rust encoder is optional. Without it, or wherever FFI can't load it, the PHP encoder runs and returns the same matrices. Each release ships a library for seven platforms, and every download is checked against the SHA-256 pinned in the package's `SHA256SUMS` for its `VERSION` before it is written to the package's `bin/` directory.
 
-The first encode on a supported platform downloads the library once, with a 2-second timeout. If that fails, or `vendor/` is read-only, it falls back to PHP and doesn't try again until the package version changes. `QRCODE_DOWNLOAD=0`, `'download' => false` in `config/qrcode.php` or `Config::use(Config::current()->with(download: false))` turns that off, and it stays off while Composer installs, updates or dumps the autoloader. `downloadUrl` and `downloadTimeout` change the CDN and the timeout. A library that reports another version, or lacks a function, is downloaded again.
+The first encode on a supported platform downloads the library once, with a 2-second timeout on each read. If that fails, or `vendor/` is read-only, it falls back to PHP and doesn't try again until the package version changes. `QRCODE_DOWNLOAD=0`, `'download' => false` in `config/qrcode.php` or `Config::use(Config::current()->with(download: false))` turns that off, and it stays off while Composer installs, updates or dumps the autoloader. `downloadUrl` and `downloadTimeout` change the CDN and the timeout of that download. `qrcode:download` uses `downloadUrl` with a 30-second timeout, and the plugin and scripts always use the default CDN with a 30-second timeout. A library that reports another version, or lacks a function, is downloaded again. A `dev-*` install carries the pins of the last release, so set `QRCODE_NATIVE_LIBRARY` to a library built from the same commit.
 
 To download at install time instead, require the optional Composer plugin:
 
@@ -163,7 +163,7 @@ opcache.preload=/var/www/app/vendor/defectivecode/qrcode/preload.php
 opcache.preload_user=www-data
 ```
 
-Restart PHP-FPM after every update of the package, so the preloaded library matches the new version. Download the library with the plugin, a script or `qrcode:download` before PHP-FPM starts: if it is missing, preloading stops with a `NativeLibraryUnavailable` fatal error.
+Restart PHP-FPM after every update of the package, so the preloaded library matches the new version. Download the library with the plugin, a script or `qrcode:download` before PHP-FPM starts: if it is missing, preloading skips it and every request uses the PHP encoder until the next restart. A preloaded library is used as is: `QRCODE_NATIVE_LIBRARY` is read when PHP-FPM starts, and the `library` and `download` options, the first-use download and the version check don't apply to it.
 
 On other platforms, clone the repository, run `cargo build --release` in `native/` with Rust 1.99.0 and set `QRCODE_NATIVE_LIBRARY`, or `'library'`, to the built `target/release/libqrcode.so`, `.dylib` or `qrcode.dll`.
 

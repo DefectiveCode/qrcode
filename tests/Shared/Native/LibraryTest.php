@@ -61,6 +61,32 @@ class LibraryTest extends TestCase
     }
 
     #[Group('native')]
+    public function testItOpensEachLibraryOnce(): void
+    {
+        $this->assertSame(Library::open(), Library::open());
+    }
+
+    #[Group('native')]
+    public function testItRemovesThePreloadHeader(): void
+    {
+        $temporary = glob(sys_get_temp_dir().'/qrcode*');
+
+        $this->assertInstanceOf(FFI::class, Library::preload());
+        $this->assertSame($temporary, glob(sys_get_temp_dir().'/qrcode*'));
+    }
+
+    #[Group('native')]
+    public function testItReplacesABinaryItCannotLoad(): void
+    {
+        $this->release('dev', (string) file_get_contents(Library::path()));
+        file_put_contents($this->root.'/bin/'.$this->platform->file(), "\x7fELF stale library");
+        Config::use(Config::current()->with(download: true, downloadUrl: 'file://'.$this->root.'/cdn/'));
+
+        $this->assertInstanceOf(FFI::class, $this->library::load());
+        $this->assertFileEquals(Library::path(), $this->root.'/bin/'.$this->platform->file());
+    }
+
+    #[Group('native')]
     public function testItDownloadsOnFirstUseOnlyWhenDownloadIsOn(): void
     {
         $this->release('dev', (string) file_get_contents(Library::path()));
