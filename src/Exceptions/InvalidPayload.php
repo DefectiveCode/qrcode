@@ -38,9 +38,9 @@ class InvalidPayload extends InvalidArgumentException
         return new self(sprintf('The BIC "%s" is not a valid 8 or 11 character BIC.', $bic));
     }
 
-    public static function amount(string $amount): self
+    public static function amount(string $amount, int $decimals = 2): self
     {
-        return new self(sprintf('The amount "%s" is out of range or has more than 2 decimals.', $amount));
+        return new self(sprintf('The amount "%s" is out of range or has more than %d decimals.', $amount, $decimals));
     }
 
     public static function remittance(): self
@@ -91,5 +91,15 @@ class InvalidPayload extends InvalidArgumentException
     public static function vpa(string $address): self
     {
         return new self(sprintf('The UPI address "%s" is not a valid VPA.', $address));
+    }
+
+    public static function address(string $currency, string $address): self
+    {
+        return new self(sprintf('The %s address "%s" is malformed or fails its checksum.', $currency, $address));
+    }
+
+    public static function unsupported(string $field, string $scheme): self
+    {
+        return new self(sprintf('%s payments have no %s.', $scheme, $field));
     }
 }
