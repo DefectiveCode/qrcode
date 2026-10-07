@@ -49,6 +49,7 @@ class GeneratorDataTypesTest extends TestCase
     public function testItRejectsAnUnknownMethod(): void
     {
         $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessage('Call to undefined method DefectiveCode\QrCode\Generator::notReal()');
 
         (new Generator)->__call('notReal', []);
     }

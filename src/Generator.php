@@ -166,7 +166,7 @@ class Generator
      */
     public function __call(string $method, array $arguments): HtmlString|string|null
     {
-        $type = DataTypes::named($method) ?? throw new BadMethodCallException;
+        $type = DataTypes::named($method) ?? throw new BadMethodCallException(sprintf('Call to undefined method %s::%s()', static::class, $method));
         $overlay = $type::overlay();
 
         if ($overlay !== null && $this->logo !== null) {
