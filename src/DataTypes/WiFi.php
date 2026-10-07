@@ -85,7 +85,7 @@ readonly class WiFi extends DataType
     {
         $fields = str_starts_with($payload, 'WIFI:') ? array_map(fn (array $values) => static::unmecard($values[0]), static::fields(substr($payload, 5))) : null;
 
-        if ($fields === null || ! isset($fields['S']) || (isset($fields['R']) && preg_match('/^[0-9a-f]$/iD', $fields['R']) !== 1)) {
+        if ($fields === null || ($fields['S'] ?? '') === '' || (isset($fields['R']) && preg_match('/^[0-9a-f]$/iD', $fields['R']) !== 1)) {
             return null;
         }
 

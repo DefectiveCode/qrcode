@@ -24,8 +24,8 @@ class UpiTest extends TestCase
         $this->assertEquals($upi, Upi::parse((string) $upi));
         $this->assertSame('10.50', $string->amount);
         $this->assertEquals($string, Upi::parse((string) $string));
-        $this->assertSame('500000.00', Upi::payee('shop@okaxis', 'Shop')->amount(500000)->amount);
-        $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pn=Shop&am=500000.01'));
+        $this->assertEquals(new Upi('shop@okaxis', 'Shop', '500000.01'), Upi::parse('upi://pay?pa=shop@okaxis&pn=Shop&am=500000.01'));
+        $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pn=Shop&am=1000000000'));
         $this->assertNull(Upi::parse('upi://pay?pa=shop&pn=Shop'));
         $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis'));
         $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pn=Shop&am=1.234'));
@@ -35,7 +35,7 @@ class UpiTest extends TestCase
     {
         $this->assertThrows(fn () => Upi::payee('shop', 'Shop'), InvalidPayload::class, 'The UPI address "shop" is not a valid VPA.');
         $this->assertThrows(fn () => Upi::payee('shop@okaxis', 'Shop')->amount(0), InvalidPayload::class);
-        $this->assertThrows(fn () => Upi::payee('shop@okaxis', 'Shop')->amount(str_repeat('9', 400)), InvalidPayload::class);
+        $this->assertThrows(fn () => Upi::payee('shop@okaxis', 'Shop')->amount('1000000000'), InvalidPayload::class);
         $this->assertThrows(fn () => Upi::payee("shop@okaxis\n", 'Shop'), InvalidPayload::class);
 
         $this->expectException(InvalidPayload::class);

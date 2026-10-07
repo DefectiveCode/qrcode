@@ -61,6 +61,7 @@ class WiFiTest extends TestCase
         $this->assertNull(WiFi::parse('WIFI:R:z;S:x;;'));
         $this->assertNull(WiFi::parse('WIFI:R:;S:x;;'));
         $this->assertNull(WiFi::parse('WIFI:T:WPA;P:p;;'));
+        $this->assertNull(WiFi::parse('WIFI:T:WPA;S:;P:p;;'));
         $this->assertNull(WiFi::parse('WIFI:S:x;E:PEAP;;'));
         $this->assertThrows(fn () => new WiFi(['ssid' => 'x', 'transitionDisable' => 16]), InvalidPayload::class, 'The Wi-Fi transition-disable bitmap must be 0 to 15 (16).');
 

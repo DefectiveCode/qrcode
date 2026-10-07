@@ -9,8 +9,6 @@ use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 /** @phpstan-consistent-constructor */
 readonly class Upi extends DataType
 {
-    public const int MAXIMUM = 500000;
-
     public string $address;
 
     public string $name;
@@ -93,7 +91,7 @@ readonly class Upi extends DataType
     {
         return match (true) {
             preg_match('/^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$/D', $address) !== 1 => InvalidPayload::vpa($address),
-            $amount !== null && (preg_match('/^\d{1,6}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0 || (float) $amount > self::MAXIMUM) => InvalidPayload::amount($amount),
+            $amount !== null && (preg_match('/^\d{1,9}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0) => InvalidPayload::amount($amount),
             default => null,
         };
     }
