@@ -119,12 +119,15 @@ class DataTypesTest extends TestCase
         $this->assertInstanceOf(Url::class, DataTypes::detect('http://example.com'));
     }
 
-    public function testOnlyEpcDeclaresAnEncodingAndErrorCorrection(): void
+    public function testOnlyEpcAndSwissQrBillDeclareAnEncodingAndErrorCorrection(): void
     {
-        collect(DataTypes::TYPES)->except('epc')->each(function (string $class): void {
+        collect(DataTypes::TYPES)->except(['epc', 'swissqrbill'])->each(function (string $class): void {
             $this->assertNull($class::encoding());
             $this->assertNull($class::errorCorrection());
+            $this->assertNull($class::overlay());
         });
+
+        $this->assertNull(EPC::overlay());
 
         $this->assertNull(Email::to('a@b.com')->logo());
     }

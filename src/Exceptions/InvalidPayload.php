@@ -132,4 +132,29 @@ class InvalidPayload extends InvalidArgumentException
     {
         return new self(sprintf('The PromptPay account "%s" must be a 10-digit mobile number starting with 0 or a 13-digit national or tax ID.', $account));
     }
+
+    public static function swissIban(string $iban): self
+    {
+        return new self(sprintf('The IBAN "%s" must be a 21-character CH or LI IBAN that passes its mod-97 check.', $iban));
+    }
+
+    public static function currency(string $currency): self
+    {
+        return new self(sprintf('A Swiss QR-bill is paid in CHF or EUR (%s).', $currency));
+    }
+
+    public static function reference(string $reference): self
+    {
+        return new self(sprintf('The reference "%s" must be a 27-digit QR reference with a QR-IBAN, and an ISO 11649 creditor reference or none with any other IBAN.', $reference));
+    }
+
+    public static function characters(string $field): self
+    {
+        return new self(sprintf('The %s contains characters outside the Swiss QR-bill Latin character set.', $field));
+    }
+
+    public static function country(string $country): self
+    {
+        return new self(sprintf('The country "%s" must be a two-letter ISO 3166-1 code.', $country));
+    }
 }

@@ -23,6 +23,11 @@ abstract readonly class DataType implements Stringable
         return null;
     }
 
+    public static function overlay(): ?Logo
+    {
+        return null;
+    }
+
     public function logo(): ?Logo
     {
         return null;
