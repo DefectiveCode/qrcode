@@ -28,6 +28,7 @@
     "illuminate/collections": "^13.0"
   },
   "require-dev": {
+    "ext-zip": "*",
     "orchestra/testbench": "^11.3",
     "nunomaduro/collision": "^8.9.5",
     "phpunit/phpunit": "^13.3.6",

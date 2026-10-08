@@ -73,7 +73,9 @@ jobs:
       - name: Cache the real-world decoder corpus
         uses: actions/cache@v6
         with:
-          path: .cache/corpus
+          path: |
+            .cache/corpus
+            !.cache/corpus/*.zip
           key: decoder-corpus-${{ hashFiles('tests/Fixtures/Decoder/real-world/corpus.json') }}
 
       - name: Execute tests

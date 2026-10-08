@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use image::{GrayImage, ImageError, ImageReader};
+use image::{DynamicImage, GrayImage, ImageDecoder, ImageError, ImageReader};
 use zxingcpp::{Barcode, BarcodeFormat, ImageFormat, ImageView, TextMode};
 
 #[repr(C)]
@@ -102,13 +102,18 @@ fn reader(image: &[u8]) -> Result<ImageReader<Cursor<&[u8]>>, Failure> {
 }
 
 fn luma(image: &[u8], limit: u32) -> Result<GrayImage, Failure> {
-    let (width, height) = reader(image)?.into_dimensions()?;
+    let decoder = reader(image)?.into_decoder()?;
+    let (width, height) = decoder.dimensions();
 
     if width > limit || height > limit {
         return Err(Failure::TooLarge(width, height));
     }
 
-    let pixels = reader(image)?.decode()?.to_luma_alpha8();
+    if decoder.total_bytes() > u64::from(limit).pow(2) * 9 / 2 {
+        return Err(Failure::InvalidImage);
+    }
+
+    let pixels = DynamicImage::from_decoder(decoder)?.to_luma_alpha8();
 
     Ok(GrayImage::from_fn(
         pixels.width(),
@@ -379,6 +384,31 @@ mod tests {
             .status,
             1
         );
+    }
+
+    #[test]
+    fn it_refuses_an_image_that_decodes_past_four_and_a_half_bytes_per_pixel_of_the_limit() {
+        let eight = png(&[symbol("HELLO", QrCodeEcc::Low, 1, 0)], Rgba([255; 4]));
+        let mut sixteen = Vec::new();
+
+        image::load_from_memory(&eight)
+            .unwrap()
+            .to_rgba16()
+            .write_to(&mut Cursor::new(&mut sixteen), image::ImageFormat::Png)
+            .unwrap();
+
+        let limited = |image: &[u8], limit| {
+            decode(
+                image,
+                limit,
+                &mut [QrDecodeSymbol::default()],
+                &mut [0; 16 * 1024],
+            )
+        };
+
+        assert_eq!(limited(&eight, 100).count, 1);
+        assert_eq!(limited(&sixteen, 100).status, 1);
+        assert_eq!(limited(&sixteen, 8192).count, 1);
     }
 
     #[test]

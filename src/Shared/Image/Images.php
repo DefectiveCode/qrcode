@@ -11,8 +11,6 @@ class Images
 {
     public const int LIMIT = 2048;
 
-    protected const int TARGA = 8192;
-
     public static function png(string $bytes, int $limit): string
     {
         return (self::engines()->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->png($bytes, $limit);
@@ -39,6 +37,6 @@ class Images
 
     protected static function targa(string $bytes): string
     {
-        return (self::engines(RasterFormat::Tga)->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->png($bytes, self::TARGA);
+        return (self::engines(RasterFormat::Tga)->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->png($bytes, self::LIMIT);
     }
 }

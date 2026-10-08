@@ -151,6 +151,75 @@ class ImagesTest extends TestCase
         (new $engine)->png($header, Images::LIMIT);
     }
 
+    /**
+     * @param  class-string<Engine>  $engine
+     */
+    #[DataProvider('oversizedSequences')]
+    public function testItMeasuresTheFirstFrameOfASequence(string $engine, string $bytes): void
+    {
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage('The image must be from 1 to 2048 pixels on each side (2100 x 2100).');
+
+        (new $engine)->png($bytes, Images::LIMIT);
+    }
+
+    /**
+     * @return array<string, array{class-string<Engine>, string}>
+     */
+    public static function oversizedSequences(): array
+    {
+        return self::accepted(collect(['GIF', 'TIFF'])->mapWithKeys(fn (string $format) => [$format => self::sequence($format, [2100, 2100, '#E5322D'], [10, 10, '#1B2A6B'])])->all());
+    }
+
+    /**
+     * @param  class-string<Engine>  $engine
+     */
+    #[DataProvider('sequences')]
+    public function testItDecodesOnlyTheFirstFrameOfASequence(string $engine, string $bytes): void
+    {
+        $image = imagecreatefromstring((new $engine)->png($bytes, Images::LIMIT)) ?: self::fail('The PNG does not decode.');
+
+        $this->assertSame([40, 30], [imagesx($image), imagesy($image)]);
+        $this->assertSame([0xE5, 0x32, 0x2D], array_values(array_slice(imagecolorsforindex($image, (int) imagecolorat($image, 39, 29)), 0, 3)));
+    }
+
+    /**
+     * @return array<string, array{class-string<Engine>, string}>
+     */
+    public static function sequences(): array
+    {
+        return self::accepted(collect(['GIF', 'TIFF'])->mapWithKeys(fn (string $format) => [$format => self::sequence($format, [40, 30, '#E5322D'], [40, 30, '#1B2A6B'])])->all());
+    }
+
+    #[DataProvider('beyondGd')]
+    public function testGdRefusesMoreThanTheLimitEvenWhenTheCallerAllowsMore(string $bytes, string $size): void
+    {
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage("The image must be from 1 to 2048 pixels on each side ({$size}).");
+
+        (new GdEngine)->png($bytes, 8192);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function beyondGd(): array
+    {
+        $chunk = fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+
+        return collect([
+            'PNG' => ["\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 4096, 2049, 8, 6, 0, 0, 0)).$chunk('IDAT', (string) gzcompress("\0")).$chunk('IEND', ''), '4096 x 2049'],
+            'a 1 KB AVIF' => [(string) file_get_contents(dirname(__DIR__, 2).'/Fixtures/Decoder/oversized.avif'), '8000 x 8000'],
+        ])->filter(fn (array $row) => (new GdEngine)->accepts($row[0]))->all();
+    }
+
+    public function testImagickAcceptsTheFormatsEveryBuildReads(): void
+    {
+        $formats = ['PNG', 'JPEG', 'GIF', 'WEBP', 'TIFF', 'BMP'];
+
+        $this->assertSame(array_fill_keys($formats, true), collect($formats)->mapWithKeys(fn (string $format) => [$format => (new ImagickEngine)->accepts((string) self::raster($format))])->all());
+    }
+
     public function testItRefusesMoreThanSixteenMebibytes(): void
     {
         $this->expectException(InvalidImage::class);
@@ -198,6 +267,31 @@ class ImagesTest extends TestCase
         return collect(self::engines())
             ->flatMap(fn (array $engine, string $name) => collect($values)->mapWithKeys(fn (mixed $value, string $key) => ["{$key} on {$name}" => [$engine[0], $key, $value]]))
             ->all();
+    }
+
+    /**
+     * @param  array<string, string>  $bytes
+     * @return array<string, array{class-string<Engine>, string}>
+     */
+    protected static function accepted(array $bytes): array
+    {
+        return collect(self::crossed($bytes))
+            ->filter(fn (array $row) => (new $row[0])->accepts($row[2]))
+            ->map(fn (array $row) => [$row[0], $row[2]])
+            ->all();
+    }
+
+    /**
+     * @param  array{int, int, string}  ...$frames
+     */
+    protected static function sequence(string $format, array ...$frames): string
+    {
+        $image = new Imagick;
+        collect($frames)->each(function (array $frame) use ($image, $format): void {
+            $image->newImage($frame[0], $frame[1], new ImagickPixel($frame[2]), $format);
+        });
+
+        return $image->getImagesBlob();
     }
 
     protected static function raster(string $format): ?string
