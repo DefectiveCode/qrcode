@@ -14,11 +14,17 @@ class Bitstream
     protected const string ALPHANUMERIC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 
     protected const array CHARSETS = [
-        1 => 'ISO-8859-1', 3 => 'ISO-8859-1', 4 => 'ISO-8859-2', 5 => 'ISO-8859-3', 6 => 'ISO-8859-4', 7 => 'ISO-8859-5', 8 => 'ISO-8859-6',
-        9 => 'ISO-8859-7', 10 => 'ISO-8859-8', 11 => 'ISO-8859-9', 12 => 'ISO-8859-10', 15 => 'ISO-8859-13', 16 => 'ISO-8859-14',
-        17 => 'ISO-8859-15', 18 => 'ISO-8859-16', 20 => 'SJIS', 22 => 'Windows-1251', 23 => 'Windows-1252', 25 => 'UTF-16BE',
-        26 => 'UTF-8', 27 => 'ASCII', 28 => 'BIG-5', 29 => 'GB18030', 30 => 'EUC-KR', 899 => 'ISO-8859-1',
+        0 => 'CP437', 1 => 'ISO-8859-1', 2 => 'CP437', 3 => 'ISO-8859-1', 4 => 'ISO-8859-2', 5 => 'ISO-8859-3', 6 => 'ISO-8859-4',
+        7 => 'ISO-8859-5', 8 => 'ISO-8859-6', 9 => 'ISO-8859-7', 10 => 'ISO-8859-8', 11 => 'ISO-8859-9', 12 => 'ISO-8859-10',
+        13 => 'ISO-8859-11', 15 => 'ISO-8859-13', 16 => 'ISO-8859-14', 17 => 'ISO-8859-15', 18 => 'ISO-8859-16', 20 => 'SJIS',
+        21 => 'CP1250', 22 => 'Windows-1251', 23 => 'Windows-1252', 24 => 'CP1256', 25 => 'UTF-16BE', 26 => 'UTF-8',
+        27 => 'ISO-8859-1', 28 => 'BIG-5', 29 => 'GB18030', 30 => 'EUC-KR', 31 => 'CP936', 32 => 'GB18030', 33 => 'UTF-16LE',
+        34 => 'UTF-32BE', 35 => 'UTF-32LE', 899 => 'ISO-8859-1',
     ];
+
+    protected const array ICONV = ['CP437', 'ISO-8859-11', 'CP1250', 'CP1256'];
+
+    protected const array INDICATORS = [[0, 99], [165, 190], [197, 222]];
 
     /**
      * @param  list<int>  $codewords
@@ -54,7 +60,12 @@ class Bitstream
      */
     protected static function joined(array $blocks, Piece $piece): array
     {
-        $key = $piece->mode === Mode::Kanji ? 'kanji' : $piece->eci ?? 'guessed';
+        $key = match (true) {
+            $piece->mode === Mode::Kanji => 'kanji',
+            $piece->eci !== null => $piece->eci,
+            $piece->mode === Mode::Byte => 'guessed',
+            default => 'latin',
+        };
         $last = array_key_last($blocks);
 
         return $last !== null && $blocks[$last]['key'] === $key
@@ -62,6 +73,7 @@ class Bitstream
             : [...$blocks, ['key' => $key, 'charset' => match (true) {
                 $key === 'kanji' => 'SJIS',
                 $key === 'guessed' => null,
+                $key === 'latin' => 'ISO-8859-1',
                 default => self::CHARSETS[$key] ?? 'ISO-8859-1',
             }, 'eci' => $piece->eci, 'bytes' => $piece->bytes]];
     }
@@ -78,7 +90,7 @@ class Bitstream
             $mode === 0x7 => self::designated($bits, $version, $fnc1),
             $mode === 0x3 => strlen($bits) < 20 ? null : self::prepend(new Piece(sequence: self::sequence($bits)), self::segments(substr($bits, 20), $version, $eci, $fnc1)),
             $mode === 0x5 => self::prepend(new Piece(gs1: true), self::segments(substr($bits, 4), $version, $eci, true)),
-            $mode === 0x9 => strlen($bits) < 12 ? null : self::segments(substr($bits, 12), $version, $eci, true),
+            $mode === 0x9 => self::indicated($bits, $version, $eci),
             ! isset(self::MODES[$mode]) => null,
             default => self::data($bits, self::MODES[$mode], $version, $eci, $fnc1),
         };
@@ -96,9 +108,25 @@ class Bitstream
             default => null,
         };
 
-        return $width === null || strlen($bits) < 4 + $width
+        if ($width === null || strlen($bits) < 4 + $width) {
+            return null;
+        }
+
+        $eci = (int) bindec(substr($bits, 4 + intdiv($width, 8), $width - intdiv($width, 8)));
+
+        return self::prepend(new Piece(eci: $eci), self::segments(substr($bits, 4 + $width), $version, $eci, $fnc1));
+    }
+
+    /**
+     * @return list<Piece>|null
+     */
+    protected static function indicated(string $bits, int $version, ?int $eci): ?array
+    {
+        $indicator = (int) bindec(substr($bits, 4, 8));
+
+        return strlen($bits) < 12 || ! array_any(self::INDICATORS, fn (array $range) => $indicator >= $range[0] && $indicator <= $range[1])
             ? null
-            : self::segments(substr($bits, 4 + $width), $version, (int) bindec(substr($bits, 4 + intdiv($width, 8), $width - intdiv($width, 8))), $fnc1);
+            : self::prepend(new Piece(Mode::Byte, $indicator < 100 ? sprintf('%02d', $indicator) : chr($indicator - 100 & 0xFF), $eci), self::segments(substr($bits, 12), $version, $eci, true));
     }
 
     /**
@@ -181,14 +209,27 @@ class Bitstream
 
     protected static function converted(string $bytes, string $charset): string
     {
+        if (in_array($charset, self::ICONV, true)) {
+            return strtr($bytes, self::table($charset));
+        }
+
         $substitute = mb_substitute_character();
         mb_substitute_character(0xFFFD);
+        $text = (string) mb_convert_encoding($bytes, 'UTF-8', $charset);
+        mb_substitute_character($substitute);
 
-        try {
-            return (string) mb_convert_encoding($bytes, 'UTF-8', $charset);
-        } finally {
-            mb_substitute_character($substitute);
-        }
+        return $text;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected static function table(string $charset): array
+    {
+        return array_combine(
+            array_map(chr(...), range(0x80, 0xFF)),
+            array_map(fn (int $byte) => @iconv($charset, 'UTF-8', chr($byte)) ?: "\u{FFFD}", range(0x80, 0xFF)),
+        );
     }
 
     protected static function guess(string $bytes): string

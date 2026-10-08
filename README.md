@@ -556,12 +556,14 @@ Measured with `composer test -- --group native` and `composer decoder-bench`:
 
 Without FFI, `read()` and `readAll()` use a reader written in PHP. It returns the same `DecodedCode`, finds every code in the frame, and reads inverted, mirrored, rotated and perspective-distorted codes, but it reads fewer photos than the native library and is about ten times slower. Install FFI for best results.
 
-| Limit      | PHP reader                                                                                                                                                  |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Input      | The same formats, byte and side limits as above, through the image loader. Without Imagick, GD reads at most 16 megapixels and throws `InvalidImage` above. |
-| Resolution | The image is read at 1,280 px on its long side, then at 640 px and at 2,560 px when nothing was found.                                                      |
-| Memory     | Inside PHP's `memory_limit`: under 40 MB for a 12-megapixel JPEG, under 8 MB for a 1,024 px photo.                                                          |
-| Text       | Kanji decodes as Shift_JIS and byte segments without an ECI are guessed as UTF-8, Shift_JIS or ISO-8859-1, as zxing-cpp does.                               |
+| Limit      | PHP reader                                                                                                                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input      | The same formats, byte and side limits as above, through the image loader. Without Imagick or FFI, GD decodes the whole image inside `memory_limit`, about 8 bytes a pixel or 5 for a JPEG, and throws `InvalidImage` when that does not fit in what is left. |
+| Resolution | The image is read at 1,280 px on its long side, then at 640 px and at 2,560 px when nothing was found.                                                                                                                                                        |
+| Memory     | With GD, a 12-megapixel JPEG peaks at 62 MB and a 12-megapixel PNG at 104 MB. Imagick and vips decode outside `memory_limit`, so the same JPEG peaks at 19 MB in PHP. A frame that reaches the 2,560 px pass adds about 65 MB.                                |
+| Text       | Kanji decodes as Shift_JIS and byte segments without an ECI are guessed as UTF-8, Shift_JIS or ISO-8859-1, as zxing-cpp does. ECIs map to the same character sets through mbstring and iconv.                                                                 |
+| Correction | Version 1 at Low and Medium and version 2 at Low keep ISO 18004's misdecode protection, so they correct one codeword error fewer than the native reader.                                                                                                      |
+| Parity     | Hanzi mode is not read. A character split across two byte segments is joined, text keeps NUL bytes, and an empty symbol reads as empty text; the native reader decodes per segment, stops at a NUL and finds no code.                                         |
 
 Measured with `composer test` and `composer decoder-bench -- --driver=php`:
 
@@ -581,12 +583,15 @@ Measured with `composer test` and `composer decoder-bench -- --driver=php`:
 | glare        | 53    | 34.0% | 39.6%  | rotations    | 133   | 80.5% | 99.2%  |
 | high_version | 37    | 48.6% | 89.2%  | shadows      | 20    | 90.0% | 95.0%  |
 
-| Image                        | Median time | Peak memory |
-| ---------------------------- | ----------- | ----------- |
-| 600 px render, version 1–10  | 54 ms       | 3.6 MB      |
-| 1,024 px photo, one code     | 70 ms       | 7.7 MB      |
-| 12-megapixel JPEG, one code  | 490 ms      | 39 MB       |
-| 1,024 px BoofCV `lots` frame | 443 ms      | 7.5 MB      |
+With vips decoding the image:
+
+| Image                                              | Median time | Peak memory |
+| -------------------------------------------------- | ----------- | ----------- |
+| 600 px render, version 1–10                        | 54 ms       | 3.6 MB      |
+| 1,024 px photo, one code                           | 70 ms       | 7.7 MB      |
+| 12-megapixel JPEG, one code                        | 490 ms      | 39 MB       |
+| 1,024 px BoofCV `lots` frame                       | 443 ms      | 7.5 MB      |
+| 2,560 px frame tiled with finder patterns, no code | 1,734 ms    | 69 MB       |
 
 zxing-cpp (Apache-2.0), the zint and libzueci libraries it bundles (BSD-3-Clause), and the Rust image decoders and their dependencies are linked into the native library. Their notices are in [NOTICE](NOTICE).
 

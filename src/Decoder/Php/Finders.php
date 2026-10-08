@@ -4,29 +4,58 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Decoder\Php;
 
+use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
+
 class Finders
 {
     protected const int STEP = 2;
+
+    protected const int CANDIDATES = 16_384;
 
     /**
      * @return list<Finder>
      */
     public static function find(BitImage $image): array
     {
-        $candidates = array_merge(...array_map(fn (int $y) => self::row($image, $y), array_filter(range(0, $image->height - 1), fn (int $y) => $y % self::STEP === 0)));
+        $candidates = LazyCollection::range(0, $image->height - 1, self::STEP)
+            ->flatMap(fn (int $y) => self::row($image, $y))
+            ->take(self::CANDIDATES + 1)
+            ->values()
+            ->all();
 
-        return array_reduce($candidates, self::clustered(...), []);
+        return count($candidates) > self::CANDIDATES ? [] : self::clustered($candidates);
     }
 
     /**
-     * @param  list<Finder>  $clusters
+     * @param  array<int, Finder>  $candidates
      * @return list<Finder>
      */
-    protected static function clustered(array $clusters, Finder $candidate): array
+    protected static function clustered(array $candidates): array
     {
-        $match = array_find_key($clusters, fn (Finder $cluster) => $cluster->near($candidate));
+        $cells = collect($candidates)->keys()->groupBy(fn (int $index) => self::cell($candidates[$index], [0, 0, 0]))->map(fn (Collection $indices) => $indices->all())->all();
+        $neighbourhood = collect([-1, 0, 1])->crossJoin([-1, 0, 1], [-1, 0, 1])->all();
 
-        return $match === null ? [...$clusters, $candidate] : array_values(array_replace($clusters, [$match => $clusters[$match]->merged($candidate)]));
+        /** @var list<Finder> */
+        return collect($candidates)
+            ->groupBy(fn (Finder $candidate, int $index) => min($index, ...array_filter(
+                array_merge(...array_map(fn (array $offset) => $cells[self::cell($candidate, $offset)] ?? [], $neighbourhood)),
+                fn (int $neighbour) => $candidates[$neighbour]->near($candidate),
+            )))
+            ->map(fn (Collection $cluster) => $cluster->reduce(fn (?Finder $merged, Finder $candidate) => $merged?->merged($candidate) ?? $candidate))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<int>  $offset
+     */
+    protected static function cell(Finder $finder, array $offset): string
+    {
+        $level = max(0, (int) floor(log($finder->module, 2))) + $offset[0];
+        $size = 2 ** ($level + 2);
+
+        return $level.':'.(intdiv((int) $finder->x, $size) + $offset[1]).':'.(intdiv((int) $finder->y, $size) + $offset[2]);
     }
 
     /**

@@ -99,6 +99,22 @@ class PhpDecoderTest extends TestCase
         $this->assertTrue((new PhpDecoder)->readAll(self::blank())->isEmpty());
     }
 
+    public function testItReturnsAnEmptyCollectionForAFrameTiledWithFinderPatterns(): void
+    {
+        $tile = imagecreatetruecolor(8, 8);
+        imagefill($tile, 0, 0, 0xFFFFFF);
+        imagefilledrectangle($tile, 0, 0, 6, 6, 0x000000);
+        imagefilledrectangle($tile, 1, 1, 5, 5, 0xFFFFFF);
+        imagefilledrectangle($tile, 2, 2, 4, 4, 0x000000);
+        $image = imagecreatetruecolor(1280, 1280);
+        imagesettile($image, $tile);
+        imagefilledrectangle($image, 0, 0, 1279, 1279, IMG_COLOR_TILED);
+        ob_start();
+        imagepng($image);
+
+        $this->assertTrue((new PhpDecoder)->readAll((string) ob_get_clean())->isEmpty());
+    }
+
     /**
      * @return list<Point>
      */

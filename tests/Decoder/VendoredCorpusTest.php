@@ -81,7 +81,7 @@ class VendoredCorpusTest extends TestCase
         $decoder = Corpus::decoder($driver);
         $results = self::images($folder)->mapWithKeys(fn (string $image) => [basename($image) => [
             'expected' => (string) file_get_contents(preg_replace('/\.\w+$/', '.txt', $image) ?? $image),
-            'other' => self::OTHER_CODES[$folder.'/'.basename($image)] ?? null,
+            'other' => $driver === DecoderDriver::Php ? self::OTHER_CODES[$folder.'/'.basename($image)] ?? null : null,
             'read' => Rescue::from(CodeNotFound::class, fn () => $decoder->read((string) file_get_contents($image))->text),
         ]]);
 

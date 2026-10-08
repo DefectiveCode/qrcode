@@ -59,6 +59,19 @@ class LumaTest extends TestCase
         $this->assertSame([200, 200, 40000, 2.0], [$luma->width, $luma->height, strlen($luma->pixels), $luma->scale]);
     }
 
+    #[DataProvider('engines')]
+    public function testItReadsOnlyTheFirstFrameOfAnAnimation(Engine $engine): void
+    {
+        $frame = new Imagick;
+        $frame->newImage(10, 10, 'white', 'gif');
+        $image = new Imagick;
+        $image->newImage(3000, 3000, 'black', 'gif');
+        $image->addImage($frame);
+        $luma = $engine->luma($image->getImagesBlob(), 8192, 1280);
+
+        $this->assertSame([1280, 1280, 3000 / 1280, "\x00"], [$luma->width, $luma->height, $luma->scale, count_chars($luma->pixels, 3)]);
+    }
+
     #[DataProvider('vectors')]
     public function testItRefusesVectorFormats(string $bytes): void
     {
@@ -79,14 +92,14 @@ class LumaTest extends TestCase
         ];
     }
 
-    public function testGdRefusesMoreThanSixteenMegapixels(): void
+    public function testGdRefusesAnImageThatDoesNotFitInTheMemoryLimit(): void
     {
         $chunk = fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
 
         $this->expectException(InvalidImage::class);
-        $this->expectExceptionMessage('GD reads images of at most 16 megapixels (5000 x 4000); install Imagick or enable FFI to read larger images.');
+        $this->expectExceptionMessageMatches('/^GD needs about 494 MB to read this image \(8000 x 8000\) and memory_limit leaves \d+ MB; install Imagick or enable FFI, or raise memory_limit\.$/');
 
-        (new GdEngine)->luma("\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 5000, 4000, 8, 0, 0, 0, 0)).$chunk('IDAT', (string) gzcompress(str_repeat("\0", 64))).$chunk('IEND', ''), 8192, 1280);
+        (new GdEngine)->luma("\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 8000, 8000, 8, 0, 0, 0, 0)).$chunk('IDAT', (string) gzcompress(str_repeat("\0", 64))).$chunk('IEND', ''), 8192, 1280);
     }
 
     /**

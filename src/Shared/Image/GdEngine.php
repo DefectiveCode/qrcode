@@ -9,7 +9,11 @@ use DefectiveCode\QrCode\Exceptions\InvalidImage;
 
 class GdEngine extends Engine
 {
-    protected const int PIXELS = 16_000_000;
+    protected const int SOURCE_BYTES = 8;
+
+    protected const int JPEG_BYTES = 5;
+
+    protected const int CANVAS_BYTES = 4;
 
     public function available(): bool
     {
@@ -53,21 +57,21 @@ class GdEngine extends Engine
 
     protected function shrink(string $bytes, array $size, int $longSide): Luma
     {
-        if ($size[0] * $size[1] > self::PIXELS) {
-            throw InvalidImage::pixels($size[0], $size[1], self::PIXELS);
+        [$width, $height] = $this->fitted($size, $longSide);
+        $needed = $size[0] * $size[1] * ($this->format($bytes) === RasterFormat::Jpeg ? self::JPEG_BYTES : self::SOURCE_BYTES) + $width * $height * self::CANVAS_BYTES;
+        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
+        $free = $limit < 0 ? PHP_INT_MAX : $limit - memory_get_usage(true);
+
+        if ($needed > $free) {
+            throw InvalidImage::memory($size[0], $size[1], $needed, $free);
         }
 
-        [$width, $height] = $this->fitted($size, $longSide);
         $image = imagecreatetruecolor($width, $height);
         imagefill($image, 0, 0, 0xFFFFFF);
         imagecopyresampled($image, $this->image($bytes), 0, 0, 0, 0, $width, $height, $size[0], $size[1]);
         imagefilter($image, IMG_FILTER_GRAYSCALE);
-        $bmp = Bitmap::bmp($image);
-        /** @var array{1: int} $offset */
-        $offset = unpack('V', $bmp, 10);
-        $rows = array_reverse(array_map(fn (string $row) => substr($row, 0, $width * 3), str_split(substr($bmp, $offset[1]), max(4, $width * 3 + 3 & ~3))));
 
-        return new Luma($width, $height, (string) preg_replace('/..(.)/s', '$1', implode($rows)), $size[0] / $width);
+        return new Luma($width, $height, (string) preg_replace('/\A.{11}|...(.)/s', '$1', Bitmap::gd($image)), $size[0] / $width);
     }
 
     protected function image(string $bytes): GdImage

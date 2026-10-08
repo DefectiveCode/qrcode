@@ -53,17 +53,15 @@ class ImagickEngine extends Engine
             $image = $this->coder($bytes);
             $image->setOption('jpeg:size', "{$width}x{$height}");
             $image->readImageBlob($bytes);
-            $image->setIteratorIndex(0);
-            $frame = $image->getImage();
-            $frame->setFilename('');
-            $frame->setImageBackgroundColor(new ImagickPixel('white'));
-            $frame->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
-            $frame->thumbnailImage($width, $height);
-            $frame->transformImageColorspace(Imagick::COLORSPACE_GRAY);
-            $frame->setImageDepth(8);
-            $frame->setImageFormat('GRAY');
+            $image->setFilename('');
+            $image->setImageBackgroundColor(new ImagickPixel('white'));
+            $image->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
+            $image->thumbnailImage($width, $height);
+            $image->transformImageColorspace(Imagick::COLORSPACE_GRAY);
+            $image->setImageDepth(8);
+            $image->setImageFormat('GRAY');
 
-            return new Luma($width, $height, $frame->getImageBlob(), $size[0] / $width);
+            return new Luma($width, $height, $image->getImageBlob(), $size[0] / $width);
         }, fn () => throw InvalidImage::unreadable());
     }
 

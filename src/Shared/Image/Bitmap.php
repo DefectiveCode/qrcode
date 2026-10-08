@@ -38,10 +38,10 @@ class Bitmap
         return (string) ob_get_clean();
     }
 
-    public static function bmp(GdImage $image): string
+    public static function gd(GdImage $image): string
     {
         ob_start();
-        imagebmp($image, null, false);
+        imagegd($image);
 
         return (string) ob_get_clean();
     }

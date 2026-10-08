@@ -110,12 +110,30 @@ class MatrixReaderTest extends TestCase
     {
         return [
             'FNC1 first position' => ['0101'.'0010'.'000000111'.self::alphanumeric('01%%2%3'), "01%2\x1D3", ContentType::Gs1, null],
-            'FNC1 second position' => ['1001'.'01100001'.'0010'.'000000010'.self::alphanumeric('A%'), "A\x1D", ContentType::Binary, null],
+            'FNC1 second position' => ['1001'.'01100001'.'0010'.'000000010'.self::alphanumeric('A%'), "97A\x1D", ContentType::Mixed, null],
+            'FNC1 second position with a letter' => ['1001'.'10100101'.self::bytes('AB'), 'AAB', ContentType::Text, null],
             'structured append' => ['0011'.'0010'.'0011'.'10101010'.'0100'.'00000010'.'0100000101000010', 'AB', ContentType::Text, new StructuredAppend(2, 4, 0xAA)],
             'Latin-1 bytes without an ECI' => ['0100'.'00000011'.'110010010110111011101000', 'Énè', ContentType::Text, null],
             'ISO 15434' => ['0100'.'00000111'.implode(array_map(fn (string $byte) => sprintf('%08b', ord($byte)), str_split("[)>\x1E06X"))), "[)>\x1E06X", ContentType::Iso15434, null],
+            'numeric then a control byte' => ['0001'.'0000000010'.'0001100'.self::bytes("\x01"), "12\x01", ContentType::Mixed, null],
+            'ECI 0 as CP437' => [self::eci(0, "\x80\x81"), "\u{C7}\u{FC}", ContentType::Text, null],
+            'ECI 13 as ISO-8859-11' => [self::eci(13, "\xA1"), "\u{E01}", ContentType::Text, null],
+            'ECI 21 as CP1250' => [self::eci(21, "\x8A"), "\u{160}", ContentType::Text, null],
+            'ECI 24 as CP1256' => [self::eci(24, "\xC7"), "\u{627}", ContentType::Text, null],
+            'ECI 25 as UTF-16BE' => [self::eci(25, "\x00\x01\x00\x41"), "\x01A", ContentType::Text, null],
+            'ECI 31 as GBK' => [self::eci(31, "\xB0\xA1"), "\u{554A}", ContentType::Text, null],
+            'ECI 33 as UTF-16LE' => [self::eci(33, "\x41\x00\x42\x00"), 'AB', ContentType::Text, null],
+            'ECI 34 as UTF-32BE' => [self::eci(34, "\x00\x00\x00\x41"), 'A', ContentType::Text, null],
+            'ECI 35 as UTF-32LE' => [self::eci(35, "\x41\x00\x00\x00"), 'A', ContentType::Text, null],
             'mixed binary and text' => ['0111'.'00011010'.'0100'.'00000010'.'0100000101000010'.'0111'.'00000011'.'0100'.'00000010'.'0000000100000010', "AB\x01\x02", ContentType::Mixed, null],
         ];
+    }
+
+    public function testItFlagsAnEciDesignatorThatNoDataFollows(): void
+    {
+        $code = self::read(self::placed(self::bytes('AB').'0111'.'00011010', 2, ErrorCorrection::Medium));
+
+        $this->assertSame(['AB', true], [$code->text, $code->hasEci]);
     }
 
     public function testItCorrectsAsManyDamagedCodewordsAsEachBlockAllows(): void
@@ -175,6 +193,16 @@ class MatrixReaderTest extends TestCase
         $placed = Placement::place($codestream::codewords(array_map(intval(...), $data), $version, $errorCorrection), $version);
 
         return new Grid($version * 4 + 17, Placement::draw($placed, $version, $errorCorrection, Mask::Two));
+    }
+
+    protected static function bytes(string $bytes): string
+    {
+        return '0100'.sprintf('%08b', strlen($bytes)).implode(array_map(fn (string $byte) => sprintf('%08b', ord($byte)), str_split($bytes)));
+    }
+
+    protected static function eci(int $eci, string $bytes): string
+    {
+        return '0111'.sprintf('%08b', $eci).self::bytes($bytes);
     }
 
     protected static function alphanumeric(string $text): string

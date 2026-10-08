@@ -88,6 +88,21 @@ $resized = function (string $path, int $width, int $height): string {
     return $image->getImageBlob();
 };
 
+$tiled = function (): string {
+    $tile = imagecreatetruecolor(8, 8);
+    imagefill($tile, 0, 0, 0xFFFFFF);
+    imagefilledrectangle($tile, 0, 0, 6, 6, 0x000000);
+    imagefilledrectangle($tile, 1, 1, 5, 5, 0xFFFFFF);
+    imagefilledrectangle($tile, 2, 2, 4, 4, 0x000000);
+    $image = imagecreatetruecolor(2560, 2560);
+    imagesettile($image, $tile);
+    imagefilledrectangle($image, 0, 0, 2559, 2559, IMG_COLOR_TILED);
+    ob_start();
+    imagepng($image);
+
+    return (string) ob_get_clean();
+};
+
 $started = hrtime(true);
 
 $categories = collect(glob($root.'/*', GLOB_ONLYDIR) ?: [])->mapWithKeys(fn (string $directory) => [basename($directory) => collect(glob($directory.'/*') ?: [])
@@ -129,6 +144,7 @@ $budgets = [
     '1024 px photo, one code' => collect(glob($root.'/nominal/*.jpg') ?: [])->take(10)->map(fn (string $path) => $resized($path, 1024, 1024)),
     '12 MP JPEG (4032×3024), one code' => collect(glob($root.'/nominal/*.jpg') ?: [])->take(3)->map(fn (string $path) => $resized($path, 4032, 3024)),
     '`lots` frame, 1024 px' => collect(glob($root.'/lots/*.jpg') ?: [])->take(5)->map(fn (string $path) => $resized($path, 1024, 1024)),
+    '2560 px frame tiled with finder patterns' => collect([$tiled()]),
 ];
 
 echo "\n| budget set | images | read | median ms | max ms | max peak MB |\n| --- | --- | --- | --- | --- | --- |\n";
