@@ -17,28 +17,6 @@
     </a>
 </p>
 
-[English](https://www.defectivecode.com/packages/qrcode/en) |
-[العربية](https://www.defectivecode.com/packages/qrcode/ar) |
-[বাংলা](https://www.defectivecode.com/packages/qrcode/bn) |
-[Bosanski](https://www.defectivecode.com/packages/qrcode/bs) |
-[Deutsch](https://www.defectivecode.com/packages/qrcode/de) |
-[Español](https://www.defectivecode.com/packages/qrcode/es) |
-[Français](https://www.defectivecode.com/packages/qrcode/fr) |
-[हिन्दी](https://www.defectivecode.com/packages/qrcode/hi) |
-[Italiano](https://www.defectivecode.com/packages/qrcode/it) |
-[日本語](https://www.defectivecode.com/packages/qrcode/ja) |
-[한국어](https://www.defectivecode.com/packages/qrcode/ko) |
-[मराठी](https://www.defectivecode.com/packages/qrcode/mr) |
-[Português](https://www.defectivecode.com/packages/qrcode/pt) |
-[Русский](https://www.defectivecode.com/packages/qrcode/ru) |
-[Kiswahili](https://www.defectivecode.com/packages/qrcode/sw) |
-[தமிழ்](https://www.defectivecode.com/packages/qrcode/ta) |
-[తెలుగు](https://www.defectivecode.com/packages/qrcode/te) |
-[Türkçe](https://www.defectivecode.com/packages/qrcode/tr) |
-[اردو](https://www.defectivecode.com/packages/qrcode/ur) |
-[Tiếng Việt](https://www.defectivecode.com/packages/qrcode/vi) |
-[中文](https://www.defectivecode.com/packages/qrcode/zh)
-
 # Introduction
 
 A Laravel-first QR code package for PHP. It writes styled QR codes in nine formats, builds the payloads phones understand, from Wi-Fi and contacts to SEPA, Swiss QR-bills and crypto, and reads codes back from photos.

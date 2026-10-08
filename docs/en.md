@@ -69,7 +69,7 @@ The package has no `SimpleSoftwareIO` class aliases, so every import has to chan
 composer require defectivecode/qrcode
 ```
 
-The package needs PHP 8.5 or newer with `ext-curl`, `ext-iconv` and `ext-mbstring`. Everything else is optional:
+The package needs PHP 8.5 or newer with `ext-curl`, `ext-iconv` and `ext-mbstring`, and `illuminate/collections` 13, so a Laravel app needs Laravel 13 or newer. Everything else is optional:
 
 | Extension or library           | Adds                                                                                                              |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
@@ -97,12 +97,16 @@ composer config allow-plugins.defectivecode/qrcode-installer true
 composer require defectivecode/qrcode-installer
 ```
 
-Or add the platforms you deploy to as `post-autoload-dump` scripts. They run after every `install`, `update` and `dump-autoload`:
+Or add the platforms you deploy to as `post-autoload-dump` scripts, after the ones your app already runs there. They run after every `install`, `update` and `dump-autoload`:
 
 ```json
 {
     "scripts": {
-        "post-autoload-dump": ["DefectiveCode\\QrCode\\Shared\\Native\\Binary::linux-x64-musl"]
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi",
+            "DefectiveCode\\QrCode\\Shared\\Native\\Binary::linux-x64-musl"
+        ]
     }
 }
 ```
@@ -125,7 +129,7 @@ The native library links zxing-cpp (Apache-2.0), the zint and libzueci libraries
 
 ## FFI and preloading
 
-FFI must be allowed to load the library. `ffi.enable` is `INI_SYSTEM`, and its default, `preload`, only allows the CLI. For PHP-FPM, either set `ffi.enable=1`, or preload the library, which also skips parsing its header on every request:
+FFI must be allowed to load the library. `ffi.enable` is `INI_SYSTEM`, and its default, `preload`, allows FFI only in the CLI and in preloaded code. For PHP-FPM, either set `ffi.enable=1`, or preload the library, which also skips parsing its header on every request:
 
 ```ini
 ffi.enable=preload
@@ -152,21 +156,21 @@ use DefectiveCode\QrCode\Encoder\EncoderDriver;
 Config::use(Config::current()->with(encoder: EncoderDriver::Php, optimizeFor: Optimize::Speed, metadata: false));
 ```
 
-| Setting             | Environment variable    | Default                      | Controls                                                                                                                               |
-| ------------------- | ----------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `encoder`           | `QRCODE_ENCODER`        | `EncoderDriver::Auto`        | `auto` uses the native encoder when FFI can load it, else PHP; `php` forces PHP; `native` throws `NativeLibraryUnavailable` without it |
-| `decoder`           | `QRCODE_DECODER`        | `DecoderDriver::Auto`        | the same choice for the [reader](#reading-codes)                                                                                       |
-| `optimizeFor`       | `QRCODE_OPTIMIZE_FOR`   | `Optimize::Size`             | `size` searches for the smallest encoding; `speed` skips the search, see [Encoding](#encoding)                                         |
-| `metadata`          | `QRCODE_METADATA`       | `true`                       | the [generator tag](#metadata) in every file                                                                                           |
-| `typeLogos`         | —                       | `true`                       | [brand logos](#brand-logos) on payment types                                                                                           |
-| `typeLogoOverrides` | —                       | `[]`                         | a brand logo per type: `false`, a file path or a `Logo`                                                                                |
-| `dataTypes`         | —                       | `DataTypes::TYPES`           | data type names, see [Custom data types, modules and eyes](#custom-data-types-modules-and-eyes)                                        |
-| `modules`           | —                       | `Modules::BUILT_IN`          | module shape names                                                                                                                     |
-| `eyes`              | —                       | `Eyes::BUILT_IN`             | eye shape names                                                                                                                        |
-| `library`           | `QRCODE_NATIVE_LIBRARY` | `null`                       | the path of the [native library](#native-library); a build in `native/target/release/` wins over `bin/`                                |
-| `download`          | `QRCODE_DOWNLOAD`       | `true`, off in Composer runs | the first-use download of the native library                                                                                           |
-| `downloadUrl`       | —                       | the Defective Code CDN       | where the library is downloaded from                                                                                                   |
-| `downloadTimeout`   | —                       | `2`                          | the first-use download's timeout per read, in seconds                                                                                  |
+| Setting             | Environment variable    | Default                      | Controls                                                                                                                                                               |
+| ------------------- | ----------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `encoder`           | `QRCODE_ENCODER`        | `EncoderDriver::Auto`        | `auto` uses the native encoder when FFI can load it, else PHP; `php` forces PHP; `native` never downloads the library and throws `NativeLibraryUnavailable` without it |
+| `decoder`           | `QRCODE_DECODER`        | `DecoderDriver::Auto`        | the same choice for the [reader](#reading-codes)                                                                                                                       |
+| `optimizeFor`       | `QRCODE_OPTIMIZE_FOR`   | `Optimize::Size`             | `size` searches for the smallest encoding; `speed` skips the search, see [Encoding](#encoding)                                                                         |
+| `metadata`          | `QRCODE_METADATA`       | `true`                       | the [generator tag](#metadata) in every file                                                                                                                           |
+| `typeLogos`         | —                       | `true`                       | [brand logos](#brand-logos) on payment types                                                                                                                           |
+| `typeLogoOverrides` | —                       | `[]`                         | a brand logo per type: `false`, an absolute file path or a `Logo`                                                                                                      |
+| `dataTypes`         | —                       | `DataTypes::TYPES`           | data type names, see [Custom data types, modules and eyes](#custom-data-types-modules-and-eyes)                                                                        |
+| `modules`           | —                       | `Modules::BUILT_IN`          | module shape names                                                                                                                                                     |
+| `eyes`              | —                       | `Eyes::BUILT_IN`             | eye shape names                                                                                                                                                        |
+| `library`           | `QRCODE_NATIVE_LIBRARY` | `null`                       | the path of the [native library](#native-library); a build in `native/target/release/` wins over `bin/`                                                                |
+| `download`          | `QRCODE_DOWNLOAD`       | `true`, off in Composer runs | the first-use download of the native library                                                                                                                           |
+| `downloadUrl`       | —                       | the Defective Code CDN       | where the library is downloaded from                                                                                                                                   |
+| `downloadTimeout`   | —                       | `2`                          | the first-use download's timeout per read, in seconds                                                                                                                  |
 
 Environment values are read in any case. An unset or empty variable means the default, and any other unknown value throws `ValueError`.
 
@@ -260,7 +264,7 @@ An `HtmlString` renders unescaped, so an SVG prints straight into a view:
 <x-qrcode data="https://defectivecode.com" :style="new LeafModule(0.7)" merge="/public/logo.png" error-correction="H" />
 ```
 
-`color` and `background-color` take `#rgb`, `#rrggbb`, `#rrggbbaa` or `[red, green, blue, alpha]`; `eye-color` takes a list of `eyeColor()` argument lists, and `gradient` the seven `gradient()` arguments. `style` is the module shape, not CSS: put inline styles on a wrapper element or use `class`. `style` and `eye` take any registered name, including [your own](#custom-data-types-modules-and-eyes), or a bound shape object. Browsers don't display EPS, so `format="eps"` only suits downloads.
+`color` and `background-color` take `#rgb`, `#rrggbb`, `#rrggbbaa` or `[red, green, blue, alpha]`, whose alpha is the builder's 0–100; `eye-color` takes a list of `eyeColor()` argument lists, and `gradient` the seven `gradient()` arguments. `style` is the module shape, not CSS: put inline styles on a wrapper element or use `class`. `style` and `eye` take any registered name, including [your own](#custom-data-types-modules-and-eyes), or a bound shape object. Browsers don't display EPS, so `format="eps"` only suits downloads.
 
 ## E-mail
 
@@ -300,36 +304,36 @@ $email = Email::to('ada@example.com')->subject('Hello')->body('See you at 6.');
 $svg = QrCode::size(300)->margin(4)->generate((string) $email);
 ```
 
-A type's own rules apply when you call it by name: the charset it requires, the error correction it needs, its [brand logo](#brand-logos) and any overlay its spec mandates. They win over the builder's `encoding()` and `errorCorrection()`. `generate()` with a cast payload treats it as plain text.
+A type's own rules apply only when you call it by name: the charset it requires, the error correction it prefers, its [brand logo](#brand-logos) and any overlay its spec mandates. Its charset always wins over `encoding()`, and `errorCorrection()` wins over its preferred level, except on `SwissQrBill`, whose level is mandated. `generate()` with a cast payload treats it as plain text in the builder's charset and level, so always render `EPC` and `SwissQrBill` by name: from a cast payload they break their specs. Each of their fluent setters is also a named constructor argument, so the by-name call covers the fluent form.
 
-| Name              | Class             | Fluent entry point                                         | Payload                                 |
-| ----------------- | ----------------- | ---------------------------------------------------------- | --------------------------------------- |
-| `email`           | `Email`           | `Email::to($address)`                                      | `mailto:`                               |
-| `phoneNumber`     | `PhoneNumber`     | `PhoneNumber::number($number)`                             | `tel:`                                  |
-| `SMS`             | `SMS`             | `SMS::to($number)`                                         | `sms:`                                  |
-| `geo`             | `Geo`             | `Geo::at($latitude, $longitude)`                           | `geo:`                                  |
-| `url`             | `Url`             | `Url::to($url)`                                            | an `http` or `https` URL                |
-| `vCard`           | `VCard`           | `VCard::named($first, $last)`                              | vCard 3.0                               |
-| `meCard`          | `MeCard`          | `MeCard::named($first, $last)`                             | `MECARD:`                               |
-| `calendar`        | `Calendar`        | `Calendar::event($summary, $start)`                        | an iCalendar `VEVENT`                   |
-| `oneTimePassword` | `OneTimePassword` | `OneTimePassword::totp($secret, $account)`, `::hotp()`     | `otpauth://`                            |
-| `wiFi`            | `WiFi`            | `WiFi::network($ssid)`                                     | `WIFI:`                                 |
-| `EPC`             | `EPC`             | `EPC::payee($name, $iban)`                                 | a SEPA credit transfer                  |
-| `swissQrBill`     | `SwissQrBill`     | `SwissQrBill::creditor($iban, $address, $reference)`       | a Swiss QR-bill                         |
-| `upi`             | `Upi`             | `Upi::payee($address, $name)`                              | `upi://pay`                             |
-| `emvco`           | `Emvco`           | `Emvco::tags($tags)`                                       | an EMVCo merchant payload               |
-| `pix`             | `Pix`             | `Pix::key($key, $name, $city)`                             | an EMVCo Pix payload                    |
-| `promptPay`       | `PromptPay`       | `PromptPay::account($account)`                             | an EMVCo PromptPay payload              |
-| `BTC`             | `BTC`             | `BTC::address($address)`                                   | `bitcoin:`, byte for byte as 4.x        |
-| `crypto`          | `Crypto`          | `Crypto::bitcoin($address)`, `::ethereum()`, …             | a BIP-21, EIP-681, Monero or Solana URI |
-| `lightning`       | `Lightning`       | `Lightning::invoice($invoice)`                             | a BOLT11 invoice                        |
-| `ethereumToken`   | `EthereumToken`   | `EthereumToken::transfer($token, $to, $amount, $decimals)` | an ERC-20 transfer                      |
+| Name              | Class             | Fluent entry point                                                | Payload                                  |
+| ----------------- | ----------------- | ----------------------------------------------------------------- | ---------------------------------------- |
+| `email`           | `Email`           | `Email::to($address)`                                             | `mailto:`                                |
+| `phoneNumber`     | `PhoneNumber`     | `PhoneNumber::number($number)`                                    | `tel:`                                   |
+| `SMS`             | `SMS`             | `SMS::to($number)`                                                | `sms:`                                   |
+| `geo`             | `Geo`             | `Geo::at($latitude, $longitude)`                                  | `geo:`                                   |
+| `url`             | `Url`             | `Url::to($url)`                                                   | an `http` or `https` URL                 |
+| `vCard`           | `VCard`           | `VCard::named($first, $last)`                                     | vCard 3.0                                |
+| `meCard`          | `MeCard`          | `MeCard::named($first, $last)`                                    | `MECARD:`                                |
+| `calendar`        | `Calendar`        | `Calendar::event($summary, $start)`                               | an iCalendar `VEVENT`                    |
+| `oneTimePassword` | `OneTimePassword` | `OneTimePassword::totp($secret, $account)`, `::hotp()`            | `otpauth://`                             |
+| `wiFi`            | `WiFi`            | `WiFi::network($ssid)`                                            | `WIFI:`                                  |
+| `EPC`             | `EPC`             | `EPC::payee($name, $iban)`                                        | a SEPA credit transfer                   |
+| `swissQrBill`     | `SwissQrBill`     | `SwissQrBill::creditor($iban, $address, $reference)`              | a Swiss QR-bill                          |
+| `upi`             | `Upi`             | `Upi::payee($address, $name)`                                     | `upi://pay`                              |
+| `emvco`           | `Emvco`           | `Emvco::tags($tags)`                                              | an EMVCo merchant payload                |
+| `pix`             | `Pix`             | `Pix::key($key, $name, $city)`                                    | an EMVCo Pix payload                     |
+| `promptPay`       | `PromptPay`       | `PromptPay::account($account)`                                    | an EMVCo PromptPay payload               |
+| `BTC`             | `BTC`             | `BTC::address($address)`                                          | `bitcoin:`, byte for byte as 4.x         |
+| `crypto`          | `Crypto`          | `Crypto::bitcoin($address)`, `::ethereum()`, …                    | a BIP-21, EIP-681, Monero or Solana URI  |
+| `lightning`       | `Lightning`       | `Lightning::invoice($invoice)`                                    | `LIGHTNING:` or a BIP-321 `bitcoin:` URI |
+| `ethereumToken`   | `EthereumToken`   | `EthereumToken::transfer($token, $recipient, $amount, $decimals)` | an ERC-20 transfer                       |
 
 Every class lives in `DefectiveCode\QrCode\DataTypes`.
 
 ## Contacts, messages and links
 
-The six 4.x types (`BTC`, `Email`, `Geo`, `PhoneNumber`, `SMS` and `WiFi`) keep their 4.x positional constructors, and their payloads are escaped per RFC 3986. A `Calendar` takes any `DateTimeInterface` and writes it in UTC. `Url` only takes `http` and `https`:
+The six 4.x types (`BTC`, `Email`, `Geo`, `PhoneNumber`, `SMS` and `WiFi`) keep their 4.x positional constructors. `Email`, `SMS` and `BTC` escape their fields per RFC 3986. A `Calendar` takes any `DateTimeInterface` and writes it in UTC. `Url` only takes `http` and `https`:
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Geo;
@@ -375,28 +379,25 @@ $home = (string) WiFi::network('Home')->encryption('SAE')->password('secret')->t
 
 ## Payments
 
-`EPC` writes a SEPA credit transfer (EPC069-12, version 002). It validates the IBAN checksum, the BIC, an amount of 0.01–999,999,999.99 and every field length. It is always encoded in UTF-8 whatever `encoding()` says, and at error correction M unless you choose a level.
+`EPC` writes a SEPA credit transfer (EPC069-12, version 002). It validates the IBAN checksum, the BIC, an amount of 0.01–999,999,999.99 and every field length. Called by name, it is always encoded in UTF-8 whatever `encoding()` says, and at error correction M unless you choose a level.
 
-`SwissQrBill` writes the payload of a Swiss QR-bill and always draws its spec-mandated Swiss cross. It always encodes at error correction M without boosting, ignoring `errorCorrection()`, and can't be combined with `merge()`. The bill's spec, not the [scan limits](#scan-limits), governs its size: bills up to version 25 at M render, and the logo damage check still runs.
+`SwissQrBill` writes the payload of a Swiss QR-bill and, called by name, always draws its spec-mandated Swiss cross. It always encodes at error correction M without boosting, ignoring `errorCorrection()`, and a `merge()` before it throws `InvalidLogo`. The bill's spec, not the [scan limits](#scan-limits), governs its size: bills up to version 25 at M render, and the logo damage check still runs.
 
 `Emvco` writes any EMVCo merchant-presented payload from its tags and adds the CRC-16. `Pix` and `PromptPay` are its presets:
 
 ```php
-use DefectiveCode\QrCode\DataTypes\EPC;
 use DefectiveCode\QrCode\DataTypes\Pix;
 use DefectiveCode\QrCode\DataTypes\Upi;
 use DefectiveCode\QrCode\DataTypes\Emvco;
 use DefectiveCode\QrCode\DataTypes\Address;
 use DefectiveCode\QrCode\DataTypes\PromptPay;
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
-use DefectiveCode\QrCode\DataTypes\SwissQrBill;
 
 $sepa = QrCode::size(300)->margin(4)->EPC('Müller GmbH', 'DE71110220330123456789', amount: '12.30', text: 'Invoice 117');
-$transfer = (string) EPC::payee('Müller GmbH', 'DE71110220330123456789')->amount('12.30')->text('Invoice 117');
 
 $creditor = new Address('Robert Schneider AG', 'Rue du Lac', '1268', '2501', 'Biel', 'CH');
-$bill = QrCode::size(400)->margin(4)->swissQrBill('CH4431999123000889012', $creditor, amount: '1949.75', reference: '210000000003139471430009017');
-$payload = (string) SwissQrBill::creditor('CH4431999123000889012', $creditor, '210000000003139471430009017')->amount('1949.75')->message('Order 117');
+$debtor = new Address('Pia-Maria Rutschmann-Schnyder', 'Grosse Marktgasse', '28', '9400', 'Rorschach', 'CH');
+$bill = QrCode::size(400)->margin(4)->swissQrBill('CH4431999123000889012', $creditor, amount: '1949.75', debtor: $debtor, reference: '210000000003139471430009017', message: 'Order 117');
 
 $upi = (string) Upi::payee('shop@okaxis', 'Corner Shop')->amount('249.00')->note('Order 117');
 $merchant = (string) Emvco::tags(['00' => '01', '01' => '11', 26 => ['00' => 'A0000006150001', '01' => '000000', '02' => '12345678'], 52 => '0000', 53 => '458', 58 => 'MY', 59 => 'Merchant', 60 => 'Kuantan']);
@@ -434,7 +435,7 @@ $unified = (string) Lightning::invoice($invoice)->fallback('bc1qw508d6qejxtdg4y5
 $usdc = (string) EthereumToken::transfer('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', '25', 6);
 ```
 
-`Lightning` with a fallback writes a BIP-321 `bitcoin:?lightning=` URI, so wallets without Lightning can still pay on chain. `EthereumToken` takes the token's decimals from you, since the package never looks a token up.
+`Lightning` writes `LIGHTNING:` and the invoice in upper case. With a fallback it writes a BIP-321 `bitcoin:<fallback>?lightning=<invoice>` URI instead, so wallets without Lightning can still pay on chain. The EVM chains have no `label()` or `message()`, which throw `InvalidPayload` there. `EthereumToken` takes the token's decimals from you, since the package never looks a token up, and `chain()` takes the EVM `Currency` the token lives on, Ethereum by default.
 
 ## Brand logos
 
@@ -451,7 +452,7 @@ $usdc = (string) EthereumToken::transfer('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606
 
 Each ships as SVG and as a 1,024 px PNG, so raster and EPS output works without libvips; SVG output embeds the SVG. The source and licence of every file are in [`resources/logos/LICENSES.md`](https://github.com/DefectiveCode/qrcode/blob/main/resources/logos/LICENSES.md). No logo implies endorsement by its owner.
 
-Turn every brand logo off with `typeLogos: false`, or set one per type in `typeLogoOverrides`: `false` turns it off, and a file path or a `Logo` replaces it. The keys are the type names, with `crypto.<currency>` for `Crypto`:
+Turn every brand logo off with `typeLogos: false`, or set one per type in `typeLogoOverrides`: `false` turns it off, and an absolute file path or a `Logo` replaces it. The keys are the lowercase type names, such as `lightning` or `ethereumtoken`; a `Crypto` key is `crypto.` and its `Currency` value, such as `crypto.ethereum`, `crypto.bnb` or `crypto.bitcoincash`:
 
 ```php
 use DefectiveCode\QrCode\Config;
@@ -460,14 +461,14 @@ use DefectiveCode\QrCode\Encoder\Render\Logo;
 Config::use(Config::current()->with(typeLogoOverrides: [
     'crypto.ethereum' => false,
     'crypto.monero' => false,
-    'crypto.solana' => Logo::fromSvg(file_get_contents('logo.svg')),
-    'lightning' => 'logo.png',
+    'crypto.solana' => Logo::fromSvg(file_get_contents(base_path('logo.svg'))),
+    'lightning' => base_path('logo.png'),
 ]));
 ```
 
 > The Ethereum (CC BY 4.0) and Monero (CC BY-SA 4.0) logos are on by default and carry an attribution duty. Wherever you publish a code with one of them, credit it with "ETH diamond by ethereum.org, CC BY 4.0, https://ethereum.org/en/assets/" or "Monero logo by The Monero Project, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/", or turn it off as above.
 
-Pix, PromptPay, UPI, Solana, Litecoin, Polygon, BNB Smart Chain, Arbitrum, Optimism, Base, Avalanche, Tether, USDC, WhatsApp and Telegram are trademark-restricted, so no file ships for them. Supply your own through `typeLogoOverrides` once you hold the rights.
+Pix, PromptPay, UPI, Solana, Litecoin, Polygon, BNB Smart Chain, Arbitrum, Optimism, Base, Avalanche and ERC-20 tokens such as Tether and USDC are trademark-restricted, so no file ships for them. Supply your own through `typeLogoOverrides` once you hold the rights; `ethereumtoken` takes one logo for every token.
 
 # Custom data types, modules and eyes
 
@@ -687,11 +688,11 @@ Check a styled code with the scanners your users have:
 
 `Fill` paints the code. `foreground` is a `Color` or a gradient, `background` a `Color`, and `eye`, `topLeft`, `topRight` and `bottomLeft` take an `EyeFill` with a `frame` and a `ball` paint for every eye or one of them. `Color` takes 0–255 channels and an alpha of 0–255, or `Color::hex()` with `#rgb`, `#rrggbb` or `#rrggbbaa`.
 
-Every colour in the fill must reach a WCAG contrast of 3:1 against the background, or `Fill` throws `InsufficientContrast`. Light-on-dark codes are allowed, but some older scanners can't read them.
+Every colour in the fill must be darker than the background, with a WCAG contrast of at least 3:1, or `Fill` throws `InsufficientContrast`, so light-on-dark codes can't be drawn. The reader still reads them and sets `inverted`.
 
 ## Gradients
 
-`LinearGradient` takes its stops and an angle in degrees; `RadialGradient` takes its stops, a centre and a radius as fractions of the symbol. A stop is an offset from 0 to 1 and a colour, and offsets must ascend:
+`LinearGradient` takes its stops and an angle in degrees; `RadialGradient` takes its stops, a centre and a radius as fractions of the symbol. A stop is an offset from 0 to 1 and a colour, and offsets must ascend, or the gradient throws `InvalidGradient`:
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Fill;
@@ -890,7 +891,7 @@ The logo scan limits were measured at error correction H over 76,980 decoded ren
 | `PlusModule`          | 15         | 9           |
 | `DiamondModule`       | 15         | 8           |
 
-On `SquareModule` at High with `padding: 1`, the largest `scale` the damage check allows:
+On `SquareModule` at High with `padding: 1`, the largest `scale` the damage check allows, in 0.05 steps:
 
 | Version         | 2    | 3    | 4    | 5    | 7    | 10   |
 | --------------- | ---- | ---- | ---- | ---- | ---- | ---- |
@@ -1046,7 +1047,7 @@ $labelled = Encoders::make()->encode('Grüße', new EncodeOptions(eci: 26));
 | `kanji`                | `true`                    | see below                                                                             |
 | `optimizeFor`          | `Config::current()`'s     | `Optimize::Size` or `Optimize::Speed`                                                 |
 
-The builder's `errorCorrection()` maps `L`, `M`, `Q` and `H` to these levels, with L by default. Its `encoding()` converts the text from UTF-8 before encoding and labels it with the matching ECI: `ISO-8859-1`, the default, needs none, `UTF-8` adds ECI 26, and text the charset can't hold throws `InvalidData`. `SHIFT-JIS` text that is all Kanji encodes in Kanji mode.
+The builder's `errorCorrection()` maps `L`, `M`, `Q` and `H` to these levels, with L by default. Its `encoding()` converts the text from UTF-8 before encoding and labels it with the charset's ECI: `ISO-8859-1`, the default, needs none, and every other charset with an ECI designator adds it, such as 4 for `ISO-8859-2`, 23 for `CP1252` or 26 for `UTF-8`. Text the charset can't hold throws `InvalidData`. `SHIFT-JIS` text that is all Kanji encodes in Kanji mode without an ECI, while `SJIS` and `SHIFT_JIS` add ECI 20 and encode in Byte mode.
 
 ## Segments
 
@@ -1060,7 +1061,7 @@ The builder's `errorCorrection()` maps `L`, `M`, `Q` and `H` to these levels, wi
 | A forced `mode`                           | one segment in that mode                                          |
 | `optimizeFor: Optimize::Speed`            | one Numeric, Alphanumeric or Byte segment for the whole input     |
 
-The package never adds an ECI itself, so Byte segments carry the input's bytes unlabelled. Pass `eci: 26` to label them as UTF-8.
+`EncodeOptions` never adds an ECI itself, so Byte segments carry the input's bytes unlabelled. Pass `eci: 26` to label them as UTF-8.
 
 ## Kanji
 
@@ -1110,21 +1111,21 @@ $wifi = $codes->firstWhere('text', 'WIFI:T:WPA;S:Home;P:secret;;');
 
 `read()` returns the first code it finds and throws `CodeNotFound` when there is none. `readAll()` returns a `Collection` of every code in the image, or an empty one. Each is a `DecodedCode`:
 
-| Property          | Value                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| `text`            | The content as UTF-8, with ECI and Kanji converted; it ends at the first NUL, so use `bytes` for binary data |
-| `bytes`           | The raw payload bytes                                                                                        |
-| `type`            | The [data type](#data-types) whose grammar parses `text`, or `null`                                          |
-| `contentType`     | `ContentType::Text`, `Binary`, `Mixed`, `Gs1`, `Iso15434` or `UnknownEci`                                    |
-| `hasEci`          | Whether the symbol carries an ECI designator                                                                 |
-| `corners`         | `Corners` with `topLeft`, `topRight`, `bottomRight` and `bottomLeft` `Point`s, in image pixels               |
-| `version`         | 1 to 40                                                                                                      |
-| `errorCorrection` | An `ErrorCorrection`                                                                                         |
-| `mask`            | A `Mask`                                                                                                     |
-| `inverted`        | Whether the code is light on dark                                                                            |
-| `mirrored`        | Whether the code is mirrored                                                                                 |
-| `rotation`        | The symbol's rotation in degrees                                                                             |
-| `sequence`        | A `StructuredAppend` with `index`, `size` and `parity`, or `null` outside a structured-append sequence       |
+| Property          | Value                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `text`            | The content as UTF-8, with ECI and Kanji converted; on the native reader it ends at the first NUL, so use `bytes` for binary data |
+| `bytes`           | The raw payload bytes                                                                                                             |
+| `type`            | The [data type](#data-types) whose grammar parses `text`, or `null`                                                               |
+| `contentType`     | `ContentType::Text`, `Binary`, `Mixed`, `Gs1`, `Iso15434` or `UnknownEci`                                                         |
+| `hasEci`          | Whether the symbol carries an ECI designator                                                                                      |
+| `corners`         | `Corners` with `topLeft`, `topRight`, `bottomRight` and `bottomLeft` `Point`s, in image pixels                                    |
+| `version`         | 1 to 40                                                                                                                           |
+| `errorCorrection` | An `ErrorCorrection`                                                                                                              |
+| `mask`            | A `Mask`                                                                                                                          |
+| `inverted`        | Whether the code is light on dark                                                                                                 |
+| `mirrored`        | Whether the code is mirrored                                                                                                      |
+| `rotation`        | The symbol's rotation in degrees                                                                                                  |
+| `sequence`        | A `StructuredAppend` with `index`, `size` and `parity`, or `null` outside a structured-append sequence                            |
 
 `type` tries every data type's parser: the specific built-ins first, then [your own types](#writing-a-data-type), then `BTC`, and `Url` last. Reading also recognises the `MATMSG:`, `SMTP:`, `SMSTO:`, `MMSTO:` and `BIZCARD:` forms other generators write, and returns them as `Email`, `SMS` and `MeCard`.
 
@@ -1147,7 +1148,7 @@ Reading follows the [image input](#image-input) rules, with a larger size cap:
 
 ## PHP reader
 
-Without FFI, `read()` and `readAll()` use a reader written in PHP. It returns the same `DecodedCode`, finds every code in the image, and reads inverted, mirrored, rotated and perspective-distorted codes, but it reads fewer photos than the native library and is about ten times slower. Install FFI for best results.
+Without FFI, `read()` and `readAll()` use a reader written in PHP. It returns the same `DecodedCode`, finds every code in the image, and reads inverted, mirrored, rotated and perspective-distorted codes, but it reads fewer photos than the native library and is slower. Install FFI for best results.
 
 | Limit      | PHP reader                                                                                                                                                                                                                                                    |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

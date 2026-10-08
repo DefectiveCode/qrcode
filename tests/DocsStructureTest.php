@@ -27,10 +27,9 @@ class DocsStructureTest extends TestCase
     public function testItLinksInPageOnlyToPermalinkedHeadings(): void
     {
         preg_match_all('/\]\(#([^)]+)\)/', $this->prose(), $anchors);
-        $slugs = $this->headings(2)->map(fn (string $heading) => (new SlugNormalizer)->normalize($heading));
 
         $this->assertNotEmpty($anchors[1]);
-        $this->assertSame([], array_values(array_diff($anchors[1], $slugs->all())));
+        $this->assertSame([], array_values(array_diff($anchors[1], $this->slugs()->all())));
     }
 
     public function testItLinksElsewhereOnlyByAbsoluteUrl(): void
@@ -40,11 +39,9 @@ class DocsStructureTest extends TestCase
         $this->assertSame([], collect($links[1])->reject(fn (string $link) => str_starts_with($link, 'https://'))->values()->all());
     }
 
-    public function testItGivesEveryPermalinkedHeadingUniqueText(): void
+    public function testItGivesEveryPermalinkedHeadingAUniqueSlug(): void
     {
-        $headings = $this->headings(2);
-
-        $this->assertSame([], $headings->duplicates()->values()->all());
+        $this->assertSame([], $this->slugs()->duplicates()->values()->all());
     }
 
     public function testItNamesALanguageOnEveryFence(): void
@@ -82,6 +79,14 @@ class DocsStructureTest extends TestCase
         return collect($headings[1]);
     }
 
+    /**
+     * @return Collection<int, string>
+     */
+    protected function slugs(): Collection
+    {
+        return $this->headings(2)->map(fn (string $heading) => (new SlugNormalizer)->normalize($heading));
+    }
+
     protected function prose(): string
     {
         return (string) preg_replace('/^```.*?^```$/ms', '', Docs::markdown('docs/en.md'));
@@ -93,7 +98,7 @@ class DocsStructureTest extends TestCase
     protected function openers(string $file): Collection
     {
         return collect(explode("\n", Docs::markdown($file)))
-            ->filter(fn (string $line) => preg_match('/^\s*```/', $line) === 1)
+            ->filter(fn (string $line) => preg_match('/^\s*(```|~~~)/', $line) === 1)
             ->values()
             ->filter(fn (string $line, int $index) => $index % 2 === 0)
             ->values();
