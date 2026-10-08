@@ -8,27 +8,31 @@ use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Rescue;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
-use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\Decoder\DecodedCode;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
+use DefectiveCode\QrCode\Tests\Fixtures\Corpus;
 use DefectiveCode\QrCode\Exceptions\CodeNotFound;
 
-#[Group('native')]
 class VendoredCorpusTest extends TestCase
 {
     protected const string SAMPLES = __DIR__.'/../Fixtures/Decoder/zxing-cpp/';
 
-    #[DataProvider('folders')]
-    public function testItReadsTheUpstreamMinimumOfEachFolderWithoutAMisread(string $folder, int $images, int $minimum): void
-    {
-        $results = self::images($folder)->mapWithKeys(fn (string $image) => [basename($image) => [
-            'expected' => (string) file_get_contents(preg_replace('/\.\w+$/', '.txt', $image) ?? $image),
-            'read' => Rescue::from(CodeNotFound::class, fn () => Decoders::make()->read((string) file_get_contents($image))->text),
-        ]]);
+    protected const array OTHER_CODES = [
+        'qrcode-2/16.webp' => "[\u{5916}\u{5074}QR\u{30B3}\u{30FC}\u{30C9}]\r\n \r\n*\u{FF80}\u{FF9E}\u{FF8C}\u{FF9E}\u{FF99}QR*\r\nhttp://d-qr.net/ex/",
+    ];
 
-        $this->assertCount($images, $results);
-        $this->assertSame([], $results->filter(fn (array $result) => $result['read'] !== null && $result['read'] !== $result['expected'])->keys()->all());
-        $this->assertGreaterThanOrEqual($minimum, $results->filter(fn (array $result) => $result['read'] !== null)->count());
+    #[Group('native')]
+    #[DataProvider('folders')]
+    public function testTheNativeReaderReadsTheUpstreamMinimumOfEachFolderWithoutAMisread(string $folder, int $images, int $minimum): void
+    {
+        $this->assertFolder(DecoderDriver::Native, $folder, $images, $minimum);
+    }
+
+    #[DataProvider('floors')]
+    public function testThePhpReaderReadsItsFloorOfEachFolderWithoutAMisread(string $folder, int $images, int $floor): void
+    {
+        $this->assertFolder(DecoderDriver::Php, $folder, $images, $floor);
     }
 
     /**
@@ -46,9 +50,50 @@ class VendoredCorpusTest extends TestCase
         ];
     }
 
-    public function testItReadsTheStructuredAppendSequence(): void
+    /**
+     * @return array<string, array{string, int, int}>
+     */
+    public static function floors(): array
     {
-        $codes = self::images('qrcode-7')->map(fn (string $image) => Decoders::make()->read((string) file_get_contents($image)));
+        return [
+            'qrcode-1' => ['qrcode-1', 8, 7],
+            'qrcode-2' => ['qrcode-2', 56, 37],
+            'qrcode-3' => ['qrcode-3', 18, 12],
+            'qrcode-4' => ['qrcode-4', 24, 14],
+            'qrcode-5' => ['qrcode-5', 16, 16],
+            'qrcode-6' => ['qrcode-6', 15, 15],
+        ];
+    }
+
+    #[Group('native')]
+    public function testTheNativeReaderReadsTheStructuredAppendSequence(): void
+    {
+        $this->assertSequence(DecoderDriver::Native);
+    }
+
+    public function testThePhpReaderReadsTheStructuredAppendSequence(): void
+    {
+        $this->assertSequence(DecoderDriver::Php);
+    }
+
+    protected function assertFolder(DecoderDriver $driver, string $folder, int $images, int $minimum): void
+    {
+        $decoder = Corpus::decoder($driver);
+        $results = self::images($folder)->mapWithKeys(fn (string $image) => [basename($image) => [
+            'expected' => (string) file_get_contents(preg_replace('/\.\w+$/', '.txt', $image) ?? $image),
+            'other' => self::OTHER_CODES[$folder.'/'.basename($image)] ?? null,
+            'read' => Rescue::from(CodeNotFound::class, fn () => $decoder->read((string) file_get_contents($image))->text),
+        ]]);
+
+        $this->assertCount($images, $results);
+        $this->assertSame([], $results->filter(fn (array $result) => ! in_array($result['read'], [null, $result['expected'], $result['other']], true))->keys()->all());
+        $this->assertGreaterThanOrEqual($minimum, $results->filter(fn (array $result) => $result['read'] === $result['expected'])->count());
+    }
+
+    protected function assertSequence(DecoderDriver $driver): void
+    {
+        $decoder = Corpus::decoder($driver);
+        $codes = self::images('qrcode-7')->map(fn (string $image) => $decoder->read((string) file_get_contents($image)));
 
         $this->assertSame([0, 1, 2, 3], $codes->map(fn (DecodedCode $code) => $code->sequence?->index)->sort()->values()->all());
         $this->assertSame([4], $codes->map(fn (DecodedCode $code) => $code->sequence?->size)->unique()->values()->all());

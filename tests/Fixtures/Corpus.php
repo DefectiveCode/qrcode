@@ -6,9 +6,13 @@ namespace DefectiveCode\QrCode\Tests\Fixtures;
 
 use Imagick;
 use ImagickPixel;
+use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Decoder\Decoder;
+use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\Encoder\Encoders;
 use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
@@ -17,6 +21,13 @@ use DefectiveCode\QrCode\Encoder\Render\Backend\GdBackend;
 
 class Corpus
 {
+    public static function decoder(DecoderDriver $driver): Decoder
+    {
+        Config::use(Config::current()->with(decoder: $driver));
+
+        return Decoders::make();
+    }
+
     public static function matrix(string $text, ErrorCorrection $errorCorrection = ErrorCorrection::Medium, int $version = 5): Matrix
     {
         return Encoders::make()->encode($text, new EncodeOptions($errorCorrection, version: $version, boostErrorCorrection: false));

@@ -38,6 +38,14 @@ class Bitmap
         return (string) ob_get_clean();
     }
 
+    public static function bmp(GdImage $image): string
+    {
+        ob_start();
+        imagebmp($image, null, false);
+
+        return (string) ob_get_clean();
+    }
+
     /**
      * @param  int<1, max>  $width
      * @param  int<1, max>|null  $height

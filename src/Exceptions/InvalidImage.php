@@ -18,6 +18,11 @@ class InvalidImage extends InvalidArgumentException
         return new self(sprintf('The image must be from 1 to %d pixels on each side (%d x %d).', $maximum, $width, $height));
     }
 
+    public static function pixels(int $width, int $height, int $maximum): self
+    {
+        return new self(sprintf('GD reads images of at most %d megapixels (%d x %d); install Imagick or enable FFI to read larger images.', intdiv($maximum, 1_000_000), $width, $height));
+    }
+
     public static function unreadable(): self
     {
         return new self('The image cannot be read.');

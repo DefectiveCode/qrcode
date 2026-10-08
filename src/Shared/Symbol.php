@@ -6,6 +6,9 @@ namespace DefectiveCode\QrCode\Shared;
 
 class Symbol
 {
+    /** @var array<int, list<int>> */
+    protected static array $orders = [];
+
     public static function formatIndex(int $x, int $y, int $size): int
     {
         return match (true) {
@@ -45,6 +48,14 @@ class Symbol
      * @return list<int>
      */
     public static function order(FunctionMap $map): array
+    {
+        return self::$orders[$map->version] ??= self::positions($map);
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected static function positions(FunctionMap $map): array
     {
         $size = $map->size;
 
