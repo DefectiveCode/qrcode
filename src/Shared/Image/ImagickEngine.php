@@ -40,7 +40,6 @@ class ImagickEngine extends Engine
             $image = $this->coder($bytes);
             $image->readImageBlob($bytes);
             $image->setFilename('');
-            $image->setIteratorIndex(0);
             $image->setImageFormat('PNG32');
 
             return $image->getImageBlob();
@@ -71,7 +70,7 @@ class ImagickEngine extends Engine
     protected function coder(string $bytes): Imagick
     {
         $image = new Imagick;
-        $image->setFilename($this->format($bytes)?->value.':');
+        $image->setFilename("{$this->format($bytes)?->value}:[0]");
 
         return $image;
     }

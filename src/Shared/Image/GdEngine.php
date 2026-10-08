@@ -23,6 +23,11 @@ class GdEngine extends Engine
         return $type !== null && (imagetypes() & $type) !== 0;
     }
 
+    public function png(string $bytes, int $limit): string
+    {
+        return parent::png($bytes, min($limit, Images::LIMIT));
+    }
+
     protected function size(string $bytes): array
     {
         if ($this->format($bytes) === RasterFormat::Tga) {

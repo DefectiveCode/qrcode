@@ -510,7 +510,7 @@ $codes = Decoders::make()->readAll(file_get_contents('poster.png'));
 
 | Property          | Value                                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| `text`            | The content as UTF-8, with ECI and Kanji converted                                                           |
+| `text`            | The content as UTF-8, with ECI and Kanji converted; it ends at the first NUL, so use `bytes` for binary data |
 | `bytes`           | The raw payload bytes                                                                                        |
 | `type`            | The [data type](#data-types) whose grammar parses `text`, or `null`; registered types are tried before `Url` |
 | `contentType`     | `ContentType::Text`, `Binary`, `Mixed`, `Gs1`, `Iso15434` or `UnknownEci`                                    |
@@ -531,7 +531,7 @@ Only QR Model 2 is read: not Micro QR, rMQR or Model 1.
 Input is untrusted by default:
 
 - PNG, JPEG, GIF, WebP, TIFF and BMP decode inside the native library. Every other raster format an installed engine reads, such as HEIC, AVIF or JPEG XL, goes through the same loader as [Image paint](#image-paint) and reaches the native library as PNG. Vector and script formats throw `InvalidImage`.
-- The image may be at most 16 MiB and 8,192 px on each side, which fits a 48-megapixel phone photo. The size comes from the header and is checked before decoding. An 8,192 px image needs about 260 MB inside the native library, outside PHP's `memory_limit`.
+- The image may be at most 16 MiB and 8,192 px on each side, which fits a 48-megapixel phone photo. The size comes from the header and is checked before decoding. Decoding runs inside the native library, outside PHP's `memory_limit`: at 8,192 px an 8-bit RGBA PNG or a GIF peaks at about 385 MiB, a baseline JPEG at about 320 MiB, a lossless WebP at about 450 MiB, a TIFF at about 515 MiB and a progressive JPEG at about 580 MiB, and a 48-megapixel JPEG at about 230 MiB. An image that would decode to more than 288 MiB, such as a 16-bit RGBA image over 6,144 px square, throws `InvalidImage`.
 - EXIF orientation is ignored. The reader tries every rotation, inverted codes and mirrored codes itself.
 
 Measured with `composer test -- --group native` and `composer decoder-bench`:
@@ -588,7 +588,7 @@ Measured with `composer test` and `composer decoder-bench -- --driver=php`:
 | 12-megapixel JPEG, one code  | 490 ms      | 39 MB       |
 | 1,024 px BoofCV `lots` frame | 443 ms      | 7.5 MB      |
 
-zxing-cpp (Apache-2.0) and the zint library it bundles (BSD-3-Clause) are linked into the native library. Their notices are in [NOTICE](NOTICE).
+zxing-cpp (Apache-2.0), the zint and libzueci libraries it bundles (BSD-3-Clause), and the Rust image decoders and their dependencies are linked into the native library. Their notices are in [NOTICE](NOTICE).
 
 ## Development
 
