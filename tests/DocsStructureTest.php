@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests;
 
+use Illuminate\Support\Str;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Tests\Fixtures\Docs;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -42,6 +43,16 @@ class DocsStructureTest extends TestCase
     public function testItGivesEveryPermalinkedHeadingAUniqueSlug(): void
     {
         $this->assertSame([], $this->slugs()->duplicates()->values()->all());
+    }
+
+    public function testItImportsOnlyClassesThatExist(): void
+    {
+        $imports = collect(Docs::blocks('php'))
+            ->flatMap(fn (array $block) => Str::matchAll('/^use ([^;]+);$/m', $block[0]))
+            ->reject(fn (string $import) => str_starts_with($import, 'App\\'))
+            ->unique();
+
+        $this->assertSame([], $imports->reject(fn (string $import) => class_exists($import) || interface_exists($import) || trait_exists($import))->values()->all());
     }
 
     public function testItNamesALanguageOnEveryFence(): void
