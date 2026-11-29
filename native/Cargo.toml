@@ -13,3 +13,8 @@ qrcodegen = "=1.8.0"
 encoding_rs = "0.8"
 zxing-cpp = { version = "=0.5.3", features = ["bundled"] }
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "tiff", "bmp"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

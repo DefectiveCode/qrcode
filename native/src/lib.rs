@@ -36,6 +36,7 @@ pub struct QrEncodeResult {
     pub size: u8,
 }
 
+#[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Ok = 0,
@@ -56,7 +57,11 @@ impl From<Status> for QrEncodeResult {
     }
 }
 
-#[allow(clippy::missing_safety_doc)]
+/// # Safety
+///
+/// `data` must be valid for reads of `data_len` bytes, `options` must point to a
+/// valid `QrEncodeOptions`, and `modules` must be valid for writes of
+/// `modules_capacity` bytes. None of them may be null or overlap.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qr_encode(
     data: *const c_char,
@@ -72,7 +77,11 @@ pub unsafe extern "C" fn qr_encode(
     encode(data, options, modules)
 }
 
-#[allow(clippy::missing_safety_doc)]
+/// # Safety
+///
+/// `image` must be valid for reads of `image_len` bytes, `symbols` must be valid
+/// for writes of `max_symbols` `QrDecodeSymbol`s, and `payload` must be valid for
+/// writes of `payload_capacity` bytes. None of them may be null or overlap.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qr_decode(
     image: *const c_char,
