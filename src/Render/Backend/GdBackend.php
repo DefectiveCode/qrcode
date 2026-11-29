@@ -16,12 +16,21 @@ use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
 use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\Resolution;
+use DefectiveCode\QrCode\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Render\Formats\Gif;
+use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\Formats\Avif;
+use DefectiveCode\QrCode\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Render\Formats\WebP;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 
 class GdBackend implements Backend
 {
@@ -35,7 +44,29 @@ class GdBackend implements Backend
 
     protected const int SIDES = 360;
 
-    public function draw(Canvas $canvas): string
+    public function supports(Format $format): bool
+    {
+        return (imagetypes() & match (true) {
+            $format instanceof Png => IMG_PNG,
+            $format instanceof Jpeg => IMG_JPG,
+            $format instanceof WebP => IMG_WEBP,
+            $format instanceof Avif => IMG_AVIF,
+            $format instanceof Gif => IMG_GIF,
+            $format instanceof Bmp => IMG_BMP,
+            default => 0,
+        }) !== 0;
+    }
+
+    public function draw(Canvas $canvas, Format $format): string
+    {
+        if (! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
+        return $this->encode($this->downscale($canvas), $format);
+    }
+
+    protected function downscale(Canvas $canvas): GdImage
     {
         $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
@@ -44,10 +75,57 @@ class GdBackend implements Backend
 
         imagecopyresampled($output, $image, 0, 0, 0, 0, $canvas->size, $canvas->size, $pixels, $pixels);
 
-        ob_start();
-        imagepng($output);
+        return $output;
+    }
 
-        return (string) ob_get_clean();
+    protected function encode(GdImage $image, Format $format): string
+    {
+        ob_start();
+
+        try {
+            $written = match (true) {
+                $format instanceof Png => imagepng($this->resolution($image, $format), null, $format->compression),
+                $format instanceof Jpeg => imagejpeg($this->interlace($this->resolution($image, $format), $format), null, $format->quality),
+                $format instanceof WebP => imagewebp($image, null, $format->quality ?? IMG_WEBP_LOSSLESS),
+                $format instanceof Avif => imageavif($image, null, $format->quality, 10 - $format->effort),
+                $format instanceof Gif => imagegif($this->palette($image, $format)),
+                $format instanceof Bmp => imagebmp($image, null, true),
+                default => false,
+            };
+        } finally {
+            $bytes = (string) ob_get_clean();
+        }
+
+        return $written ? $bytes : throw UnsupportedFormat::on($this, $format);
+    }
+
+    protected function resolution(GdImage $image, Format $format): GdImage
+    {
+        if (! $format instanceof Resolution) {
+            return $image;
+        }
+
+        imageresolution($image, $format->dpi, $format->dpi);
+
+        return $image;
+    }
+
+    protected function interlace(GdImage $image, Jpeg $format): GdImage
+    {
+        imageinterlace($image, $format->progressive);
+
+        return $image;
+    }
+
+    protected function palette(GdImage $image, Gif $format): GdImage
+    {
+        $palette = $this->image(imagesx($image), imagesy($image), self::TRANSPARENT);
+
+        imagecopy($palette, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+        imagetruecolortopalette($palette, $format->dither, 256);
+        imagecolormatch($image, $palette);
+
+        return $palette;
     }
 
     /**

@@ -21,6 +21,8 @@ use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\ModuleShape;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Render\LinearGradient;
@@ -30,6 +32,7 @@ use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 class SvgBackendTest extends TestCase
@@ -42,7 +45,7 @@ class SvgBackendTest extends TestCase
 
         $this->assertSame(
             '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 10 10"><rect width="100%" height="100%" fill="#ffffff" fill-opacity="1"/><path d="M1 2L4 2L4 3L1 3ZM0.5 1.25C1.125 2 3 4 5.5 6Z" fill="#ff0010" fill-opacity="0.502"/></svg>',
-            (new SvgBackend)->draw($canvas),
+            (new SvgBackend)->draw($canvas, new Svg),
         );
     }
 
@@ -51,7 +54,7 @@ class SvgBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
         $style = new Style;
-        $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style))));
+        $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style), new Svg)));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
     }
@@ -61,14 +64,14 @@ class SvgBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
         $style = new Style(module: $shape);
-        $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style))));
+        $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style), new Svg)));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
     }
 
     public function testItDrawsTheCurveOfACircle(): void
     {
-        $path = SvgPath::all((new SvgBackend)->draw(Raster::circle()))[0];
+        $path = SvgPath::all((new SvgBackend)->draw(Raster::circle(), new Svg))[0];
 
         $this->assertTrue($path->contains(Raster::INSIDE, Raster::INSIDE));
         $this->assertFalse($path->contains(Raster::OUTSIDE, Raster::OUTSIDE));
@@ -77,7 +80,7 @@ class SvgBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'drawable')]
     public function testItFillsHoleContractShapes(Path $path, string $expected): void
     {
-        $svg = SvgPath::all((new SvgBackend)->draw(Raster::shape($path)))[0];
+        $svg = SvgPath::all((new SvgBackend)->draw(Raster::shape($path), new Svg))[0];
 
         $this->assertSame($expected, collect(Raster::POINTS)->map(fn (array $point) => $svg->contains($point[0], $point[1]) ? '#' : '.')->implode(''));
     }
@@ -85,7 +88,7 @@ class SvgBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'eyes')]
     public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
     {
-        $paths = collect(SvgPath::all((new SvgBackend)->draw(Raster::eye($eye))));
+        $paths = collect(SvgPath::all((new SvgBackend)->draw(Raster::eye($eye), new Svg)));
 
         $this->assertSame(Raster::EYE, collect(Raster::EYE_POINTS)->map(fn (array $point) => $paths->contains(fn (SvgPath $path) => $path->contains($point[0], $point[1])) ? '#' : '.')->implode(''));
     }
@@ -100,7 +103,17 @@ class SvgBackendTest extends TestCase
             {
                 return [];
             }
-        })]));
+        })]), new Svg);
+    }
+
+    public function testItThrowsForAnyFormatButSvg(): void
+    {
+        $this->assertFalse((new SvgBackend)->supports(new Png));
+
+        $this->expectException(UnsupportedFormat::class);
+        $this->expectExceptionMessage("SvgBackend can't write PNG on this system.");
+
+        (new SvgBackend)->draw(Raster::circle(), new Png);
     }
 
     public function testItDefinesEachDistinctGradientOnceAndReferencesItById(): void
@@ -110,7 +123,7 @@ class SvgBackendTest extends TestCase
             new Layer((new Path)->rectangle(4, 4, 2, 2), new LinearGradient(self::stops(), 90.0)),
             new Layer((new Path)->rectangle(7, 7, 2, 2), new RadialGradient(self::stops())),
         ]);
-        $document = $this->document((new SvgBackend)->draw($canvas));
+        $document = $this->document((new SvgBackend)->draw($canvas, new Svg));
         $ids = collect([...$document->getElementsByTagName('linearGradient'), ...$document->getElementsByTagName('radialGradient')])
             ->map(fn (DOMElement $gradient) => $gradient->getAttribute('id'));
 
@@ -128,7 +141,7 @@ class SvgBackendTest extends TestCase
     public function testItSpansSymbolGradientsAcrossTheMatrixInsideTheMargin(Gradient $gradient, string $tag, array $expected): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 1));
-        $document = $this->document((new SvgBackend)->draw((new Composer)->compose($matrix, new Style(margin: 2, fill: new Fill(foreground: $gradient)))));
+        $document = $this->document((new SvgBackend)->draw((new Composer)->compose($matrix, new Style(margin: 2, fill: new Fill(foreground: $gradient))), new Svg));
         $definitions = $document->getElementsByTagName($tag);
 
         $this->assertCount(1, $definitions);
@@ -139,7 +152,7 @@ class SvgBackendTest extends TestCase
     public function testItWritesOnePathPerShapeWithItsHolesForShapeGradients(): void
     {
         $gradient = new LinearGradient([new Stop(0.0, Color::hex('#ff0000')), new Stop(0.3, Color::hex('#00a000')), new Stop(1.0, Color::hex('#0000ff'))], 45.0, Space::Shape);
-        $document = $this->document((new SvgBackend)->draw(Gradients::canvas($gradient)));
+        $document = $this->document((new SvgBackend)->draw(Gradients::canvas($gradient), new Svg));
         $definition = $document->getElementsByTagName('linearGradient')->item(0);
 
         $this->assertSame(['gradientUnits' => 'objectBoundingBox', 'x1' => '0', 'y1' => '0', 'x2' => '1', 'y2' => '1'], $this->attributes($definition, ['gradientUnits', 'x1', 'y1', 'x2', 'y2']));
@@ -156,7 +169,7 @@ class SvgBackendTest extends TestCase
     public function testItWritesTheOpacityOfTranslucentStops(): void
     {
         $gradient = Gradients::cases()['translucent linear 0°, Symbol space'][0];
-        $document = $this->document((new SvgBackend)->draw(Gradients::canvas($gradient)));
+        $document = $this->document((new SvgBackend)->draw(Gradients::canvas($gradient), new Svg));
 
         $this->assertSame(
             [['#000080', '1'], ['#000080', '0.502']],

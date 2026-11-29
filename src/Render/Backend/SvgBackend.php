@@ -14,16 +14,30 @@ use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 
 class SvgBackend implements Backend
 {
-    public function draw(Canvas $canvas): string
+    use Numbers;
+
+    public function supports(Format $format): bool
     {
+        return $format instanceof Svg;
+    }
+
+    public function draw(Canvas $canvas, Format $format): string
+    {
+        if (! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
         return sprintf(
             '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">%s<rect width="100%%" height="100%%" %s/>%s</svg>',
             $canvas->size,
@@ -135,10 +149,5 @@ class SvgBackend implements Backend
     protected function hex(Color $color): string
     {
         return sprintf('#%02x%02x%02x', $color->red, $color->green, $color->blue);
-    }
-
-    protected function numbers(float ...$values): string
-    {
-        return implode(' ', array_map(fn (float $value) => rtrim(rtrim(sprintf('%.3F', $value), '0'), '.'), $values));
     }
 }

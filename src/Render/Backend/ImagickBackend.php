@@ -7,6 +7,7 @@ namespace DefectiveCode\QrCode\Render\Backend;
 use Imagick;
 use ImagickDraw;
 use ImagickPixel;
+use ImagickException;
 use DefectiveCode\QrCode\Render\Line;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
@@ -16,30 +17,56 @@ use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\Resolution;
+use DefectiveCode\QrCode\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Render\Formats\Gif;
+use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\Formats\Avif;
+use DefectiveCode\QrCode\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Render\Formats\Tiff;
+use DefectiveCode\QrCode\Render\Formats\WebP;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
+use DefectiveCode\QrCode\Render\Formats\TiffCompression;
 
 class ImagickBackend implements Backend
 {
     protected const int LOOKUP = 256;
 
-    public function draw(Canvas $canvas): string
+    public function supports(Format $format): bool
     {
+        try {
+            $bytes = $this->encode($this->image(1, 1, new ImagickPixel('transparent')), $format);
+
+            return ! $format instanceof Avif || $this->transparent($bytes);
+        } catch (UnsupportedFormat) {
+            return false;
+        }
+    }
+
+    public function draw(Canvas $canvas, Format $format): string
+    {
+        if ($format instanceof Avif && ! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
         $locale = (string) setlocale(LC_NUMERIC, '0');
 
         setlocale(LC_NUMERIC, 'C');
 
         try {
-            return $this->png($canvas);
+            return $this->encode($this->raster($canvas), $format);
         } finally {
             setlocale(LC_NUMERIC, $locale);
         }
     }
 
-    protected function png(Canvas $canvas): string
+    protected function raster(Canvas $canvas): Imagick
     {
         $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
@@ -51,7 +78,100 @@ class ImagickBackend implements Backend
 
         $image->scaleImage($canvas->size, $canvas->size);
 
-        return $image->getImageBlob();
+        return $image;
+    }
+
+    protected function encode(Imagick $image, Format $format): string
+    {
+        collect($this->defines($format))->each(function (string $value, string $key) use ($image): void {
+            $image->setOption($key, $value);
+        });
+        $blob = $this->blob($this->settings($this->resolution($image, $format), $format), $format);
+
+        return $blob !== '' ? $blob : throw UnsupportedFormat::on($this, $format);
+    }
+
+    protected function transparent(string $bytes): bool
+    {
+        if (function_exists('imagecreatefromavif')) {
+            $image = imagecreatefromstring($bytes);
+
+            return $image !== false && (imagecolorat($image, 0, 0) >> 24 & 0x7F) > 63;
+        }
+
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+
+        return $image->getImagePixelColor(0, 0)->getColorValue(Imagick::COLOR_ALPHA) < 0.5;
+    }
+
+    protected function blob(Imagick $image, Format $format): string
+    {
+        try {
+            $image->setImageFormat($format->name());
+
+            return $image->getImageBlob();
+        } catch (ImagickException) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+    }
+
+    /** @return array<string, string> */
+    protected function defines(Format $format): array
+    {
+        return match (true) {
+            $format instanceof Png => ['png:compression-level' => (string) $format->compression],
+            $format instanceof WebP => ['webp:lossless' => $format->quality === null ? 'true' : 'false'],
+            $format instanceof Avif => ['heic:speed' => (string) (9 - $format->effort)],
+            $format instanceof Jpeg, $format instanceof Gif, $format instanceof Tiff, $format instanceof Bmp => [],
+            default => throw UnsupportedFormat::on($this, $format),
+        };
+    }
+
+    protected function resolution(Imagick $image, Format $format): Imagick
+    {
+        if (! $format instanceof Resolution) {
+            return $image;
+        }
+
+        $image->setImageUnits(Imagick::RESOLUTION_PIXELSPERINCH);
+        $image->setImageResolution($format->dpi, $format->dpi);
+
+        return $image;
+    }
+
+    protected function settings(Imagick $image, Format $format): Imagick
+    {
+        match (true) {
+            $format instanceof Jpeg => $this->compress($image, $format->quality)->setInterlaceScheme($format->progressive ? Imagick::INTERLACE_PLANE : Imagick::INTERLACE_NO),
+            $format instanceof WebP && $format->quality !== null => $this->compress($image, $format->quality),
+            $format instanceof Avif => $this->compress($image, $format->quality),
+            $format instanceof Tiff => $image->setCompression(match ($format->compression) {
+                TiffCompression::Deflate => Imagick::COMPRESSION_ZIP,
+                TiffCompression::Lzw => Imagick::COMPRESSION_LZW,
+                TiffCompression::None => Imagick::COMPRESSION_NO,
+            }),
+            $format instanceof Gif => $image->remapImage($this->palette($image), $format->dither ? Imagick::DITHERMETHOD_RIEMERSMA : Imagick::DITHERMETHOD_NO),
+            default => null,
+        };
+
+        return $image;
+    }
+
+    protected function palette(Imagick $image): Imagick
+    {
+        $palette = clone $image;
+        $palette->quantizeImage(256, Imagick::COLORSPACE_UNDEFINED, 0, false, false);
+
+        return $palette;
+    }
+
+    protected function compress(Imagick $image, int $quality): Imagick
+    {
+        $image->setCompressionQuality($quality);
+        $image->setImageCompressionQuality($quality);
+
+        return $image;
     }
 
     protected function image(int $width, int $height, ImagickPixel $color): Imagick

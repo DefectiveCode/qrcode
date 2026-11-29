@@ -22,8 +22,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install libvips and locales
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips42t64 locales
+      - name: Install libvips, encoders, Ghostscript and locales
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips42t64 libheif-plugin-aomenc ghostscript locales
 
       - name: Generate the de_DE locale
         run: sudo locale-gen de_DE.UTF-8 && sudo update-locale
@@ -52,6 +52,12 @@ jobs:
 
       - name: Install dependencies
         run: composer update ${{ matrix.dependency-flags }} --prefer-dist --no-interaction --no-progress
+
+      - name: Print encoder capabilities
+        run: |
+          php -r 'print_r(gd_info());' || true
+          composer capabilities
+          grep -i eps /etc/ImageMagick-6/policy.xml || true
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable

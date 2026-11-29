@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Tests\Fixtures;
 
 use Closure;
 use GdImage;
+use Imagick;
 use PHPUnit\Framework\Assert;
 use DefectiveCode\QrCode\Mask;
 use DefectiveCode\QrCode\Matrix;
@@ -15,6 +16,7 @@ use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\EyeBall;
 use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Composer;
@@ -25,12 +27,14 @@ use DefectiveCode\QrCode\Render\CircleBall;
 use DefectiveCode\QrCode\Render\ModuleGrid;
 use DefectiveCode\QrCode\Render\SquareBall;
 use DefectiveCode\QrCode\Render\CircleFrame;
+use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
 use DefectiveCode\QrCode\Render\RoundedFrame;
 use DefectiveCode\QrCode\Render\DiamondModule;
+use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Render\RoundedModule;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 
@@ -71,29 +75,30 @@ class Raster
      */
     public static function curve(Backend $backend): array
     {
-        $image = self::image($backend->draw(self::circle()));
+        $image = self::image($backend->draw(self::circle(), new Png));
 
         return [self::isDark($image, (int) (self::INSIDE * 30), (int) (self::INSIDE * 30)), self::isDark($image, (int) (self::OUTSIDE * 30), (int) (self::OUTSIDE * 30))];
     }
 
     public static function holes(Backend $backend, Path $path): string
     {
-        $image = self::image($backend->draw(self::shape($path)));
+        $image = self::image($backend->draw(self::shape($path), new Png));
 
         return collect(self::POINTS)->map(fn (array $point) => self::isDark($image, $point[0] * 5, $point[1] * 5) ? '#' : '.')->implode('');
     }
 
     public static function rings(Backend $backend, EyeShape $eye): string
     {
-        $image = self::image($backend->draw(self::eye($eye)));
+        $image = self::image($backend->draw(self::eye($eye), new Png));
 
         return collect(self::EYE_POINTS)->map(fn (array $point) => self::isDark($image, (int) ($point[0] * 30), (int) ($point[1] * 30)) ? '#' : '.')->implode('');
     }
 
-    public static function centres(Backend $backend, Matrix $matrix, Style $style): string
+    public static function centres(Backend $backend, Matrix $matrix, Style $style, Format $format = new Png): string
     {
         $canvas = (new Composer)->compose($matrix, $style);
-        $image = self::image($backend->draw($canvas));
+        $bytes = (new ImageRenderer($backend, $format))->render($matrix, $style);
+        $image = self::decode($bytes);
 
         Assert::assertSame([$style->size, $style->size], [imagesx($image), imagesy($image)]);
 
@@ -111,6 +116,42 @@ class Raster
         Assert::assertInstanceOf(GdImage::class, $image);
 
         return $image;
+    }
+
+    public static function decode(string $bytes): GdImage
+    {
+        if (! extension_loaded('imagick')) {
+            return self::image($bytes);
+        }
+
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+        $image->setImageFormat('png');
+
+        return self::image($image->getImageBlob());
+    }
+
+    /**
+     * @return array{float, float}
+     */
+    public static function dpi(string $bytes): array
+    {
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+        $scale = $image->getImageUnits() === Imagick::RESOLUTION_PIXELSPERCENTIMETER ? 2.54 : 1.0;
+        $resolution = $image->getImageResolution();
+
+        return [$resolution['x'] * $scale, $resolution['y'] * $scale];
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public static function pixels(GdImage $image): array
+    {
+        return collect(range(0, imagesy($image) - 1))
+            ->flatMap(fn (int $y) => collect(range(0, imagesx($image) - 1))->flatMap(fn (int $x) => array_values(self::color($image, $x, $y))))
+            ->all();
     }
 
     public static function isDark(GdImage $image, int $x, int $y): bool
@@ -246,13 +287,21 @@ class Raster
      */
     public static function rgb(GdImage $image, int $x, int $y): array
     {
+        $color = self::color($image, $x, $y);
+
+        return [$color['red'], $color['green'], $color['blue']];
+    }
+
+    /**
+     * @return array{red: int, green: int, blue: int, alpha: int}
+     */
+    protected static function color(GdImage $image, int $x, int $y): array
+    {
         $index = imagecolorat($image, $x, $y);
 
         Assert::assertIsInt($index);
 
-        $color = imagecolorsforindex($image, $index);
-
-        return [$color['red'], $color['green'], $color['blue']];
+        return imagecolorsforindex($image, $index);
     }
 
     protected static function red(GdImage $image, int $x, int $y): int

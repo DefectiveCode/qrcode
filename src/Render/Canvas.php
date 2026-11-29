@@ -16,6 +16,11 @@ readonly class Canvas
      */
     public function __construct(public int $size, public int $extent, public Color $background, public array $layers, public int $margin = 0) {}
 
+    public function opaque(): self
+    {
+        return new self($this->size, $this->extent, new Color($this->background->red, $this->background->green, $this->background->blue), $this->layers, $this->margin);
+    }
+
     /**
      * @return int<1, max>
      */

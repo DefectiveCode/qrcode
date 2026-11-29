@@ -29,7 +29,7 @@ class RadialGradientTest extends TestCase
     public function testItRejectsACircleOutsideItsBounds(float $centerX, float $centerY, float $radius, string $listed): void
     {
         $this->expectException(InvalidGradient::class);
-        $this->expectExceptionMessage("A radial gradient needs a centre within 1000 of the box and a finite radius of at least 0.001 ({$listed}).");
+        $this->expectExceptionMessage("A radial gradient needs a centre within 1000 of the box and a radius from 0.001 to 10000 ({$listed}).");
 
         new RadialGradient([new Stop(0.0, Color::black()), new Stop(1.0, Color::white())], $centerX, $centerY, $radius);
     }
@@ -58,6 +58,7 @@ class RadialGradientTest extends TestCase
             'negative radius' => [0.5, 0.5, -0.5, '0.5, 0.5, -0.5'],
             'infinite radius' => [0.5, 0.5, INF, '0.5, 0.5, INF'],
             'a radius below 0.001' => [0.5, 0.5, 0.0004, '0.5, 0.5, 0.0004'],
+            'a radius beyond 10000' => [0.5, 0.5, 10000.5, '0.5, 0.5, 10000.5'],
             'a centre beyond 1000' => [1e20, 0.5, 0.5, '1.0e+20, 0.5, 0.5'],
         ];
     }

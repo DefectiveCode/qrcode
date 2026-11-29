@@ -6,13 +6,23 @@ namespace DefectiveCode\QrCode\Render;
 
 use Jcupitt\Vips\Image;
 use Jcupitt\Vips\Config;
+use DefectiveCode\QrCode\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Render\Formats\Eps;
+use DefectiveCode\QrCode\Render\Formats\Gif;
+use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\Formats\Svg;
 use Jcupitt\Vips\Exception as VipsException;
+use DefectiveCode\QrCode\Render\Formats\Avif;
+use DefectiveCode\QrCode\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Render\Formats\Tiff;
+use DefectiveCode\QrCode\Render\Formats\WebP;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 use DefectiveCode\QrCode\Exceptions\UnknownFormat;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
-use DefectiveCode\QrCode\Exceptions\NoRasterEngine;
+use DefectiveCode\QrCode\Render\Backend\EpsBackend;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use DefectiveCode\QrCode\Render\Backend\ImagickBackend;
 
 class Renderers
@@ -20,29 +30,63 @@ class Renderers
     /** @var array<string, Renderer> */
     protected static array $renderers = [];
 
-    protected static ?Backend $raster = null;
+    /** @var array<string, Backend> */
+    protected static array $backends = [];
 
     public static function register(string $format, Renderer $renderer): void
     {
         self::$renderers[$format] = $renderer;
     }
 
-    public static function for(string $format): Renderer
+    public static function for(string|Format $format): Renderer
     {
-        return self::$renderers[$format] ?? match ($format) {
-            'svg' => new ImageRenderer(new SvgBackend),
-            'png' => new ImageRenderer(self::$raster ??= static::raster()),
-            default => throw UnknownFormat::named($format),
-        };
+        return is_string($format)
+            ? self::$renderers[$format] ?? static::renderer(static::format($format))
+            : static::renderer($format);
     }
 
-    protected static function raster(): Backend
+    public static function engine(string $format, Backend $backend): void
     {
-        return match (true) {
-            static::vipsLoads() => new VipsBackend,
-            static::imagickLoaded() => new ImagickBackend,
-            static::gdLoaded() => new GdBackend,
-            default => throw NoRasterEngine::available(),
+        self::$backends[static::format($format)->name()] = $backend;
+    }
+
+    /**
+     * @return list<Backend>
+     */
+    public static function engines(): array
+    {
+        return array_values(array_filter([
+            static::vipsLoads() ? new VipsBackend : null,
+            static::imagickLoaded() ? new ImagickBackend : null,
+            static::gdLoaded() ? new GdBackend : null,
+        ]));
+    }
+
+    protected static function renderer(Format $format): Renderer
+    {
+        return new ImageRenderer(self::$backends[$format->name()] ??= static::backend($format), $format);
+    }
+
+    protected static function backend(Format $format): Backend
+    {
+        return collect([new SvgBackend, new EpsBackend, ...static::engines()])
+            ->first(fn (Backend $backend) => $backend->supports($format))
+            ?? throw UnsupportedFormat::anywhere($format);
+    }
+
+    protected static function format(string $format): Format
+    {
+        return match ($format) {
+            'svg' => new Svg,
+            'png' => new Png,
+            'jpeg', 'jpg' => new Jpeg,
+            'gif' => new Gif,
+            'webp' => new WebP,
+            'avif' => new Avif,
+            'tiff', 'tif' => new Tiff,
+            'bmp' => new Bmp,
+            'eps' => new Eps,
+            default => throw UnknownFormat::named($format),
         };
     }
 
