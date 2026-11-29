@@ -21,6 +21,8 @@ use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\ModuleShape;
@@ -53,7 +55,7 @@ class SvgBackendTest extends TestCase
     public function testItsPathsRasterizeBackToTheMatrix(int $version): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
-        $style = new Style;
+        $style = new Style(ignoreScanLimits: true);
         $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style), new Svg)));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
@@ -132,6 +134,33 @@ class SvgBackendTest extends TestCase
             ["url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[1]})"],
             collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('fill'))->all(),
         );
+    }
+
+    public function testItDefinesEachDistinctImagePaintOnceAsAPatternOfItsTexture(): void
+    {
+        $texture = ImagePaint::fromBytes(Raster::picture('logo'));
+        $mosaic = ImagePaint::fromBytes(Raster::picture('logo'), ImageStyle::Mosaic);
+        $canvas = new Canvas(300, 12, Color::white(), [
+            new Layer((new Path)->rectangle(2, 2, 2, 2), $texture),
+            new Layer((new Path)->rectangle(6, 6, 2, 2), $texture),
+            new Layer((new Path)->rectangle(8, 2, 2, 2), $mosaic),
+        ], 1);
+        $document = $this->document((new SvgBackend)->draw($canvas, new Svg));
+        $ids = ['image-'.hash('xxh3', serialize([$texture, Color::white(), 10])), 'image-'.hash('xxh3', serialize([$mosaic, Color::white(), 10]))];
+        $images = collect($document->getElementsByTagName('image'));
+        $sources = $images->map(fn (DOMElement $image) => explode(',', $image->getAttribute('href'), 2));
+
+        $this->assertSame(
+            [[$ids[0], 'userSpaceOnUse', '1', '1', '10', '10'], [$ids[1], 'userSpaceOnUse', '1', '1', '10', '10']],
+            collect($document->getElementsByTagName('pattern'))->map(fn (DOMElement $pattern) => array_values($this->attributes($pattern, ['id', 'patternUnits', 'x', 'y', 'width', 'height'])))->all(),
+        );
+        $this->assertSame(
+            [['10', '10', 'none', ''], ['10', '10', 'none', 'pixelated']],
+            $images->map(fn (DOMElement $image) => array_values($this->attributes($image, ['width', 'height', 'preserveAspectRatio', 'image-rendering'])))->all(),
+        );
+        $this->assertSame(['data:image/png;base64', 'data:image/png;base64'], $sources->map(fn (array $source) => $source[0])->all());
+        $this->assertSame([[256, 256], [80, 80]], $sources->map(fn (array $source) => array_slice((array) getimagesizefromstring(base64_decode($source[1] ?? '')), 0, 2))->all());
+        $this->assertSame(["url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[1]})"], collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('fill'))->all());
     }
 
     /**

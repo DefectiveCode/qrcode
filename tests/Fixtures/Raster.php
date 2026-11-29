@@ -7,6 +7,8 @@ namespace DefectiveCode\QrCode\Tests\Fixtures;
 use Closure;
 use GdImage;
 use Imagick;
+use Random\Randomizer;
+use Random\Engine\Mt19937;
 use PHPUnit\Framework\Assert;
 use DefectiveCode\QrCode\Mask;
 use DefectiveCode\QrCode\Matrix;
@@ -180,7 +182,9 @@ class Raster
 
     public static function isDark(GdImage $image, int $x, int $y): bool
     {
-        return self::red($image, $x, $y) < 128;
+        [$red, $green, $blue] = self::rgb($image, $x, $y);
+
+        return 299 * $red + 587 * $green + 114 * $blue < 128000;
     }
 
     public static function ink(GdImage $image): float
@@ -344,6 +348,24 @@ class Raster
     }
 
     /**
+     * @param  'logo'|'transparent'|'gradient'|'photo'  $kind
+     */
+    public static function picture(string $kind): string
+    {
+        $image = match ($kind) {
+            'logo' => self::logo(0xFFFFFF),
+            'transparent' => self::logo(0x7F000000),
+            'gradient' => self::gradient(),
+            'photo' => self::photo(),
+        };
+
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    /**
      * @return array{red: int, green: int, blue: int, alpha: int}
      */
     protected static function color(GdImage $image, int $x, int $y): array
@@ -354,5 +376,70 @@ class Raster
     protected static function red(GdImage $image, int $x, int $y): int
     {
         return self::rgb($image, $x, $y)[0];
+    }
+
+    protected static function logo(int $background): GdImage
+    {
+        $image = imagecreatetruecolor(256, 256);
+
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefilledrectangle($image, 0, 0, 255, 255, $background);
+        imagefilledellipse($image, 100, 110, 150, 150, 0xE5322D);
+        imagefilledrectangle($image, 130, 130, 235, 235, 0x1B2A6B);
+        imagefilledpolygon($image, [30, 235, 115, 60, 200, 235], 0xF6C200);
+
+        return $image;
+    }
+
+    protected static function gradient(): GdImage
+    {
+        $image = imagecreatetruecolor(256, 256);
+
+        collect(range(0, 255))->each(function (int $x) use ($image): void {
+            imageline($image, $x, 0, $x, 255, self::hue($x / 256));
+        });
+
+        return $image;
+    }
+
+    protected static function photo(): GdImage
+    {
+        $image = imagecreatetruecolor(256, 256);
+        $random = new Randomizer(new Mt19937(56));
+
+        imagefilledrectangle($image, 0, 0, 255, 255, 0x6E8FB0);
+        collect(range(1, 140))->each(function () use ($image, $random): void {
+            imagefilledellipse($image, $random->getInt(-25, 281), $random->getInt(-25, 281), $random->getInt(15, 110), $random->getInt(15, 110), $random->getInt(0, 0xFFFFFF) | $random->getInt(20, 70) << 24);
+        });
+        collect(range(1, 6))->each(function () use ($image): void {
+            imagefilter($image, IMG_FILTER_GAUSSIAN_BLUR);
+        });
+        collect(range(1, 225))->each(function () use ($image, $random): void {
+            imagefilledellipse($image, $random->getInt(0, 255), $random->getInt(0, 255), $random->getInt(1, 7), $random->getInt(1, 7), $random->getInt(0, 0xFFFFFF) | 60 << 24);
+        });
+        collect(range(0, 255))->crossJoin(range(0, 255))->each(function (array $point) use ($image, $random): void {
+            $grain = $random->getInt(-18, 18);
+            [$red, $green, $blue] = array_map(fn (int $channel): int => max(0, min(255, $channel + $grain)), self::rgb($image, $point[0], $point[1]));
+
+            imagesetpixel($image, $point[0], $point[1], $red << 16 | $green << 8 | $blue);
+        });
+
+        return $image;
+    }
+
+    protected static function hue(float $hue): int
+    {
+        $fraction = $hue * 6 - floor($hue * 6);
+        [$red, $green, $blue] = match ((int) floor($hue * 6) % 6) {
+            0 => [1, $fraction, 0],
+            1 => [1 - $fraction, 1, 0],
+            2 => [0, 1, $fraction],
+            3 => [0, 1 - $fraction, 1],
+            4 => [$fraction, 0, 1],
+            default => [1, 0, 1 - $fraction],
+        };
+
+        return (int) round($red * 255) << 16 | (int) round($green * 255) << 8 | (int) round($blue * 255);
     }
 }

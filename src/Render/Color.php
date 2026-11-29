@@ -36,6 +36,21 @@ readonly class Color implements Paint
         return new self(255, 255, 255);
     }
 
+    public static function linear(float $channel): float
+    {
+        return $channel / 255 <= 0.04045 ? $channel / 255 / 12.92 : (($channel / 255 + 0.055) / 1.055) ** 2.4;
+    }
+
+    public static function luminance(float $red, float $green, float $blue): float
+    {
+        return 0.2126 * self::linear($red) + 0.7152 * self::linear($green) + 0.0722 * self::linear($blue);
+    }
+
+    public static function ratio(float $lighter, float $darker): float
+    {
+        return ($lighter + 0.05) / ($darker + 0.05);
+    }
+
     /**
      * @return list<Color>
      */

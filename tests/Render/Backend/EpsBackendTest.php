@@ -22,6 +22,8 @@ use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Eps;
 use DefectiveCode\QrCode\Render\Formats\Gif;
@@ -65,6 +67,52 @@ class EpsBackendTest extends TestCase
 
         try {
             $eps = (new EpsBackend)->draw((new Composer)->compose($matrix, $style), new Eps);
+
+            $this->assertSame('de_DE.UTF-8', setlocale(LC_NUMERIC, '0'));
+        } finally {
+            setlocale(LC_ALL, $locale);
+        }
+
+        $this->assertSame($expected, $eps);
+    }
+
+    public function testItDefinesEachDistinctImagePaintOnceAndDrawsItUnderAClip(): void
+    {
+        $texture = ImagePaint::fromBytes(Raster::picture('logo'));
+        $mosaic = ImagePaint::fromBytes(Raster::picture('logo'), ImageStyle::Mosaic);
+        $eps = (new EpsBackend)->draw(new Canvas(300, 12, Color::white(), [
+            new Layer((new Path)->rectangle(2, 2, 2, 2), $texture),
+            new Layer((new Path)->rectangle(6, 6, 2, 2), $texture),
+            new Layer((new Path)->rectangle(8, 2, 2, 2), $mosaic),
+        ], 1), new Eps);
+        $lines = explode("\n", $eps);
+
+        $this->assertSame(1, substr_count($eps, "\n/I0 [\n"));
+        $this->assertSame(1, substr_count($eps, "\n/I1 [\n"));
+        $this->assertSame(1, preg_match('/\n\/I0 \[\n([0-9a-f<>\n]+)\n\] def\n/', $eps, $match));
+        $this->assertSame(array_fill(0, 256, 256 * 6), array_map(strlen(...), explode('><', str_replace("\n", '', trim($match[1] ?? '', '<>')))));
+        $this->assertSame(1, substr_count($eps, "\n3 dict begin\n/I0 [\n"));
+        $this->assertStringEndsWith("\ngrestore\nend\n%%EOF", $eps);
+        $this->assertSame(2, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n256 256 8 [256 0 0 256 0 0] {I0 R get /R R 1 add def} false 3 colorimage\ngrestore"));
+        $this->assertSame(1, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n10 10 8 [10 0 0 10 0 0] {I1 R get /R R 1 add def} false 3 colorimage\ngrestore"));
+        $this->assertLessThanOrEqual(255, max(array_map(strlen(...), $lines)));
+        $this->assertDoesNotMatchRegularExpression('/\beo(fill|clip)\b/', $eps);
+    }
+
+    public function testItWritesTheSameImageBytesOnEveryRunAndUnderACommaDecimalLocale(): void
+    {
+        $locale = (string) setlocale(LC_ALL, '0');
+        $canvas = new Canvas(250, 12, Color::hex('#fff4dc'), [
+            new Layer((new Path)->rectangle(1, 1, 10, 10), ImagePaint::fromBytes(Raster::picture('transparent'), tint: true)->light()),
+            new Layer((new Path)->rectangle(2, 2, 3, 3), ImagePaint::fromBytes(Raster::picture('transparent'), tint: true)),
+        ], 1);
+        $expected = (new EpsBackend)->draw($canvas, new Eps);
+
+        $this->assertSame($expected, (new EpsBackend)->draw($canvas, new Eps));
+        $this->assertNotFalse(setlocale(LC_ALL, 'de_DE.UTF-8'));
+
+        try {
+            $eps = (new EpsBackend)->draw($canvas, new Eps);
 
             $this->assertSame('de_DE.UTF-8', setlocale(LC_NUMERIC, '0'));
         } finally {
@@ -125,6 +173,15 @@ class EpsBackendTest extends TestCase
         $image = $this->rasterize((new EpsBackend)->draw(Gradients::canvas($gradient), new Eps));
 
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::measure($image, $gradient)));
+    }
+
+    #[Group('eps')]
+    #[DataProviderExternal(VipsBackendTest::class, 'images')]
+    public function testItsImagePaintedModuleCentresMatchTheMatrix(ImagePaint $paint, Color $background): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), $this->centres($matrix, new Style(size: 400, fill: new Fill($paint, $background))));
     }
 
     /**

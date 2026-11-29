@@ -5,21 +5,119 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Render;
 
 use DefectiveCode\QrCode\Matrix;
+use DefectiveCode\QrCode\ModuleType;
+use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
+use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 
 class Composer
 {
+    public const int HALFTONE_CAP = 16;
+
+    public const array SCAN_LIMITS = [
+        SquareModule::class => 19,
+        RoundedModule::class => 20,
+        ClassyModule::class => 20,
+        ClassyRoundedModule::class => 20,
+        LeafModule::class => 20,
+        DotModule::class => 16,
+        DiamondModule::class => 15,
+        GappedSquareModule::class => 16,
+        BarsModule::class => 16,
+        ConnectedDotsModule::class => 16,
+        SquircleModule::class => 16,
+        VariedDotsModule::class => 17,
+        StarModule::class => 16,
+        HeartModule::class => 16,
+        PlusModule::class => 15,
+        HexagonModule::class => 16,
+        TriangleModule::class => 16,
+    ];
+
     public function compose(Matrix $matrix, Style $style): Canvas
     {
+        $this->limit($matrix, $style);
+
+        $paint = $style->fill->foreground;
+
         return new Canvas(
             size: $style->size,
             extent: $matrix->size + $style->margin * 2,
             background: $style->fill->background,
             layers: [
-                new Layer($style->module->path(ModuleGrid::withoutFinders($matrix))->translate($style->margin, $style->margin), $style->fill->foreground),
+                ...match (true) {
+                    $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone => $this->halftone($matrix, $style, $paint),
+                    default => [...$this->tint($matrix, $style), new Layer($this->modules($matrix, $style), $paint)],
+                },
                 ...$this->eyes($matrix, $style),
             ],
             margin: $style->margin,
         );
+    }
+
+    protected function limit(Matrix $matrix, Style $style): void
+    {
+        $paint = $style->fill->foreground;
+
+        if ($paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone && ! $style->module instanceof SquareModule) {
+            throw UnsupportedShape::halftoneShape($style->module);
+        }
+
+        $limit = self::SCAN_LIMITS[$style->module::class] ?? null;
+
+        if (! $style->ignoreScanLimits && $limit !== null && $matrix->version > $limit) {
+            throw ScanLimitExceeded::shape($style->module, $matrix->version, $limit);
+        }
+    }
+
+    protected function modules(Matrix $matrix, Style $style): Path
+    {
+        return $style->module->path(ModuleGrid::withoutFinders($matrix))->translate($style->margin, $style->margin);
+    }
+
+    /**
+     * @return array<int, Layer>
+     */
+    protected function tint(Matrix $matrix, Style $style): array
+    {
+        $paint = $style->fill->foreground;
+
+        if (! ($paint instanceof ImagePaint && $paint->tint)) {
+            return [];
+        }
+
+        return [$this->lightSurrounds($matrix, $style, $paint)];
+    }
+
+    /**
+     * @return array<int, Layer>
+     */
+    protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint): array
+    {
+        if (! $style->ignoreScanLimits && $matrix->version > self::HALFTONE_CAP) {
+            throw ScanLimitExceeded::halftone($matrix->version, self::HALFTONE_CAP);
+        }
+
+        return [
+            $this->lightSurrounds($matrix, $style, $paint),
+            new Layer($this->modules($matrix, $style), $paint),
+            new Layer($this->squares($matrix, $style, true, 0.5), Color::black()),
+            new Layer($this->squares($matrix, $style, false, 0.5), $style->fill->background),
+        ];
+    }
+
+    protected function lightSurrounds(Matrix $matrix, Style $style, ImagePaint $paint): Layer
+    {
+        return new Layer($this->squares($matrix, $style, false, 1.0), $paint->light());
+    }
+
+    protected function squares(Matrix $matrix, Style $style, bool $dark, float $side): Path
+    {
+        return new Path(collect(range(0, $matrix->size ** 2 - 1))
+            ->map(fn (int $index) => new Module($index % $matrix->size, intdiv($index, $matrix->size)))
+            ->filter(fn (Module $module) => $matrix->isDark($module->x, $module->y) === $dark && ! in_array($matrix->type($module->x, $module->y), [ModuleType::Finder, ModuleType::Separator], true))
+            ->flatMap(fn (Module $module) => (new Path)->rectangle($module->x + (1 - $side) / 2, $module->y + (1 - $side) / 2, $side, $side)->operations())
+            ->values()
+            ->all())->translate($style->margin, $style->margin);
     }
 
     /**

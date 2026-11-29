@@ -103,35 +103,132 @@ $stars = new Style(size: 600, module: new StarModule(inner: 0.8));
 
 A parameter outside its range throws `InvalidShape`. The new shapes reject sizes below their floor, the smallest size that scanned. Scan counts are Apple Vision decodes of 18 renders at the floor and v25: 400, 480 and 600 px on GD, Imagick and libvips, with two payloads.
 
-| Class                 | Parameters (default)                                        | Floor                                      | Scan notes                                                                  |
-| --------------------- | ----------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
-| `SquareModule`        | none                                                        | —                                          | scans at every version                                                      |
-| `DotModule`           | `size` above 0 to 1 (0.84)                                  | —                                          | fails Vision at v40                                                         |
-| `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40                                                        |
-| `DiamondModule`       | `size` above 0 to 1 (0.9)                                   | —                                          | fails Vision at v40, and on Imagick at v25 and 600 px                       |
-| `ClassyModule`        | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40                                                        |
-| `GappedSquareModule`  | `size` 0.7–1 (0.8)                                          | `size` 0.7                                 | 18/18; fails Vision at v40                                                  |
-| `BarsModule`          | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9) | `width` 0.84                               | 18/18; marginal at v40                                                      |
-| `ClassyRoundedModule` | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)          | —                                          | decodes at v10 and v25 on every engine                                      |
-| `LeafModule`          | `radius` 0.5–1 (1.0)                                        | `radius` 0.5                               | decodes at v10 and v25 on every engine                                      |
-| `ConnectedDotsModule` | `size` 0.7–1 (0.8), `bridge` 0.2 to `size` (0.3)            | `size` 0.7, `bridge` 0.2                   | 18/18; fails Vision at v40                                                  |
-| `SquircleModule`      | `size` 0.8–1 (0.9)                                          | `size` 0.8                                 | 18/18; marginal at v40                                                      |
-| `VariedDotsModule`    | `seed` (0), `min` 0.6–1 (0.6), `max` `min`–1 (1.0)          | `min` 0.6, average of `min` and `max` 0.75 | 72/72 on random payloads and seeds, gradients included; fails Vision at v40 |
-| `StarModule`          | `inner` 0.7 to below 1 (0.7)                                | `inner` 0.7                                | 18/18; fails Vision at v40                                                  |
-| `HeartModule`         | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                  |
-| `PlusModule`          | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)              | `size` 0.9, `arm` 1/3                      | 18/18; fails Vision at v40                                                  |
-| `HexagonModule`       | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                  |
-| `TriangleModule`      | `size` 0.9–1 (1.0)                                          | `size` 0.9                                 | 17/18; fails Vision at v40                                                  |
+| Class                 | Parameters (default)                                        | Floor                                      | Scan notes                                                                             |
+| --------------------- | ----------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `SquareModule`        | none                                                        | —                                          | passes Vision at v40 in black; capped at v19, see [Scan limits](#scan-limits)          |
+| `DotModule`           | `size` above 0 to 1 (0.84)                                  | —                                          | fails Vision at v40                                                                    |
+| `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40 in black; capped at v20, see [Scan limits](#scan-limits)          |
+| `DiamondModule`       | `size` above 0 to 1 (0.9)                                   | —                                          | fails Vision at v40, and on Imagick at v25 and 600 px                                  |
+| `ClassyModule`        | `radius` above 0 to 0.5 (0.5)                               | —                                          | passes Vision at v40 in black; capped at v20, see [Scan limits](#scan-limits)          |
+| `GappedSquareModule`  | `size` 0.7–1 (0.8)                                          | `size` 0.7                                 | 18/18; fails Vision at v40                                                             |
+| `BarsModule`          | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9) | `width` 0.84                               | 18/18; marginal at v40                                                                 |
+| `ClassyRoundedModule` | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)          | —                                          | decodes at v10 and v25 on every engine; capped at v20, see [Scan limits](#scan-limits) |
+| `LeafModule`          | `radius` 0.5–1 (1.0)                                        | `radius` 0.5                               | decodes at v10 and v25 on every engine; capped at v20, see [Scan limits](#scan-limits) |
+| `ConnectedDotsModule` | `size` 0.7–1 (0.8), `bridge` 0.2 to `size` (0.3)            | `size` 0.7, `bridge` 0.2                   | 18/18; fails Vision at v40                                                             |
+| `SquircleModule`      | `size` 0.8–1 (0.9)                                          | `size` 0.8                                 | 18/18; marginal at v40                                                                 |
+| `VariedDotsModule`    | `seed` (0), `min` 0.6–1 (0.6), `max` `min`–1 (1.0)          | `min` 0.6, average of `min` and `max` 0.75 | 72/72 on random payloads and seeds, gradients included; fails Vision at v40            |
+| `StarModule`          | `inner` 0.7 to below 1 (0.7)                                | `inner` 0.7                                | 18/18; fails Vision at v40                                                             |
+| `HeartModule`         | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                             |
+| `PlusModule`          | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)              | `size` 0.9, `arm` 1/3                      | 18/18; fails Vision at v40                                                             |
+| `HexagonModule`       | `size` 0.9–1 (0.95)                                         | `size` 0.9                                 | 18/18; fails Vision at v40                                                             |
+| `TriangleModule`      | `size` 0.9–1 (1.0)                                          | `size` 0.9                                 | 17/18; fails Vision at v40                                                             |
 
 Check a styled code with the scanners your users have:
 
-- Every shape built from separate modules fails Apple Vision at v40, while ZXing reads them. Only `SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule` pass. `BarsModule` is marginal, passing 6 of 8 renders with one payload missing at 1,400 px, and so is `SquircleModule`.
+- Every shape built from separate modules fails Apple Vision at v40, while ZXing reads them. Only `SquareModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule` pass. `BarsModule` is marginal, passing 6 of 8 renders with one payload missing at 1,400 px, and so is `SquircleModule`. Colours, gradients and images fail sooner than black, so the [scan limits](#scan-limits) cap every built-in shape between v15 and v20.
 - `DiamondModule` is already marginal at v25: Imagick's 600 px render fails to decode.
 - `TriangleModule` passes 17 of 18 renders at v25.
 - Every shape except `SquareModule` is marginal at v25 below 400 px, so render dense codes at 400 px or more.
 - Connected shapes (`ConnectedDotsModule`, `BarsModule`, `RoundedModule`, `ClassyModule`, `ClassyRoundedModule` and `LeafModule`) look best with `Space::Symbol` gradients, the default. `Space::Shape` paints each piece on its own, so every dot and bridge, or every bar, gets its own gradient.
 
 `composer gallery` renders every shape with every eye, and its Scan section renders every shape at v10 and v25 on each engine at 600 px.
+
+### Scan limits
+
+Every built-in shape stops scanning on Apple Vision, the iPhone camera's decoder, above a certain version. Rendering a code above its shape's limit throws `ScanLimitExceeded`, an `UnsupportedShape`:
+
+| Shape                 | Max version |
+| --------------------- | ----------- |
+| `SquareModule`        | 19          |
+| `RoundedModule`       | 20          |
+| `ClassyModule`        | 20          |
+| `ClassyRoundedModule` | 20          |
+| `LeafModule`          | 20          |
+| `VariedDotsModule`    | 17          |
+| `DotModule`           | 16          |
+| `GappedSquareModule`  | 16          |
+| `BarsModule`          | 16          |
+| `ConnectedDotsModule` | 16          |
+| `SquircleModule`      | 16          |
+| `StarModule`          | 16          |
+| `HeartModule`         | 16          |
+| `HexagonModule`       | 16          |
+| `TriangleModule`      | 16          |
+| `DiamondModule`       | 15          |
+| `PlusModule`          | 15          |
+
+`BarsModule` uses the horizontal figure in both directions. Custom `ModuleShape`s have no limit. The `Halftone` image style has its own limit, version 16 (`Composer::HALFTONE_CAP`).
+
+Saturated solid colours, anything that isn't grey or blue, such as red, green, orange, magenta or purple, can fail iPhone scans at version 12 with ECL L or M, whatever their contrast, while v11 and v13 scan. Use ECL Q or H, or a different version. `Fill`'s minimum stays 3:1.
+
+The limits come from Apple Vision decodes of SVG, libvips, Imagick and GD renders at 600 px, each read clean and blurred. Every shape was rendered at its default parameters in black, in a 4.5:1 blue, in linear and radial gradients and in every image style, at ECL L, M, Q and H. A shape's limit is the highest version at which every render decodes, bar two misses that didn't reproduce with other payloads, taking the lowest across ECLs. EPS was left out, because its 72 dpi preview isn't what gets scanned from print. ZXing reads well beyond these limits.
+
+To render above a limit anyway, add `ignoreScanLimits: true` to the Style:
+
+```php
+$dots = new Style(size: 600, module: new DotModule, ignoreScanLimits: true);
+```
+
+## Image paint
+
+`ImagePaint` colours the code itself with a logo or picture, across the whole symbol. Use it as the `Fill` foreground:
+
+```php
+use DefectiveCode\QrCode\Render\Fit;
+use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Style;
+use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
+
+$texture = new Style(size: 600, module: new DotModule, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true)));
+$mosaic = new Style(size: 600, fill: new Fill(ImagePaint::fromBytes($bytes, ImageStyle::Mosaic, Fit::Contain, contrast: 7)));
+$halftone = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('photo.jpg', ImageStyle::Halftone)));
+$corner = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true, scale: 0.4, x: 0.7, y: 0.3)));
+```
+
+`fromPath()` and `fromBytes()` take the same settings:
+
+- `style`: `ImageStyle::Texture` (default), `ImageStyle::Mosaic` or `ImageStyle::Halftone`.
+- `fit`: how the image fills the square symbol. `Fit::Cover` (default) crops it to its centre square, `Fit::Contain` keeps all of it and leaves the bands empty, and `Fit::Stretch` distorts it to a square.
+- `contrast`: the minimum WCAG contrast of every dark pixel, 3–21 (4.5).
+- `tint`: also colours the light modules (false).
+- `scale`: the image's width as a fraction of the symbol's, above 0 to 1 (1).
+- `x` and `y`: the image's centre as a fraction of the symbol, 0–1 (0.5). An image placed near an edge is clipped there.
+
+Outside the range, `contrast`, `scale`, `x` and `y` throw `InvalidImage`. The paint decodes, fits and places the image when it is created, so bad bytes throw from `fromPath()`, `fromBytes()` or `new ImagePaint`, not later at render time.
+
+The eyes use the same image as the dark modules. An `EyeFill` overrides them, as with any other paint.
+
+| Style                   | Look                                                                                                   | Scan guard                                                                                                                                                     | Shapes                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `Texture`               | the image inside the dark modules, light modules in the background colour                              | every pixel darkened to `contrast` against the background, with a BT.601 luma gap of at least 90                                                               | all                                          |
+| `Texture`, `tint: true` | the image across the whole symbol                                                                      | light pixels lifted to luminance 0.75 or more, and dark pixels clamped against that floor                                                                      | all                                          |
+| `Mosaic`, ± `tint`      | pixel art, one flat colour per module                                                                  | each module's average colour, clamped the same way                                                                                                             | all                                          |
+| `Halftone`              | screen print: the image around every module, with a pure black or background centre half a module wide | the tinted clamps on the image; up to version 16 (`Composer::HALFTONE_CAP`), and a higher version throws `ScanLimitExceeded` (see [Scan limits](#scan-limits)) | `SquareModule` only, else `UnsupportedShape` |
+
+`Halftone` is always tinted. The paint never rejects an image for its colours: it clamps them. Its `colors()` is black, so `Fill` rejects a background that black can't reach 3:1 against. A render throws `InsufficientContrast` when black can't reach `contrast` against the background, or against the 0.75 floor when tinted.
+
+Check image codes with the scanners your users have:
+
+- From v20 up, saturated images that change hue, such as rainbows or bright brand colours side by side, can fail Apple Vision even though every pixel passes the guard. ZXing still reads them, and so does Vision once the render is greyscale. Keep these codes below v20, raise `contrast` (7 matched black on white at v25), or test them on an iPhone.
+- With `ignoreScanLimits: true`, `DotModule` image codes failed Vision at v25 in every style on SVG, libvips, Imagick and GD, though the same code in black decodes. In the probe that set its v16 [scan limit](#scan-limits), `DotModule` image codes decoded in every style up to v16.
+- `contrast: 3` is only safe up to v10. At v25 it lost 20 points of clean Vision decodes, and 40 points of blurred ZXing decodes, against black on white.
+
+Input is untrusted by default:
+
+- Only PNG, JPEG, GIF and WebP are accepted, and the magic bytes are checked before decoding. SVG, PDF, PostScript, TIFF, BMP and anything else throw `InvalidImage`.
+- The header must claim 1 to 2,048 px on each side. This is checked before decoding, so an oversized image is never decoded. At 2,048 px the costliest image to decode, a 16-bit RGBA PNG, needs about 33 MB of PHP memory.
+- `fromPath()` reads only local files of up to 16 MiB. A URL or stream wrapper, such as `ftp://` or `phar://`, throws `InvalidImage` without being opened, and no message echoes the path or the file's bytes. Keeping an untrusted path inside an allowed directory is still the caller's job.
+- An animated GIF uses its first frame, but an animated WebP throws `InvalidImage` ("The image cannot be read.").
+- GD decodes the image on every engine, so `ImagePaint` needs `ext-gd` even when libvips or Imagick renders the code, and GD must be built with JPEG or WebP support to read those formats.
+- The image is fitted and placed on a 256 × 256 texture and stored as PNG bytes, so the paint is serializable.
+
+Each engine fills the modules with the clamped texture. SVG embeds it as a base64 PNG in a `<pattern>`, using the SVG 2 `href`, so the file is no longer pure vector: a tinted v25 photo at 600 px is about 370 KB. libvips renders that SVG. EPS embeds the texture with `colorimage`.
+
+Transparent areas of the image, `Fit::Contain`'s empty bands and the area outside a scaled image render as a plain QR: black dark modules and light modules in the background colour. `Fit::Cover` crops a wide or tall image, so a logo can lose its edges, while `Fit::Contain` keeps the whole image but shows those plain-QR bands. Square marks work best with either fit, so crop or pad a logo to a square first.
+
+`composer gallery`'s Image section renders a four-colour logo, a saturated hue gradient and a noisy photo in every style, on `SquareModule`, `DotModule`, `LeafModule` and `ClassyModule`, at v7, v10 and v25 on each engine at 600 px. `Halftone` renders on `SquareModule` only. Entries above a scan limit, such as `Halftone` and `DotModule` at v25, render with `ignoreScanLimits: true` and say so in their description, as do the Scan section's. The section also places the tinted logo at `scale: 0.5`, and at `scale: 0.4, x: 0.7, y: 0.3`, on `SquareModule` and `DotModule` at v7.
 
 ## Development
 

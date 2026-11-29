@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Render;
 
+use Illuminate\Support\Collection;
+
 readonly class Canvas
 {
     protected const int MAX_PIXELS = 2048;
@@ -35,5 +37,24 @@ readonly class Canvas
     public function symbol(int $scale = 1): array
     {
         return [$this->margin * $scale, $this->margin * $scale, ($this->extent - 2 * $this->margin) * $scale];
+    }
+
+    /**
+     * @return int<1, max>
+     */
+    public function modules(): int
+    {
+        return max(1, $this->extent - 2 * $this->margin);
+    }
+
+    /**
+     * @return Collection<string, ImagePaint>
+     */
+    public function images(): Collection
+    {
+        return collect($this->layers)
+            ->map(fn (Layer $layer) => $layer->paint)
+            ->whereInstanceOf(ImagePaint::class)
+            ->keyBy(fn (ImagePaint $paint) => serialize($paint));
     }
 }

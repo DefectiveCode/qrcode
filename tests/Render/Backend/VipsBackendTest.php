@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
 use DefectiveCode\QrCode\Render\Eye;
+use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Path;
+use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Render\Format;
@@ -13,6 +15,8 @@ use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Resolution;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Eps;
@@ -41,7 +45,7 @@ class VipsBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size)));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size, ignoreScanLimits: true)));
     }
 
     #[Group('vips')]
@@ -50,7 +54,7 @@ class VipsBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size, module: $shape)));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: $size, module: $shape, ignoreScanLimits: true)));
     }
 
     #[Group('imagick')]
@@ -59,7 +63,7 @@ class VipsBackendTest extends TestCase
     public function testItAgreesWithGdAndImagickAtEveryModuleCentre(int $version, int $size): void
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
-        $style = new Style(size: $size);
+        $style = new Style(size: $size, ignoreScanLimits: true);
         $gd = Raster::centres(new GdBackend, $matrix, $style);
 
         $this->assertSame($gd, Raster::centres(new ImagickBackend, $matrix, $style));
@@ -91,6 +95,15 @@ class VipsBackendTest extends TestCase
     public function testItPaintsGradientsAtTheirAnalyticColour(Gradient $gradient): void
     {
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::deltas(new VipsBackend, $gradient)));
+    }
+
+    #[Group('vips')]
+    #[DataProvider('images')]
+    public function testItsImagePaintedModuleCentresMatchTheMatrix(ImagePaint $paint, Color $background): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: 400, fill: new Fill($paint, $background))));
     }
 
     #[Group('imagick')]
@@ -143,6 +156,20 @@ class VipsBackendTest extends TestCase
         $this->expectException(UnsupportedFormat::class);
 
         (new VipsBackend)->draw(Raster::circle(), $format);
+    }
+
+    /**
+     * @return array<string, array{ImagePaint, Color}>
+     */
+    public static function images(): array
+    {
+        return [
+            'texture, photo' => [ImagePaint::fromBytes(Raster::picture('photo')), Color::white()],
+            'tinted texture, transparent logo on cream' => [ImagePaint::fromBytes(Raster::picture('transparent'), tint: true), Color::hex('#fff4dc')],
+            'mosaic, gradient' => [ImagePaint::fromBytes(Raster::picture('gradient'), ImageStyle::Mosaic), Color::white()],
+            'tinted mosaic, photo' => [ImagePaint::fromBytes(Raster::picture('photo'), ImageStyle::Mosaic, tint: true), Color::white()],
+            'halftone, photo' => [ImagePaint::fromBytes(Raster::picture('photo'), ImageStyle::Halftone), Color::white()],
+        ];
     }
 
     /**

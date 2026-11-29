@@ -19,6 +19,8 @@ use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Resolution;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Gif;
@@ -151,14 +153,19 @@ class GdBackend implements Backend
         $image = $this->image($pixels, $pixels, $this->color($canvas->background));
         $scratch = $this->image($pixels, $pixels, self::TRANSPARENT);
         [$x, $y, $size] = $canvas->symbol($scale);
+        $textures = $canvas->images()->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $pixels, $scale));
 
         imagealphablending($image, true);
 
         collect($canvas->layers)
             ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => serialize($run->last()?->paint) === serialize($layer->paint))
-            ->each(function (Collection $run) use ($image, $scratch, $pixels, $scale, $x, $y, $size): void {
+            ->each(function (Collection $run) use ($image, $scratch, $textures, $pixels, $scale, $x, $y, $size): void {
                 $paint = $run->firstOrFail()->paint;
-                $tile = $paint instanceof Gradient && $paint->space === Space::Symbol ? $this->gradient($paint, $pixels, $pixels, [$x, $y, $size, $size], $this->clip($run, $pixels, $scale)) : null;
+                $tile = match (true) {
+                    $paint instanceof ImagePaint => $textures[serialize($paint)],
+                    $paint instanceof Gradient && $paint->space === Space::Symbol => $this->gradient($paint, $pixels, $pixels, [$x, $y, $size, $size], $this->clip($run, $pixels, $scale)),
+                    default => null,
+                };
 
                 $run->each(function (Layer $layer) use ($image, $scratch, $tile, $pixels, $scale): void {
                     $this->layer($scratch, $layer, $tile, $pixels, $scale);
@@ -228,6 +235,21 @@ class GdBackend implements Backend
         });
 
         imagesettile($scratch, $scratch);
+    }
+
+    /**
+     * @param  int<1, max>  $pixels
+     */
+    protected function texture(ImagePaint $paint, Canvas $canvas, int $pixels, int $scale): GdImage
+    {
+        [$x, $y, $size] = $canvas->symbol($scale);
+        $texture = $paint->texture($canvas->background, $canvas->modules());
+        $image = $this->image($pixels, $pixels, self::TRANSPARENT);
+        $copy = $paint->style === ImageStyle::Mosaic ? imagecopyresized(...) : imagecopyresampled(...);
+
+        $copy($image, $texture, $x, $y, 0, 0, $size, $size, imagesx($texture), imagesy($texture));
+
+        return $image;
     }
 
     /**

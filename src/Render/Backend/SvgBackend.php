@@ -17,6 +17,8 @@ use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
 use DefectiveCode\QrCode\Render\Operation;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Formats\Svg;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
@@ -45,14 +47,14 @@ class SvgBackend implements Backend
             $canvas->extent,
             $canvas->extent,
             $this->definitions($canvas),
-            $this->paint($canvas->background),
-            collect($canvas->layers)->map(fn (Layer $layer) => $this->layer($layer))->implode(''),
+            $this->paint($canvas->background, $canvas),
+            collect($canvas->layers)->map(fn (Layer $layer) => $this->layer($layer, $canvas))->implode(''),
         );
     }
 
-    protected function layer(Layer $layer): string
+    protected function layer(Layer $layer, Canvas $canvas): string
     {
-        $fill = $this->paint($layer->paint);
+        $fill = $this->paint($layer->paint, $canvas);
 
         return $layer->paint instanceof Gradient && $layer->paint->space === Space::Shape
             ? $layer->path->shapes()->map(fn (Path $shape) => $this->element($shape, $fill))->implode('')
@@ -66,11 +68,29 @@ class SvgBackend implements Backend
 
     protected function definitions(Canvas $canvas): string
     {
-        $gradients = collect($canvas->layers)->mapWithKeys(fn (Layer $layer) => $layer->paint instanceof Gradient
-            ? [$this->id($layer->paint) => $this->gradient($layer->paint, $canvas)]
-            : []);
+        $definitions = collect($canvas->layers)
+            ->mapWithKeys(fn (Layer $layer) => $layer->paint instanceof Gradient ? [$this->id($layer->paint) => $this->gradient($layer->paint, $canvas)] : [])
+            ->merge($canvas->images()->mapWithKeys(fn (ImagePaint $paint) => [$this->imageId($paint, $canvas) => $this->pattern($paint, $canvas)]));
 
-        return $gradients->isEmpty() ? '' : "<defs>{$gradients->implode('')}</defs>";
+        return $definitions->isEmpty() ? '' : "<defs>{$definitions->implode('')}</defs>";
+    }
+
+    protected function pattern(ImagePaint $paint, Canvas $canvas): string
+    {
+        [$x, $y, $size] = $canvas->symbol();
+
+        return sprintf(
+            '<pattern id="%s" patternUnits="userSpaceOnUse" x="%d" y="%d" width="%d" height="%d"><image width="%d" height="%d" preserveAspectRatio="none"%s href="data:image/png;base64,%s"/></pattern>',
+            $this->imageId($paint, $canvas),
+            $x,
+            $y,
+            $size,
+            $size,
+            $size,
+            $size,
+            $paint->style === ImageStyle::Mosaic ? ' image-rendering="pixelated"' : '',
+            base64_encode(ImagePaint::png($paint->texture($canvas->background, $canvas->modules()))),
+        );
     }
 
     protected function gradient(Gradient $gradient, Canvas $canvas): string
@@ -127,6 +147,11 @@ class SvgBackend implements Backend
         return 'gradient-'.hash('xxh3', serialize($gradient));
     }
 
+    protected function imageId(ImagePaint $paint, Canvas $canvas): string
+    {
+        return 'image-'.hash('xxh3', serialize([$paint, $canvas->background, $canvas->symbol()[2]]));
+    }
+
     protected function commands(Path $path): string
     {
         return implode('', array_map(fn (Operation $operation) => match (true) {
@@ -137,11 +162,12 @@ class SvgBackend implements Backend
         }, $path->operations()));
     }
 
-    protected function paint(Paint $paint): string
+    protected function paint(Paint $paint, Canvas $canvas): string
     {
         return match (true) {
             $paint instanceof Color => sprintf('fill="%s" fill-opacity="%s"', $this->hex($paint), $this->numbers($paint->alpha / 255)),
             $paint instanceof Gradient => sprintf('fill="url(#%s)"', $this->id($paint)),
+            $paint instanceof ImagePaint => sprintf('fill="url(#%s)"', $this->imageId($paint, $canvas)),
             default => throw UnsupportedPaint::for($paint),
         };
     }

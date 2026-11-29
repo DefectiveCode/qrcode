@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
 use DefectiveCode\QrCode\Matrix;
 use DefectiveCode\QrCode\Render\Eye;
+use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -19,6 +20,8 @@ use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\ImagePaint;
+use DefectiveCode\QrCode\Render\ImageStyle;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Eps;
 use DefectiveCode\QrCode\Render\Formats\Gif;
@@ -46,7 +49,7 @@ class GdBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: $size)));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: $size, ignoreScanLimits: true)));
     }
 
     #[DataProviderExternal(Raster::class, 'shapeSizes')]
@@ -54,7 +57,7 @@ class GdBackendTest extends TestCase
     {
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
 
-        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: $size, module: $shape)));
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: $size, module: $shape, ignoreScanLimits: true)));
     }
 
     #[Group('vips')]
@@ -139,6 +142,14 @@ class GdBackendTest extends TestCase
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::deltas(new GdBackend, $gradient)));
     }
 
+    #[DataProvider('images')]
+    public function testItPaintsEachImageStyleWithTheMatrixAtItsModuleCentres(ImageStyle $style, bool $tint): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo'), $style, tint: $tint)))));
+    }
+
     #[DataProvider('formats')]
     public function testItWritesEachFormatWithTheMatrixAtItsModuleCentres(Format $format): void
     {
@@ -192,6 +203,14 @@ class GdBackendTest extends TestCase
         $this->expectExceptionMessage(sprintf("GdBackend can't write %s on this system.", strtoupper($format->name())));
 
         (new GdBackend)->draw(self::canvas(), $format);
+    }
+
+    /**
+     * @return array<string, array{ImageStyle, bool}>
+     */
+    public static function images(): array
+    {
+        return ['texture' => [ImageStyle::Texture, false], 'tinted texture' => [ImageStyle::Texture, true], 'mosaic' => [ImageStyle::Mosaic, false], 'tinted mosaic' => [ImageStyle::Mosaic, true], 'halftone' => [ImageStyle::Halftone, false]];
     }
 
     /**
