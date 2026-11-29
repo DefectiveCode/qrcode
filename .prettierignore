@@ -1,2 +1,3 @@
 *.rs
 tests/Fixtures/Checksums/
+resources/logos/

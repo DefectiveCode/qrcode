@@ -3,21 +3,31 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use DefectiveCode\QrCode\Config;
 use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\DataTypes;
 use DefectiveCode\QrCode\DataTypes\EPC;
 use DefectiveCode\QrCode\DataTypes\Geo;
+use DefectiveCode\QrCode\DataTypes\Pix;
 use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\Upi;
 use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\DataTypes\WiFi;
+use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\DataTypes\Email;
+use DefectiveCode\QrCode\DataTypes\Emvco;
 use DefectiveCode\QrCode\DataTypes\VCard;
+use DefectiveCode\QrCode\DataTypes\Crypto;
 use DefectiveCode\QrCode\DataTypes\MeCard;
 use DefectiveCode\QrCode\Shared\Codewords;
+use DefectiveCode\QrCode\DataTypes\Address;
 use DefectiveCode\QrCode\DataTypes\Calendar;
+use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
+use DefectiveCode\QrCode\DataTypes\Lightning;
+use DefectiveCode\QrCode\DataTypes\PromptPay;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Stop;
@@ -25,6 +35,7 @@ use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Space;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use DefectiveCode\QrCode\DataTypes\PhoneNumber;
+use DefectiveCode\QrCode\DataTypes\SwissQrBill;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Encoder\Render\Format;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
@@ -32,6 +43,7 @@ use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
 use DefectiveCode\QrCode\Encoder\Render\EyeFill;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
+use DefectiveCode\QrCode\DataTypes\EthereumToken;
 use DefectiveCode\QrCode\Encoder\Render\Composer;
 use DefectiveCode\QrCode\Encoder\Render\Knockout;
 use DefectiveCode\QrCode\Encoder\Render\Renderer;
@@ -57,6 +69,7 @@ use DefectiveCode\QrCode\Encoder\Render\HeartModule;
 use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
 use DefectiveCode\QrCode\Encoder\Render\RoundedBall;
 use DefectiveCode\QrCode\Encoder\Render\SquareFrame;
+use DefectiveCode\QrCode\Tests\Fixtures\OfflineLogo;
 use DefectiveCode\QrCode\Encoder\Render\ClassyModule;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Avif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
@@ -419,6 +432,60 @@ $dataTypeEntries = collect($dataTypes)
     ->values()
     ->all();
 
+$logoFor = function (DataType $type, Config $config): ?Logo {
+    $current = Config::current();
+    Config::use($config);
+
+    try {
+        return DataTypes::logoFor($type);
+    } finally {
+        Config::use($current);
+    }
+};
+
+$payment = fn (string $slug, string $about, DataType $type, string $php, ?Logo $logo) => [
+    'slug' => "data-{$slug}",
+    'description' => "{$about}, payload ".json_encode((string) $type, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+    'php' => $php,
+    'style' => new Style(600, logo: $logo, ignoreScanLimits: $type::errorCorrection() !== null && $logo !== null),
+    'matrix' => (new PhpEncoder)->encode((string) $type, new EncodeOptions(errorCorrection: $type::errorCorrection() ?? ($logo === null ? ErrorCorrection::Medium : ErrorCorrection::High))),
+];
+
+$bitcoin = Crypto::bitcoin('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4')->amount('0.001')->label('Defective Code');
+$bill = SwissQrBill::creditor('CH6431961000004421557', new Address('Max Muster & Söhne', 'Musterstrasse', '123', '8000', 'Seldwyla', 'CH'), '000008207791225857421286694')->amount(50)->debtor(new Address('Simon Muster', 'Musterstrasse', '1', '8000', 'Seldwyla', 'CH'))->message('Payment of travel');
+$invoice = 'lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpu9qrsgquk0rl77nj30yxdy8j9vdx85fkpmdla2087ne0xh8nhedh8w27kyke0lp53ut353s06fv3qfegext0eh0ymjpf39tuven09sam30g4vgpfna3rh';
+$pix = Pix::key('123e4567-e12b-12d1-a456-426655440000', 'Fulano de Tal', 'BRASILIA')->amount(1);
+$billPhp = "SwissQrBill::creditor('CH6431961000004421557', new Address('Max Muster & Söhne', 'Musterstrasse', '123', '8000', 'Seldwyla', 'CH'), '000008207791225857421286694')->amount(50)->debtor(new Address('Simon Muster', 'Musterstrasse', '1', '8000', 'Seldwyla', 'CH'))->message('Payment of travel')";
+
+$branded = [
+    'crypto-bitcoin' => ['A Bitcoin request with a bech32 address', $bitcoin, "Crypto::bitcoin('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4')->amount('0.001')->label('Defective Code')"],
+    'crypto-ethereum' => ['An Ethereum request in integer wei', Crypto::ethereum('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed')->amount('0.01'), "Crypto::ethereum('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed')->amount('0.01')"],
+    'crypto-monero' => ['A Monero request', Crypto::monero('4AdUndXHHZ6cfufTMvppY6JwXNouMBzSkbLYfpAV5Usx3skxNgYeYTRj5UzqtReoS44qo9mtmXCqY45DJ852K5Jv2684Rge')->amount('0.5')->label('Defective Code'), "Crypto::monero('4AdUndXHHZ6cfufTMvppY6JwXNouMBzSkbLYfpAV5Usx3skxNgYeYTRj5UzqtReoS44qo9mtmXCqY45DJ852K5Jv2684Rge')->amount('0.5')->label('Defective Code')"],
+    'crypto-bitcoin-cash' => ['A Bitcoin Cash request', Crypto::bitcoinCash('qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a')->amount('0.01'), "Crypto::bitcoinCash('qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a')->amount('0.01')"],
+    'crypto-dogecoin' => ['A Dogecoin request', Crypto::dogecoin('DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L')->amount('10'), "Crypto::dogecoin('DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L')->amount('10')"],
+    'lightning' => ['A BOLT11 invoice, uppercase for alphanumeric mode', Lightning::invoice($invoice), "Lightning::invoice('{$invoice}')"],
+    'lightning-fallback' => ['A BOLT11 invoice with a BIP-321 on-chain fallback', Lightning::invoice($invoice)->fallback('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'), "Lightning::invoice('{$invoice}')->fallback('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4')"],
+];
+
+$paymentEntries = collect($branded)
+    ->flatMap(fn (array $type, string $slug) => [
+        $payment($slug, "{$type[0]}, with its bundled logo at ErrorCorrection::High", $type[1], $type[2], $logoFor($type[1], Config::current())),
+        $payment("{$slug}-no-logo", "{$type[0]}, with typeLogos: false", $type[1], "{$type[2]}, with Config typeLogos: false", $logoFor($type[1], Config::current()->with(typeLogos: false))),
+    ])
+    ->concat([
+        $payment('crypto-polygon', 'A Polygon request (chain 137) with no bundled logo', Crypto::polygon('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed')->amount('1.5'), "Crypto::polygon('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed')->amount('1.5')", null),
+        $payment('ethereum-token', 'A 1.5 USDC (6 decimals) ERC-20 transfer', EthereumToken::transfer('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', '1.5', 6), "EthereumToken::transfer('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', '1.5', 6)", null),
+        $payment('pix', 'A static Pix charge for R$ 1.00', $pix, "Pix::key('123e4567-e12b-12d1-a456-426655440000', 'Fulano de Tal', 'BRASILIA')->amount(1)", null),
+        $payment('pix-override', 'The same Pix charge with a user-supplied logo at ErrorCorrection::High', $pix, "Pix::key('123e4567-e12b-12d1-a456-426655440000', 'Fulano de Tal', 'BRASILIA')->amount(1), with Config typeLogoOverrides: ['pix' => Logo::fromPath('logo.png')]", $logoFor($pix, Config::current()->with(typeLogoOverrides: ['pix' => Logo::fromBytes(Raster::picture('logo'))]))),
+        $payment('promptpay', 'A PromptPay transfer of 4.22 THB to a mobile number', PromptPay::account('0812345678')->amount(4.22), "PromptPay::account('0812345678')->amount(4.22)", null),
+        $payment('emvco', 'A generic EMVCo merchant code no preset claims', Emvco::tags(['00' => '01', '01' => '11', 26 => ['00' => 'A0000006150001', '01' => '000000', '02' => '12345678'], 52 => '0000', 53 => '458', 58 => 'MY', 59 => 'Merchant', 60 => 'Kuantan']), "Emvco::tags(['00' => '01', '01' => '11', 26 => ['00' => 'A0000006150001', '01' => '000000', '02' => '12345678'], 52 => '0000', 53 => '458', 58 => 'MY', 59 => 'Merchant', 60 => 'Kuantan'])", null),
+        $payment('swiss-qr-bill', 'The SIX IG v2.3 example 1 QR-bill at ErrorCorrection::Medium with the mandated Swiss cross at 7/46, ignoreScanLimits: true until PR 11 exempts it', $bill, "{$billPhp}, with logo: SwissQrBill::overlay()", SwissQrBill::overlay()),
+        $payment('crypto-bitcoin-without-vips', 'The Bitcoin request with its logo drawn from the bundled PNG, as without libvips', $bitcoin, "Crypto::bitcoin('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4')->amount('0.001')->label('Defective Code'), with vips unavailable", new OfflineLogo(Brand::Bitcoin->svg(), true, fallback: Brand::Bitcoin->png())),
+        $payment('swiss-qr-bill-without-vips', 'The QR-bill with the Swiss cross drawn from the bundled PNG, as without libvips', $bill, "{$billPhp}, with vips unavailable", new OfflineLogo(Brand::SwissCross->svg(), true, 7 / 46, 0, Brand::SwissCross->png())),
+    ])
+    ->values()
+    ->all();
+
 $scanCombinations = $combinations->filter(fn (array $combination) => in_array("{$combination['format']->name()}-{$combination['name']}", ['svg-svg', 'png-vips', 'png-imagick', 'png-gd', 'eps-eps'], true))->values();
 
 /**
@@ -490,12 +557,13 @@ $encodes = collect($formatEntries)
     ->concat(collect($scanEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
     ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
     ->concat(collect($logoEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
-    ->concat(collect($dataTypeEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
+    ->concat(collect($dataTypeEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
+    ->concat(collect($paymentEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [
         ...collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
-        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries, ...$logoEntries, ...$dataTypeEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries, ...$logoEntries, ...$dataTypeEntries, ...$paymentEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
         ...$skippedLogos,
     ],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
@@ -505,7 +573,7 @@ $failures = $renders->whereNotNull('error');
 $broken = $encodes->where('result', 'failed');
 $written = $encodes->whereNotIn('result', ['unsupported', 'failed']);
 
-echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries) + count($logoEntries) + count($dataTypeEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
+echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries) + count($logoEntries) + count($dataTypeEntries) + count($paymentEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
 echo $encodes->groupBy('format')->map(fn (Collection $results, string $format) => sprintf("%-8s %3d written, %3d unsupported, %d failed\n", $format, $results->whereNotIn('result', ['unsupported', 'failed'])->count(), $results->where('result', 'unsupported')->count(), $results->where('result', 'failed')->count()))->implode('');
 echo collect($engines)->keys()->map(fn (string $engine) => sprintf("%-8s %7.2fs\n", $engine, $renders->where('engine', $engine)->sum(fn (array $render) => $render['seconds'])))->implode('');
 echo sprintf("logo     %3d rendered, %3d over a scan limit, %d skipped\n", count($logoEntries), collect($logoEntries)->filter(fn (array $entry) => $entry['style']->ignoreScanLimits)->count(), count($skippedLogos));

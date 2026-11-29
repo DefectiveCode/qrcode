@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\DataTypes;
 
 use Stringable;
 use Illuminate\Support\Str;
+use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 
@@ -23,9 +24,19 @@ abstract readonly class DataType implements Stringable
         return null;
     }
 
+    public static function overlay(): ?Logo
+    {
+        return null;
+    }
+
     public function logo(): ?Logo
     {
         return null;
+    }
+
+    public function logoKey(): string
+    {
+        return (string) array_search(static::class, Config::current()->dataTypes, true);
     }
 
     protected function with(string $field, mixed $value): static

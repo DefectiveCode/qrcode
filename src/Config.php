@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode;
 
 use DefectiveCode\QrCode\DataTypes\DataType;
+use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 
 class Config
@@ -13,13 +14,21 @@ class Config
 
     /**
      * @param  array<string, class-string<DataType>>  $dataTypes
+     * @param  array<string, Logo|string|false>  $typeLogoOverrides
      */
-    public function __construct(public readonly array $dataTypes = DataTypes::TYPES)
+    public function __construct(public readonly array $dataTypes = DataTypes::TYPES, public readonly bool $typeLogos = true, public readonly array $typeLogoOverrides = [])
     {
-        $invalid = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class));
+        $type = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class));
+        /** @phpstan-ignore instanceof.alwaysTrue, booleanOr.alwaysTrue */
+        $logo = collect($typeLogoOverrides)->search(fn (mixed $value, int|string $key) => preg_match('/^[a-z][a-z0-9]*(\.[a-z0-9]+)?$/D', (string) $key) !== 1 || ! ($value === false || is_string($value) || $value instanceof Logo));
+        $invalid = match (true) {
+            $type !== false => InvalidOptions::dataType($type),
+            $logo !== false => InvalidOptions::typeLogo((string) $logo),
+            default => null,
+        };
 
-        if ($invalid !== false) {
-            throw InvalidOptions::dataType($invalid);
+        if ($invalid !== null) {
+            throw $invalid;
         }
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\DataTypes;
 
 use Illuminate\Support\Arr;
+use DefectiveCode\QrCode\Encoder\Render\Logo;
 
 /** @phpstan-consistent-constructor */
 readonly class BTC extends DataType
@@ -54,6 +55,11 @@ readonly class BTC extends DataType
     public function returnAddress(string $returnAddress): static
     {
         return $this->with('returnAddress', $returnAddress);
+    }
+
+    public function logo(): Logo
+    {
+        return Brand::Bitcoin->logo();
     }
 
     public static function parse(string $payload): ?self
