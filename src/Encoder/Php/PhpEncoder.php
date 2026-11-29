@@ -19,12 +19,31 @@ class PhpEncoder implements Encoder
             throw DataTooLong::for($data, $options);
         }
 
-        $segments = Segment::for($data, $options);
-        $version = Capacity::smallestFitting($segments, $options) ?? throw DataTooLong::for($data, $options);
+        /**
+         * @var list<Segment> $segments
+         * @var int<1, 40> $version
+         */
+        [$segments, $version] = collect(Capacity::classes($options->version))
+            ->lazy()
+            ->map(fn (array $range) => $this->fit($data, $options, $range))
+            ->first(fn (?array $fit) => $fit !== null)
+            ?? throw DataTooLong::for($data, $options);
         $errorCorrection = Capacity::boosted($segments, $version, $options);
         $placed = Placement::place(Codestream::for($segments, $version, $errorCorrection), $version);
         $mask = $options->mask ?? MaskPenalty::best($placed, $version, $errorCorrection);
 
         return new Matrix($version, $errorCorrection, $mask, Placement::draw($placed, $version, $errorCorrection, $mask));
+    }
+
+    /**
+     * @param  array{int, int}  $range
+     * @return array{list<Segment>, int<1, 40>}|null
+     */
+    protected function fit(string $data, EncodeOptions $options, array $range): ?array
+    {
+        $segments = Segment::for($data, $options, $range[0]);
+        $version = Capacity::smallestFitting($segments, $range, $options->errorCorrection);
+
+        return $version === null ? null : [$segments, $version];
     }
 }

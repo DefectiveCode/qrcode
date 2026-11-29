@@ -9,6 +9,7 @@ use LogicException;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Shared\Mode;
 use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\EncodeStatus;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Exceptions\DataTooLong;
@@ -19,7 +20,7 @@ use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 readonly class EncoderFixture
 {
     /**
-     * @param  array{errorCorrection: ErrorCorrection, mode: Mode, version: ?int, mask: ?Mask, eci: ?int, boostErrorCorrection: bool}  $options
+     * @param  array{errorCorrection: ErrorCorrection, mode: Mode, version: ?int, mask: ?Mask, eci: ?int, boostErrorCorrection: bool, kanji: bool, optimizeFor: Optimize}  $options
      */
     public function __construct(
         public string $name,
@@ -78,7 +79,7 @@ readonly class EncoderFixture
 
     protected static function parse(string $line, int $index): self
     {
-        [$data, $mode, $errorCorrection, $minVersion, $maxVersion, $mask, $boost, $eci, $status, $version, $outErrorCorrection, $outMask, $modules] = explode("\t", $line);
+        [$data, $mode, $errorCorrection, $minVersion, $maxVersion, $mask, $boost, $kanji, $optimizeFor, $eci, $status, $version, $outErrorCorrection, $outMask, , $modules] = explode("\t", $line);
 
         $options = [
             'errorCorrection' => ErrorCorrection::from((int) $errorCorrection),
@@ -87,6 +88,8 @@ readonly class EncoderFixture
             'mask' => Mask::tryFrom((int) $mask),
             'eci' => (int) $eci ?: null,
             'boostErrorCorrection' => $boost === '1',
+            'kanji' => $kanji === '1',
+            'optimizeFor' => Optimize::cases()[(int) $optimizeFor],
         ];
         $status = EncodeStatus::from((int) $status);
 

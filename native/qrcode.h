@@ -5,6 +5,8 @@ typedef struct {
     uint8_t max_version;
     int8_t mask;
     bool boost_error_correction;
+    bool kanji;
+    uint8_t optimize_for;
     uint32_t eci;
 } qr_encode_options;
 

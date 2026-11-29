@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder;
 
+use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Encoder\Optimize;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
@@ -25,6 +27,18 @@ class EncodeOptionsTest extends TestCase
         $options = new EncodeOptions(version: $version, eci: $eci);
 
         $this->assertSame([$version, $eci], [$options->version, $options->eci]);
+    }
+
+    public function testItEnablesKanjiAndFollowsTheConfiguredOptimizationByDefault(): void
+    {
+        $default = new EncodeOptions;
+
+        Config::use(Config::current()->with(optimizeFor: Optimize::Speed));
+
+        $this->assertTrue($default->kanji);
+        $this->assertSame(Optimize::Size, $default->optimizeFor);
+        $this->assertSame(Optimize::Speed, (new EncodeOptions)->optimizeFor);
+        $this->assertSame(Optimize::Size, (new EncodeOptions(optimizeFor: Optimize::Size))->optimizeFor);
     }
 
     /**

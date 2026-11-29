@@ -29,6 +29,39 @@ Keep package documentation in [`docs/`](docs/).
 
 Illuminate is suggested rather than required at runtime. Testbench provides Laravel for development; no package provider or facade is registered.
 
+## Encoding
+
+`Mode::Auto`, the default, splits valid UTF-8 into the mix of Numeric, Alphanumeric, Byte and Kanji segments that takes the fewest bits, then picks the smallest version that holds them. The search runs again for versions 10–26 and 27–40 when the input doesn't fit below them, because the character-count fields widen there. The PHP and native engines split every input the same way and return identical matrices.
+
+| Input                                     | Segments                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------- |
+| Valid UTF-8, no ECI                       | the cheapest Numeric, Alphanumeric and Byte mix, Kanji if allowed |
+| Valid UTF-8 with `eci: 26`                | the cheapest Numeric, Alphanumeric and Byte mix, never Kanji      |
+| Any other ECI, or bytes that aren't UTF-8 | one Numeric, Alphanumeric or Byte segment for the whole input     |
+| A forced `mode`                           | one segment in that mode                                          |
+| `optimizeFor: Optimize::Speed`            | one Numeric, Alphanumeric or Byte segment for the whole input     |
+
+`kanji` is on by default. Kanji segments are used only when every non-ASCII character is a Shift JIS Kanji-mode character and the result is strictly smaller, with ASCII runs around them in Numeric, Alphanumeric or Byte. If any other non-ASCII character is present, the whole input stays UTF-8, so Kanji never sits beside non-ASCII Byte segments. `kanji` is ignored under an ECI or a forced mode, and `kanji: false` keeps every input UTF-8.
+
+```php
+use DefectiveCode\QrCode\Config;
+use DefectiveCode\QrCode\Encoder\Encoders;
+use DefectiveCode\QrCode\Encoder\Optimize;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
+
+$mixed = Encoders::make()->encode('Tokyo Tower 東京タワー 333m', new EncodeOptions);
+$utf8 = Encoders::make()->encode('漢字テスト', new EncodeOptions(kanji: false));
+$fast = Encoders::make()->encode('Order 1234567890', new EncodeOptions(optimizeFor: Optimize::Speed));
+
+Config::use(Config::current()->with(optimizeFor: Optimize::Speed));
+```
+
+`Optimize::Size` runs the search. `Optimize::Speed` skips it and encodes the whole input in one segment, as Numeric if every byte is a digit, Alphanumeric if every byte is in that set, and Byte otherwise. It's the fastest, and sometimes one version larger. `EncodeOptions` takes `optimizeFor` from `Config::current()` unless you pass it, and `Config::fromEnvironment()` reads `QRCODE_OPTIMIZE_FOR=size|speed`, in any case. Unset or empty means `size`, and any other value, `0` included, throws `ValueError`.
+
+The package never adds an ECI itself, so Byte segments carry the input's bytes unlabelled. Pass `eci: 26` to label them as UTF-8.
+
+`composer gallery`'s Encoding section renders UTF-8 Byte, Kanji between ASCII runs, pure Kanji, Kanji beside `é` (all UTF-8) and ECI 26 with a digit run as SVG and PNG at 600 px, each described with its segment list.
+
 ## Formats
 
 `Renderers::for()` writes SVG, PNG, JPEG, GIF, WebP, AVIF, TIFF, BMP and EPS. A format name uses the defaults, and a format object carries its own settings:
@@ -351,7 +384,13 @@ docker compose run --rm -w /app/native dev sh -c 'cargo test && cargo clippy --a
 docker compose run --rm dev cargo run --release --manifest-path native/Cargo.toml --bin fixtures
 ```
 
-The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`.
+The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`, which both engines must match, and `tests/Fixtures/kanji.tsv`, the Kanji value of every character the native engine accepts. After it, regenerate `tests/Fixtures/reference.tsv`:
+
+```sh
+docker run --rm -v "$PWD":/app -w /app python:3.13-slim sh -c 'pip install --no-cache-dir segno==1.6.6 qrcode==8.2 && python tools/reference.py'
+```
+
+`tools/reference.py` checks every mode and error correction level at all 40 versions, and every encoded fixture row except those under an ECI other than 26, ECI 26 rows with more than one data segment or a non-Byte one, and rows with no data or an empty forced-mode segment, which stay covered by engine parity only. Each row runs through segno 1.6.6 with its padding fix, and through python-qrcode 8.2 too when it has no Kanji or ECI, and the script stops on any disagreement. Both engines must match the version, error correction, mask and module hash of every row.
 
 Raster formats render with libvips when it loads (through `jcupitt/vips`, which needs `ffi.enable=1`), otherwise Imagick when the extension is loaded, otherwise GD, skipping any engine that can't write the format. When none of them can, `Renderers::for()` throws `UnsupportedFormat`. Pick an engine explicitly by registering it:
 

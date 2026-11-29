@@ -18,7 +18,7 @@ pub fn segment(data: &[u8]) -> Result<QrSegment, Status> {
     Ok(QrSegment::new(QrSegmentMode::Kanji, values.len(), bits))
 }
 
-fn value(character: char) -> Option<u16> {
+pub fn value(character: char) -> Option<u16> {
     let code = match SHIFT_JIS.encode(character.encode_utf8(&mut [0; 4])) {
         (bytes, _, false) => <[u8; 2]>::try_from(&*bytes).ok().map(u16::from_be_bytes),
         _ => None,

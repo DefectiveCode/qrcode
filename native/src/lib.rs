@@ -1,11 +1,14 @@
 mod kanji;
 mod options;
+mod segmentation;
 
 use std::ffi::c_char;
 use std::slice;
 
 use options::Options;
-use qrcodegen::QrCode;
+use qrcodegen::{QrCode, QrSegment, QrSegmentMode, Version};
+
+pub use kanji::value as kanji_value;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -16,6 +19,8 @@ pub struct QrEncodeOptions {
     pub max_version: u8,
     pub mask: i8,
     pub boost_error_correction: bool,
+    pub kanji: bool,
+    pub optimize_for: u8,
     pub eci: u32,
 }
 
@@ -72,6 +77,28 @@ pub fn encode(data: &[u8], options: &QrEncodeOptions, modules: &mut [u8]) -> QrE
         .unwrap_or_else(QrEncodeResult::from)
 }
 
+pub fn segments(
+    data: &[u8],
+    options: &QrEncodeOptions,
+    version: u8,
+) -> Result<Vec<QrSegment>, Status> {
+    Options::try_from(options)?.segments(data, Version::new(version))
+}
+
+pub fn describe(segments: &[QrSegment], options: &QrEncodeOptions) -> String {
+    segments
+        .iter()
+        .map(|segment| match segment.mode() {
+            QrSegmentMode::Eci => format!("E{}", options.eci),
+            QrSegmentMode::Numeric => format!("N{}", segment.num_chars()),
+            QrSegmentMode::Alphanumeric => format!("A{}", segment.num_chars()),
+            QrSegmentMode::Byte => format!("B{}", segment.num_chars()),
+            QrSegmentMode::Kanji => format!("K{}", segment.num_chars()),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn write_into(qr: &QrCode, modules: &mut [u8]) -> Result<QrEncodeResult, Status> {
     let size = qr.size();
     let target = modules
@@ -94,6 +121,8 @@ fn write_into(qr: &QrCode, modules: &mut [u8]) -> Result<QrEncodeResult, Status>
 
 #[cfg(test)]
 mod tests {
+    use std::mem::offset_of;
+
     use super::*;
 
     const VALID: QrEncodeOptions = QrEncodeOptions {
@@ -103,6 +132,8 @@ mod tests {
         max_version: 40,
         mask: -1,
         boost_error_correction: true,
+        kanji: true,
+        optimize_for: 0,
         eci: 0,
     };
 
@@ -145,6 +176,10 @@ mod tests {
             QrEncodeOptions { mask: -2, ..VALID },
             QrEncodeOptions { mask: 8, ..VALID },
             QrEncodeOptions {
+                optimize_for: 2,
+                ..VALID
+            },
+            QrEncodeOptions {
                 eci: 1_000_000,
                 ..VALID
             },
@@ -155,6 +190,14 @@ mod tests {
                 .into_iter()
                 .all(|options| status(options, 177 * 177) == Status::InvalidOptions as i32)
         );
+    }
+
+    #[test]
+    fn it_keeps_the_options_struct_at_twelve_bytes_with_the_eci_last() {
+        assert_eq!(size_of::<QrEncodeOptions>(), 12);
+        assert_eq!(offset_of!(QrEncodeOptions, kanji), 6);
+        assert_eq!(offset_of!(QrEncodeOptions, optimize_for), 7);
+        assert_eq!(offset_of!(QrEncodeOptions, eci), 8);
     }
 
     #[test]

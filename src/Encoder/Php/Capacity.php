@@ -11,14 +11,28 @@ use DefectiveCode\QrCode\Shared\ErrorCorrection;
 class Capacity
 {
     /**
+     * @return list<array{int<1, 40>, int<1, 40>}>
+     */
+    public static function classes(?int $version): array
+    {
+        /** @var list<array{int<1, 40>, int<1, 40>}> */
+        return collect([[1, 9], [10, 26], [27, 40]])
+            ->map(fn (array $class) => [max($class[0], $version ?? 1), min($class[1], $version ?? 40)])
+            ->filter(fn (array $range) => $range[0] <= $range[1])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @param  list<Segment>  $segments
+     * @param  array{int, int}  $range
      * @return int<1, 40>|null
      */
-    public static function smallestFitting(array $segments, EncodeOptions $options): ?int
+    public static function smallestFitting(array $segments, array $range, ErrorCorrection $errorCorrection): ?int
     {
         /** @var int<1, 40>|null */
-        return collect(range($options->version ?? 1, $options->version ?? 40))
-            ->first(fn (int $version) => self::fits($segments, $version, $options->errorCorrection));
+        return collect(range($range[0], $range[1]))
+            ->first(fn (int $version) => self::fits($segments, $version, $errorCorrection));
     }
 
     /**
