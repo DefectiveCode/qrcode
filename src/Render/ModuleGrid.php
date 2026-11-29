@@ -33,6 +33,22 @@ readonly class ModuleGrid
     }
 
     /**
+     * @return Collection<int, Module>
+     */
+    public function darkModules(): Collection
+    {
+        return $this->only('1');
+    }
+
+    /**
+     * @return Collection<int, Module>
+     */
+    public function lightModules(): Collection
+    {
+        return $this->only('0');
+    }
+
+    /**
      * @return Collection<int, Run>
      */
     public function runs(): Collection
@@ -40,9 +56,31 @@ readonly class ModuleGrid
         return collect(str_split($this->modules, $this->size))->flatMap(fn (string $row, int $y) => $this->row($row, $y));
     }
 
+    public function neighbors(int $x, int $y): Neighbors
+    {
+        return new Neighbors(
+            north: $this->isDark($x, $y - 1),
+            east: $this->isDark($x + 1, $y),
+            south: $this->isDark($x, $y + 1),
+            west: $this->isDark($x - 1, $y),
+            northEast: $this->isDark($x + 1, $y - 1),
+            southEast: $this->isDark($x + 1, $y + 1),
+            southWest: $this->isDark($x - 1, $y + 1),
+            northWest: $this->isDark($x - 1, $y - 1),
+        );
+    }
+
     protected function visible(Matrix $matrix, int $x, int $y): bool
     {
         return $matrix->isDark($x, $y) && $matrix->type($x, $y) !== ModuleType::Finder;
+    }
+
+    /**
+     * @return Collection<int, Module>
+     */
+    protected function only(string $state): Collection
+    {
+        return collect(array_keys(str_split($this->modules), $state, true))->map(fn (int $index) => new Module($index % $this->size, intdiv($index, $this->size)));
     }
 
     /**

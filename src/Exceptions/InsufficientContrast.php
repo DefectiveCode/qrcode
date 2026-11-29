@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Exceptions;
+
+use InvalidArgumentException;
+use DefectiveCode\QrCode\Render\Color;
+
+class InsufficientContrast extends InvalidArgumentException
+{
+    public static function for(Color $color, Color $background): self
+    {
+        return new self(sprintf(
+            'Every foreground, frame and ball color must be darker than the background with a contrast ratio of at least 3:1 (%d, %d, %d, %d on %d, %d, %d, %d).',
+            $color->red,
+            $color->green,
+            $color->blue,
+            $color->alpha,
+            $background->red,
+            $background->green,
+            $background->blue,
+            $background->alpha,
+        ));
+    }
+}

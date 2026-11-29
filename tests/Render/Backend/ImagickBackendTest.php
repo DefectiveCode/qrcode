@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
+use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -13,7 +14,10 @@ use DefectiveCode\QrCode\Render\Canvas;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
+use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use DefectiveCode\QrCode\Render\Backend\ImagickBackend;
@@ -55,6 +59,35 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
+    #[Group('vips')]
+    #[DataProviderExternal(Raster::class, 'shapes')]
+    public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
+    {
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'))));
+
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '#')))), 0.03 * $vips);
+    }
+
+    #[Group('imagick')]
+    #[Group('vips')]
+    #[DataProviderExternal(Raster::class, 'joins')]
+    public function testItInksJoinedShapedModulesLikeLibvips(ModuleShape $shape): void
+    {
+        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'))));
+
+        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#')))), 0.03 * $vips);
+    }
+
+    #[Group('imagick')]
+    #[DataProviderExternal(Raster::class, 'shapeSizes')]
+    public function testItsShapedModuleCentresMatchTheMatrix(ModuleShape $shape, int $version, int $size): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: $version));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new ImagickBackend, $matrix, new Style(size: $size, module: $shape)));
+    }
+
+    #[Group('imagick')]
     #[DataProviderExternal(Raster::class, 'sizes')]
     public function testItsModuleCentresMatchTheMatrix(int $version, int $size): void
     {
@@ -74,5 +107,19 @@ class ImagickBackendTest extends TestCase
     public function testItFillsHoleContractShapes(Path $path, string $expected): void
     {
         $this->assertSame($expected, Raster::holes(new ImagickBackend, $path));
+    }
+
+    #[Group('imagick')]
+    #[DataProviderExternal(Raster::class, 'eyes')]
+    public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
+    {
+        $this->assertSame(Raster::EYE, Raster::rings(new ImagickBackend, $eye));
+    }
+
+    #[Group('imagick')]
+    #[DataProviderExternal(Gradients::class, 'cases')]
+    public function testItPaintsGradientsAtTheirAnalyticColour(Gradient $gradient): void
+    {
+        $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::deltas(new ImagickBackend, $gradient)));
     }
 }

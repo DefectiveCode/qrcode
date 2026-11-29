@@ -4,19 +4,30 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Render\Backend;
 
+use DOMElement;
+use DOMDocument;
+use DefectiveCode\QrCode\Render\Eye;
+use DefectiveCode\QrCode\Render\Fill;
 use DefectiveCode\QrCode\Render\Path;
+use DefectiveCode\QrCode\Render\Stop;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
+use DefectiveCode\QrCode\Render\Space;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Render\ModuleShape;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Render\LinearGradient;
+use DefectiveCode\QrCode\Render\RadialGradient;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
+use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
@@ -45,6 +56,16 @@ class SvgBackendTest extends TestCase
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
     }
 
+    #[DataProviderExternal(Raster::class, 'shapes')]
+    public function testItsShapedPathsRasterizeBackToTheMatrix(ModuleShape $shape): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
+        $style = new Style(module: $shape);
+        $paths = collect(SvgPath::all((new SvgBackend)->draw((new Composer)->compose($matrix, $style))));
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
+    }
+
     public function testItDrawsTheCurveOfACircle(): void
     {
         $path = SvgPath::all((new SvgBackend)->draw(Raster::circle()))[0];
@@ -61,11 +82,97 @@ class SvgBackendTest extends TestCase
         $this->assertSame($expected, collect(Raster::POINTS)->map(fn (array $point) => $svg->contains($point[0], $point[1]) ? '#' : '.')->implode(''));
     }
 
+    #[DataProviderExternal(Raster::class, 'eyes')]
+    public function testItDrawsEveryFrameAndBallAsARing(Eye $eye): void
+    {
+        $paths = collect(SvgPath::all((new SvgBackend)->draw(Raster::eye($eye))));
+
+        $this->assertSame(Raster::EYE, collect(Raster::EYE_POINTS)->map(fn (array $point) => $paths->contains(fn (SvgPath $path) => $path->contains($point[0], $point[1])) ? '#' : '.')->implode(''));
+    }
+
     public function testItRejectsAPaintItCannotDraw(): void
     {
         $this->expectException(UnsupportedPaint::class);
 
-        (new SvgBackend)->draw(new Canvas(300, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 1, 1), new class implements Paint {})]));
+        (new SvgBackend)->draw(new Canvas(300, 10, Color::white(), [new Layer((new Path)->rectangle(1, 1, 1, 1), new class implements Paint
+        {
+            public function colors(): array
+            {
+                return [];
+            }
+        })]));
+    }
+
+    public function testItDefinesEachDistinctGradientOnceAndReferencesItById(): void
+    {
+        $canvas = new Canvas(300, 10, Color::white(), [
+            new Layer((new Path)->rectangle(1, 1, 2, 2), new LinearGradient(self::stops(), 90.0)),
+            new Layer((new Path)->rectangle(4, 4, 2, 2), new LinearGradient(self::stops(), 90.0)),
+            new Layer((new Path)->rectangle(7, 7, 2, 2), new RadialGradient(self::stops())),
+        ]);
+        $document = $this->document((new SvgBackend)->draw($canvas));
+        $ids = collect([...$document->getElementsByTagName('linearGradient'), ...$document->getElementsByTagName('radialGradient')])
+            ->map(fn (DOMElement $gradient) => $gradient->getAttribute('id'));
+
+        $this->assertCount(2, $ids);
+        $this->assertSame(
+            ["url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[1]})"],
+            collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('fill'))->all(),
+        );
+    }
+
+    /**
+     * @param  array<string, string>  $expected
+     */
+    #[DataProvider('symbolGradients')]
+    public function testItSpansSymbolGradientsAcrossTheMatrixInsideTheMargin(Gradient $gradient, string $tag, array $expected): void
+    {
+        $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 1));
+        $document = $this->document((new SvgBackend)->draw((new Composer)->compose($matrix, new Style(margin: 2, fill: new Fill(foreground: $gradient)))));
+        $definitions = $document->getElementsByTagName($tag);
+
+        $this->assertCount(1, $definitions);
+        $this->assertSame($expected, $this->attributes($definitions->item(0), array_keys($expected)));
+        $this->assertCount(7, $document->getElementsByTagName('path'));
+    }
+
+    public function testItWritesOnePathPerShapeWithItsHolesForShapeGradients(): void
+    {
+        $gradient = new LinearGradient([new Stop(0.0, Color::hex('#ff0000')), new Stop(0.3, Color::hex('#00a000')), new Stop(1.0, Color::hex('#0000ff'))], 45.0, Space::Shape);
+        $document = $this->document((new SvgBackend)->draw(Gradients::canvas($gradient)));
+        $definition = $document->getElementsByTagName('linearGradient')->item(0);
+
+        $this->assertSame(['gradientUnits' => 'objectBoundingBox', 'x1' => '0', 'y1' => '0', 'x2' => '1', 'y2' => '1'], $this->attributes($definition, ['gradientUnits', 'x1', 'y1', 'x2', 'y2']));
+        $this->assertSame(
+            [['0', '#ff0000', '1'], ['0.3', '#00a000', '1'], ['1', '#0000ff', '1']],
+            collect($document->getElementsByTagName('stop'))->map(fn (DOMElement $stop) => array_values($this->attributes($stop, ['offset', 'stop-color', 'stop-opacity'])))->all(),
+        );
+        $this->assertSame(
+            ['M1 1L5 1L5 5L1 5Z', 'M6 2L11 2L11 11L6 11ZM8 7.5L8 8.5L9 8.5L9 7.5Z'],
+            collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('d'))->all(),
+        );
+    }
+
+    public function testItWritesTheOpacityOfTranslucentStops(): void
+    {
+        $gradient = Gradients::cases()['translucent linear 0°, Symbol space'][0];
+        $document = $this->document((new SvgBackend)->draw(Gradients::canvas($gradient)));
+
+        $this->assertSame(
+            [['#000080', '1'], ['#000080', '0.502']],
+            collect($document->getElementsByTagName('stop'))->map(fn (DOMElement $stop) => array_values($this->attributes($stop, ['stop-color', 'stop-opacity'])))->all(),
+        );
+    }
+
+    /**
+     * @return array<string, array{Gradient, string, array<string, string>}>
+     */
+    public static function symbolGradients(): array
+    {
+        return [
+            'linear 90°' => [new LinearGradient(self::stops(), 90.0), 'linearGradient', ['gradientUnits' => 'userSpaceOnUse', 'x1' => '12.5', 'y1' => '2', 'x2' => '12.5', 'y2' => '23']],
+            'radial' => [new RadialGradient(self::stops(), 0.4, 0.35, 0.6), 'radialGradient', ['gradientUnits' => 'userSpaceOnUse', 'cx' => '10.4', 'cy' => '9.35', 'r' => '12.6']],
+        ];
     }
 
     /**
@@ -74,5 +181,33 @@ class SvgBackendTest extends TestCase
     public static function versions(): array
     {
         return ['v1' => [1], 'v7' => [7], 'v40' => [40]];
+    }
+
+    /**
+     * @return list<Stop>
+     */
+    protected static function stops(): array
+    {
+        return [new Stop(0.0, Color::hex('#ff0000')), new Stop(1.0, Color::hex('#0000ff'))];
+    }
+
+    protected function document(string $svg): DOMDocument
+    {
+        $document = new DOMDocument;
+
+        $this->assertTrue($document->loadXML($svg));
+
+        return $document;
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return array<string, string>
+     */
+    protected function attributes(?DOMElement $element, array $names): array
+    {
+        $this->assertInstanceOf(DOMElement::class, $element);
+
+        return collect($names)->mapWithKeys(fn (string $name) => [$name => $element->getAttribute($name)])->all();
     }
 }

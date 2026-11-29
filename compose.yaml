@@ -5,6 +5,12 @@ services:
       - .:/app
       - cargo-registry:/usr/local/cargo/registry
       - native-target:/app/native/target
+  dev-im6:
+    build:
+      context: docker
+      dockerfile: Dockerfile.im6
+    volumes:
+      - .:/app
 volumes:
   cargo-registry:
   native-target:

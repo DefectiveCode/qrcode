@@ -18,7 +18,7 @@ readonly class Style
         int $size = 300,
         int $margin = 4,
         public ModuleShape $module = new SquareModule,
-        public EyeShape $eye = new SquareEye,
+        public EyeShape $eye = new Eye,
         public Fill $fill = new Fill,
     ) {
         if ($size < 1 || $margin < 0) {

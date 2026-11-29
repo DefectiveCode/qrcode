@@ -7,13 +7,31 @@ namespace DefectiveCode\QrCode\Tests\Fixtures;
 use Closure;
 use GdImage;
 use PHPUnit\Framework\Assert;
+use DefectiveCode\QrCode\Mask;
 use DefectiveCode\QrCode\Matrix;
+use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Style;
 use DefectiveCode\QrCode\Render\Canvas;
+use DefectiveCode\QrCode\Render\EyeBall;
+use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Composer;
+use DefectiveCode\QrCode\Render\EyeFrame;
+use DefectiveCode\QrCode\Render\EyeShape;
+use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\CircleBall;
+use DefectiveCode\QrCode\Render\ModuleGrid;
+use DefectiveCode\QrCode\Render\SquareBall;
+use DefectiveCode\QrCode\Render\CircleFrame;
+use DefectiveCode\QrCode\Render\ModuleShape;
+use DefectiveCode\QrCode\Render\RoundedBall;
+use DefectiveCode\QrCode\Render\SquareFrame;
+use DefectiveCode\QrCode\Render\ClassyModule;
+use DefectiveCode\QrCode\Render\RoundedFrame;
+use DefectiveCode\QrCode\Render\DiamondModule;
+use DefectiveCode\QrCode\Render\RoundedModule;
 use DefectiveCode\QrCode\Render\Backend\Backend;
 
 class Raster
@@ -24,6 +42,10 @@ class Raster
 
     public const array POINTS = [[2, 2], [7, 7], [13, 13], [20, 20], [33, 33], [7, 33]];
 
+    public const array EYE_POINTS = [[1.5, 4.5], [4.5, 1.5], [7.5, 4.5], [4.5, 7.5], [2.5, 4.5], [4.5, 2.5], [6.5, 4.5], [4.5, 6.5], [4.5, 4.5]];
+
+    public const string EYE = '####....#';
+
     public static function circle(): Canvas
     {
         return new Canvas(300, 10, Color::white(), [new Layer((new Path)->circle(5, 5, 4), Color::black())]);
@@ -32,6 +54,16 @@ class Raster
     public static function shape(Path $path): Canvas
     {
         return new Canvas(200, 40, Color::white(), [new Layer($path, Color::black())]);
+    }
+
+    public static function eye(EyeShape $eye): Canvas
+    {
+        return new Canvas(270, 9, Color::white(), [new Layer($eye->outer()->translate(1, 1), Color::black()), new Layer($eye->inner()->translate(1, 1), Color::black())]);
+    }
+
+    public static function modules(ModuleShape $shape, string ...$rows): Canvas
+    {
+        return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern(...$rows))), Color::black())]);
     }
 
     /**
@@ -49,6 +81,13 @@ class Raster
         $image = self::image($backend->draw(self::shape($path)));
 
         return collect(self::POINTS)->map(fn (array $point) => self::isDark($image, $point[0] * 5, $point[1] * 5) ? '#' : '.')->implode('');
+    }
+
+    public static function rings(Backend $backend, EyeShape $eye): string
+    {
+        $image = self::image($backend->draw(self::eye($eye)));
+
+        return collect(self::EYE_POINTS)->map(fn (array $point) => self::isDark($image, (int) ($point[0] * 30), (int) ($point[1] * 30)) ? '#' : '.')->implode('');
     }
 
     public static function centres(Backend $backend, Matrix $matrix, Style $style): string
@@ -149,12 +188,75 @@ class Raster
         ];
     }
 
-    protected static function red(GdImage $image, int $x, int $y): int
+    /**
+     * @return array<string, array{ModuleShape}>
+     */
+    public static function shapes(): array
+    {
+        return [
+            'dots' => [new DotModule],
+            'rounded' => [new RoundedModule],
+            'diamonds' => [new DiamondModule],
+            'classy' => [new ClassyModule],
+        ];
+    }
+
+    /**
+     * @return array<string, array{ModuleShape}>
+     */
+    public static function joins(): array
+    {
+        return [
+            'rounded' => [new RoundedModule],
+            'classy' => [new ClassyModule],
+        ];
+    }
+
+    /**
+     * @return array<string, array{ModuleShape, int, int}>
+     */
+    public static function shapeSizes(): array
+    {
+        return collect(self::shapes())
+            ->flatMap(fn (array $shape, string $name) => ["{$name}, v1 at 100" => [...$shape, 1, 100], "{$name}, v40 at 1000" => [...$shape, 40, 1000]])
+            ->all();
+    }
+
+    /**
+     * @return array<string, array{Eye}>
+     */
+    public static function eyes(): array
+    {
+        $balls = ['square ball' => new SquareBall, 'rounded ball' => new RoundedBall, 'circle ball' => new CircleBall];
+
+        return collect(['square frame' => new SquareFrame, 'rounded frame' => new RoundedFrame, 'circle frame' => new CircleFrame])
+            ->flatMap(fn (EyeFrame $frame, string $name) => collect($balls)->mapWithKeys(fn (EyeBall $ball, string $ballName) => ["{$name}, {$ballName}" => [new Eye($frame, $ball)]]))
+            ->all();
+    }
+
+    public static function pattern(string ...$rows): Matrix
+    {
+        $grid = collect(range(0, 20))->map(fn (int $y) => str_pad(str_repeat('.', 9).($rows[$y - 9] ?? ''), 21, '.'))->implode('');
+
+        return new Matrix(1, ErrorCorrection::Medium, Mask::Zero, strtr($grid, '.#', "\x00\x01"));
+    }
+
+    /**
+     * @return array{int, int, int}
+     */
+    public static function rgb(GdImage $image, int $x, int $y): array
     {
         $index = imagecolorat($image, $x, $y);
 
         Assert::assertIsInt($index);
 
-        return imagecolorsforindex($image, $index)['red'];
+        $color = imagecolorsforindex($image, $index);
+
+        return [$color['red'], $color['green'], $color['blue']];
+    }
+
+    protected static function red(GdImage $image, int $x, int $y): int
+    {
+        return self::rgb($image, $x, $y)[0];
     }
 }

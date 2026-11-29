@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Render;
 
 use Closure;
+use Illuminate\Support\LazyCollection;
 
 readonly class Path
 {
@@ -21,6 +22,57 @@ readonly class Path
     public function operations(): array
     {
         return $this->operations;
+    }
+
+    /**
+     * @return LazyCollection<int, Path>
+     */
+    public function subpaths(): LazyCollection
+    {
+        return LazyCollection::make($this->operations)
+            ->chunkWhile(fn (Operation $operation) => ! $operation instanceof Move)
+            ->map(fn (LazyCollection $subpath) => new self($subpath->values()->all()));
+    }
+
+    /**
+     * @return LazyCollection<int, Path>
+     */
+    public function shapes(): LazyCollection
+    {
+        return $this->subpaths()
+            ->chunkWhile(fn (Path $subpath) => $subpath->area() <= 0)
+            ->map(fn (LazyCollection $shape) => new self($shape->flatMap(fn (Path $subpath) => $subpath->operations)->values()->all()));
+    }
+
+    /**
+     * @param  list<array{float, float}>  $points
+     */
+    public static function shoelace(array $points): float
+    {
+        return collect($points)->reduce(fn (float $area, array $point, int $index) => $area + $point[0] * $points[($index + 1) % count($points)][1] - $points[($index + 1) % count($points)][0] * $point[1], 0.0);
+    }
+
+    public function area(): float
+    {
+        return self::shoelace($this->points());
+    }
+
+    /**
+     * @return array{float, float, float, float}
+     */
+    public function bounds(): array
+    {
+        return collect($this->operations)->reduce(fn (array $bounds, Operation $operation) => $this->extend($bounds, $operation), [INF, INF, -INF, -INF]);
+    }
+
+    /**
+     * @return array{int, int, int<1, max>, int<1, max>}
+     */
+    public function box(int $scale): array
+    {
+        [$left, $top, $right, $bottom] = array_map(fn (float $value) => (int) round($value * $scale), $this->bounds());
+
+        return [$left, $top, max(1, $right - $left), max(1, $bottom - $top)];
     }
 
     public function move(float $x, float $y): self
@@ -76,12 +128,107 @@ readonly class Path
         $handle = $radius * self::KAPPA;
         $direction = $clockwise ? 1 : -1;
 
-        return $this->move($centreX + $radius, $centreY)
-            ->curve($centreX + $radius, $centreY + $direction * $handle, $centreX + $handle, $centreY + $direction * $radius, $centreX, $centreY + $direction * $radius)
-            ->curve($centreX - $handle, $centreY + $direction * $radius, $centreX - $radius, $centreY + $direction * $handle, $centreX - $radius, $centreY)
-            ->curve($centreX - $radius, $centreY - $direction * $handle, $centreX - $handle, $centreY - $direction * $radius, $centreX, $centreY - $direction * $radius)
-            ->curve($centreX + $handle, $centreY - $direction * $radius, $centreX + $radius, $centreY - $direction * $handle, $centreX + $radius, $centreY)
-            ->close();
+        return new self([
+            ...$this->operations,
+            new Move($centreX + $radius, $centreY),
+            new Curve($centreX + $radius, $centreY + $direction * $handle, $centreX + $handle, $centreY + $direction * $radius, $centreX, $centreY + $direction * $radius),
+            new Curve($centreX - $handle, $centreY + $direction * $radius, $centreX - $radius, $centreY + $direction * $handle, $centreX - $radius, $centreY),
+            new Curve($centreX - $radius, $centreY - $direction * $handle, $centreX - $handle, $centreY - $direction * $radius, $centreX, $centreY - $direction * $radius),
+            new Curve($centreX + $handle, $centreY - $direction * $radius, $centreX + $radius, $centreY - $direction * $handle, $centreX + $radius, $centreY),
+            new Close,
+        ]);
+    }
+
+    public function roundedRectangle(
+        float $x,
+        float $y,
+        float $width,
+        float $height,
+        float $topLeft = 0,
+        float $topRight = 0,
+        float $bottomRight = 0,
+        float $bottomLeft = 0,
+        bool $clockwise = true,
+    ): self {
+        $outline = [[$x, $y, $topLeft], [$x + $width, $y, $topRight], [$x + $width, $y + $height, $bottomRight], [$x, $y + $height, $bottomLeft]];
+        $corners = $clockwise ? $outline : [$outline[0], $outline[3], $outline[2], $outline[1]];
+        $turns = array_map($this->turn(...), [$corners[3], $corners[0], $corners[1], $corners[2]], $corners, [$corners[1], $corners[2], $corners[3], $corners[0]]);
+
+        return new self([
+            ...$this->operations,
+            new Move(...$turns[0]['start']),
+            ...$turns[0]['curve'],
+            ...array_merge(...array_map(fn (array $turn) => [new Line(...$turn['start']), ...$turn['curve']], array_slice($turns, 1))),
+            new Close,
+        ]);
+    }
+
+    public function fillet(float $x, float $y, Quadrant $quadrant, float $radius): self
+    {
+        [$cos, $sin] = $quadrant->direction();
+        $cornerX = $x + 0.5 - 0.5 * $cos + 0.5 * $sin;
+        $cornerY = $y + 0.5 - 0.5 * $sin - 0.5 * $cos;
+        $handle = $radius * (1 - self::KAPPA);
+
+        return new self([
+            ...$this->operations,
+            new Move($cornerX, $cornerY),
+            new Line($cornerX + $radius * $cos, $cornerY + $radius * $sin),
+            new Curve($cornerX + $handle * $cos, $cornerY + $handle * $sin, $cornerX - $handle * $sin, $cornerY + $handle * $cos, $cornerX - $radius * $sin, $cornerY + $radius * $cos),
+            new Close,
+        ]);
+    }
+
+    /**
+     * @param  non-empty-list<array{float, float}>  $points
+     */
+    public function polygon(array $points): self
+    {
+        return new self([...$this->operations, new Move(...$points[0]), ...array_map(fn (array $point) => new Line(...$point), array_slice($points, 1)), new Close]);
+    }
+
+    /**
+     * @param  array{float, float, float}  $previous
+     * @param  array{float, float, float}  $corner
+     * @param  array{float, float, float}  $next
+     * @return array{start: array{float, float}, curve: list<Curve>}
+     */
+    protected function turn(array $previous, array $corner, array $next): array
+    {
+        [$x, $y, $radius] = $corner;
+        [$inX, $inY] = [$x <=> $previous[0], $y <=> $previous[1]];
+        [$outX, $outY] = [$next[0] <=> $x, $next[1] <=> $y];
+        $handle = $radius * (1 - self::KAPPA);
+
+        return [
+            'start' => [$x - $radius * $inX, $y - $radius * $inY],
+            'curve' => $radius > 0 ? [new Curve($x - $handle * $inX, $y - $handle * $inY, $x + $handle * $outX, $y + $handle * $outY, $x + $radius * $outX, $y + $radius * $outY)] : [],
+        ];
+    }
+
+    /**
+     * @param  array{float, float, float, float}  $bounds
+     * @return array{float, float, float, float}
+     */
+    protected function extend(array $bounds, Operation $operation): array
+    {
+        return match (true) {
+            $operation instanceof Move, $operation instanceof Line => [min($bounds[0], $operation->x), min($bounds[1], $operation->y), max($bounds[2], $operation->x), max($bounds[3], $operation->y)],
+            $operation instanceof Curve => [min($bounds[0], $operation->x1, $operation->x2, $operation->x), min($bounds[1], $operation->y1, $operation->y2, $operation->y), max($bounds[2], $operation->x1, $operation->x2, $operation->x), max($bounds[3], $operation->y1, $operation->y2, $operation->y)],
+            default => $bounds,
+        };
+    }
+
+    /**
+     * @return list<array{float, float}>
+     */
+    protected function points(): array
+    {
+        return array_merge(...array_map(fn (Operation $operation) => match (true) {
+            $operation instanceof Move, $operation instanceof Line => [[$operation->x, $operation->y]],
+            $operation instanceof Curve => [[$operation->x1, $operation->y1], [$operation->x2, $operation->y2], [$operation->x, $operation->y]],
+            default => [],
+        }, $this->operations));
     }
 
     /**
@@ -89,6 +236,6 @@ readonly class Path
      */
     protected function map(Closure $point): self
     {
-        return new self(collect($this->operations)->map(fn (Operation $operation) => $operation->map($point))->all());
+        return new self(array_map(fn (Operation $operation) => $operation->map($point), $this->operations));
     }
 }
