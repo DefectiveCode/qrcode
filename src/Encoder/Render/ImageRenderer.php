@@ -15,6 +15,6 @@ readonly class ImageRenderer implements Renderer
     {
         $canvas = (new Composer)->compose($matrix, $style);
 
-        return $this->backend->draw($this->format->opaque() ? $canvas->opaque() : $canvas, $this->format);
+        return Signature::stamp($this->backend->draw($this->format->opaque() ? $canvas->opaque() : $canvas, $this->format), $this->format);
     }
 }

@@ -24,6 +24,7 @@ use DefectiveCode\QrCode\Encoder\Render\Canvas;
 use DefectiveCode\QrCode\Encoder\Render\Format;
 use DefectiveCode\QrCode\Encoder\Render\Gradient;
 use DefectiveCode\QrCode\Encoder\Render\Operation;
+use DefectiveCode\QrCode\Encoder\Render\Signature;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
 use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
 use DefectiveCode\QrCode\Encoder\Render\Resolution;
@@ -91,7 +92,7 @@ class ImagickBackend implements Backend
         collect($this->defines($format))->each(function (string $value, string $key) use ($image): void {
             $image->setOption($key, $value);
         });
-        $blob = $this->blob($this->settings($this->resolution($image, $format), $format), $format);
+        $blob = $this->blob($this->settings($this->signed($this->resolution($image, $format), $format), $format), $format);
 
         return $blob !== '' ? $blob : throw UnsupportedFormat::on($this, $format);
     }
@@ -139,6 +140,19 @@ class ImagickBackend implements Backend
 
         $image->setImageUnits(Imagick::RESOLUTION_PIXELSPERINCH);
         $image->setImageResolution($format->dpi, $format->dpi);
+
+        return $image;
+    }
+
+    protected function signed(Imagick $image, Format $format): Imagick
+    {
+        $tag = Signature::tag();
+
+        if ($tag === null || ! $format instanceof Tiff) {
+            return $image;
+        }
+
+        $image->setImageProperty('comment', $tag);
 
         return $image;
     }

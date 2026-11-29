@@ -1,3 +1,4 @@
 *.rs
 tests/Fixtures/Checksums/
 resources/logos/
+tests/Compatibility/Fixtures/*.svg

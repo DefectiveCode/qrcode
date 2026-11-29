@@ -23,6 +23,7 @@ class ConfigTest extends TestCase
     {
         putenv('QRCODE_OPTIMIZE_FOR');
         putenv('QRCODE_ENCODER');
+        putenv('QRCODE_METADATA=0');
 
         parent::tearDown();
     }
@@ -43,6 +44,17 @@ class ConfigTest extends TestCase
         putenv("QRCODE_ENCODER={$value}");
 
         $this->assertSame(EncoderDriver::Php, Config::fromEnvironment()->encoder);
+    }
+
+    public function testItStampsMetadataUnlessTheEnvironmentTurnsItOff(): void
+    {
+        $read = function (?string $value): bool {
+            putenv($value === null ? 'QRCODE_METADATA' : "QRCODE_METADATA={$value}");
+
+            return Config::fromEnvironment()->metadata;
+        };
+
+        $this->assertSame([true, false, false, true], array_map($read, [null, '0', 'false', '1']));
     }
 
     /**
@@ -124,6 +136,16 @@ class ConfigTest extends TestCase
         putenv('QRCODE_ENCODER=0');
 
         $this->expectException(ValueError::class);
+
+        Config::fromEnvironment();
+    }
+
+    public function testItRejectsAnUnknownMetadataValue(): void
+    {
+        putenv('QRCODE_METADATA=ture');
+
+        $this->expectException(ValueError::class);
+        $this->expectExceptionMessage('"ture" is not a valid QRCODE_METADATA value.');
 
         Config::fromEnvironment();
     }

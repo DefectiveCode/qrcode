@@ -115,7 +115,7 @@ Publish the config file to change the package settings:
 php artisan vendor:publish --tag=qrcode-config
 ```
 
-Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules` and `eyes`. `encoder` and `optimizeFor` come from `QRCODE_ENCODER` and `QRCODE_OPTIMIZE_FOR` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` when it registers, so `DataTypes::register()`, `Modules::register()` and `Eyes::register()` calls in your own providers are kept, and every value survives `config:cache`.
+Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules`, `eyes` and `metadata`. `encoder`, `optimizeFor` and `metadata` come from `QRCODE_ENCODER`, `QRCODE_OPTIMIZE_FOR` and `QRCODE_METADATA` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` when it registers, so `DataTypes::register()`, `Modules::register()` and `Eyes::register()` calls in your own providers are kept, and every value survives `config:cache`.
 
 ## Encoding
 

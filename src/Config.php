@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
+use ValueError;
 use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
@@ -32,6 +33,7 @@ class Config
         public readonly EncoderDriver $encoder = EncoderDriver::Auto,
         public readonly array $modules = Modules::BUILT_IN,
         public readonly array $eyes = Eyes::BUILT_IN,
+        public readonly bool $metadata = true,
     ) {
         $type = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class));
         /** @phpstan-ignore instanceof.alwaysTrue, booleanOr.alwaysTrue */
@@ -59,10 +61,12 @@ class Config
     {
         $optimizeFor = getenv('QRCODE_OPTIMIZE_FOR');
         $encoder = getenv('QRCODE_ENCODER');
+        $metadata = getenv('QRCODE_METADATA');
 
         return new self(
             optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
             encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from(strtolower($encoder)),
+            metadata: in_array($metadata, [false, ''], true) || (filter_var($metadata, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new ValueError(sprintf('"%s" is not a valid QRCODE_METADATA value.', $metadata))),
         );
     }
 
