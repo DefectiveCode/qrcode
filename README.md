@@ -21,11 +21,11 @@
 
 A Laravel-first QR code package for PHP.
 
-This repository is a local scaffold for `defectivecode/qrcode`, using PHP 8.5 or newer, Testbench, PHPUnit, PHPStan, Pint, and Bun-powered formatting. It is not published and does not implement QR functionality yet.
+It encodes QR matrices with a pure-PHP engine, or with a native Rust engine over FFI when the library can load.
 
 # Documentation
 
-Production `src/` contains only a directory marker. Keep package documentation in [`docs/`](docs/).
+Keep package documentation in [`docs/`](docs/).
 
 Illuminate is suggested rather than required at runtime. Testbench provides Laravel for development; no package provider or facade is registered.
 
@@ -50,6 +50,20 @@ composer lint -- --test
 bun --bun run format:check
 bun --bun run package:check
 ```
+
+The Rust encoder in `native/` builds and tests inside the Docker `dev` service, which provides Rust 1.99.0 and PHP with FFI enabled:
+
+```sh
+docker compose build dev
+docker compose run --rm dev cargo build --release --manifest-path native/Cargo.toml
+docker compose run --rm dev composer test -- --group native
+docker compose run --rm -w /app/native dev sh -c 'cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check'
+docker compose run --rm dev cargo run --release --manifest-path native/Cargo.toml --bin fixtures
+```
+
+The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`. The host can't load the container's Linux library, so run host tests with `composer test -- --exclude-group native`.
+
+`QRCODE_ENCODER` selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY` overrides the library path, which defaults to `native/target/release/`.
 
 Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5, with randomized test order.
 

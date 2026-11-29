@@ -1,0 +1,10 @@
+services:
+  dev:
+    build: docker
+    volumes:
+      - .:/app
+      - cargo-registry:/usr/local/cargo/registry
+      - native-target:/app/native/target
+volumes:
+  cargo-registry:
+  native-target:

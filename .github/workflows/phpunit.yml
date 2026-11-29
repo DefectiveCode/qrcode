@@ -26,7 +26,8 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv, imagick, fileinfo
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv, imagick, fileinfo, ffi
+          ini-values: ffi.enable=1
           coverage: none
           tools: composer:v2
         env:
@@ -42,6 +43,17 @@ jobs:
 
       - name: Install dependencies
         run: composer update ${{ matrix.dependency-flags }} --prefer-dist --no-interaction --no-progress
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - name: Build native library
+        run: cargo build --release
+        working-directory: native
 
       - name: Execute tests
         run: composer test -- --order-by random
