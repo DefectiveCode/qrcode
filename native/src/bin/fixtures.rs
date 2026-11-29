@@ -14,7 +14,7 @@ const VERSIONS: [u8; 9] = [1, 2, 6, 7, 9, 10, 26, 27, 40];
 const NUMERIC: &str = "0123456789";
 const ALPHANUMERIC: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 const BYTES: &[u8] = b"Defective Code \xe2\x9c\x93 \x00\x7f\x80\xfe\xff";
-const KANJI: &str = "点茗漢字亜腕弌熙①㈱Ⅰ㍉";
+const KANJI: &str = "点茗漢字亜腕弌熙■※−￥";
 const TEXTS: [&[u8]; 6] = [
     b"8675309",
     b"HELLO WORLD",

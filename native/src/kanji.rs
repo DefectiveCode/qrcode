@@ -18,12 +18,21 @@ pub fn segment(data: &[u8]) -> Result<QrSegment, Status> {
     Ok(QrSegment::new(QrSegmentMode::Kanji, values.len(), bits))
 }
 
+const NEC_SPECIAL_ROW: u16 = 0x87;
+
+const WINDOWS_ONLY: [char; 7] = [
+    '\u{FF3C}', '\u{FF5E}', '\u{2225}', '\u{FF0D}', '\u{FFE0}', '\u{FFE1}', '\u{FFE2}',
+];
+
 pub fn value(character: char) -> Option<u16> {
     let code = match SHIFT_JIS.encode(character.encode_utf8(&mut [0; 4])) {
-        (bytes, _, false) => <[u8; 2]>::try_from(&*bytes).ok().map(u16::from_be_bytes),
+        (bytes, _, false) if !WINDOWS_ONLY.contains(&character) => {
+            <[u8; 2]>::try_from(&*bytes).ok().map(u16::from_be_bytes)
+        }
         _ => None,
     }?;
     let base = match code {
+        _ if code >> 8 == NEC_SPECIAL_ROW => None,
         0x8140..=0x9FFC => Some(0x8140),
         0xE040..=0xEBBF => Some(0xC140),
         _ => None,
@@ -53,8 +62,18 @@ mod tests {
     }
 
     #[test]
-    fn it_accepts_nec_row_characters() {
-        assert_eq!(segment("①㈱Ⅰ".as_bytes()).unwrap().num_chars(), 3);
+    fn it_rejects_characters_outside_jis_x_0208() {
+        ["①", "㈱", "Ⅰ", "№", "＼", "～", "∥", "－", "￠", "￡", "￢"]
+            .iter()
+            .for_each(|text| assert_eq!(segment(text.as_bytes()).err(), Some(Status::InvalidData)));
+    }
+
+    #[test]
+    fn it_accepts_jis_x_0208_symbols_next_to_the_nec_row() {
+        assert_eq!(
+            segment("■※−￥".as_bytes()).map(|segment| segment.num_chars()),
+            Ok(4)
+        );
     }
 
     #[test]

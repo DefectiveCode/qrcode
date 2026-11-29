@@ -15,6 +15,10 @@ readonly class Segment
 
     protected const string MINUS_SIGN = "\u{2212}";
 
+    protected const array WINDOWS_ONLY = ["\u{FF3C}", "\u{FF5E}", "\u{2225}", "\u{FF0D}", "\u{FFE0}", "\u{FFE1}", "\u{FFE2}"];
+
+    protected const int NEC_SPECIAL_ROW = 0x87;
+
     protected function __construct(protected int $indicator, protected ?Mode $mode, protected int $characters, protected string $bits) {}
 
     /**
@@ -147,6 +151,7 @@ readonly class Segment
         $code = self::roundTrips($character, $encoded) ? ord($encoded[0]) << 8 | ord($encoded[1]) : 0;
 
         return match (true) {
+            $code >> 8 === self::NEC_SPECIAL_ROW => null,
             $code >= 0x8140 && $code <= 0x9FFC => self::kanjiPack($code - 0x8140),
             $code >= 0xE040 && $code <= 0xEBBF => self::kanjiPack($code - 0xC140),
             default => null,
@@ -155,7 +160,9 @@ readonly class Segment
 
     protected static function roundTrips(string $character, string $encoded): bool
     {
-        return strlen($encoded) === 2 && (mb_convert_encoding($encoded, 'UTF-8', 'CP932') === $character || $character === self::MINUS_SIGN);
+        return strlen($encoded) === 2
+            && ! in_array($character, self::WINDOWS_ONLY, true)
+            && (mb_convert_encoding($encoded, 'UTF-8', 'CP932') === $character || $character === self::MINUS_SIGN);
     }
 
     protected static function kanjiPack(int $offset): int
