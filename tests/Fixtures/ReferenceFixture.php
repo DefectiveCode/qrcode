@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Fixtures;
 
+use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Shared\Mode;
 use DefectiveCode\QrCode\Shared\Matrix;
@@ -23,7 +24,7 @@ readonly class ReferenceFixture
      */
     public static function observed(Matrix $matrix): array
     {
-        return [$matrix->version, $matrix->errorCorrection, $matrix->mask, hash('sha256', $matrix->rows()->flatten()->map(fn (bool $dark) => (int) $dark)->implode(''))];
+        return [$matrix->version, $matrix->errorCorrection, $matrix->mask, hash('sha256', $matrix->rows()->map(fn (Collection $row) => $row->map(fn (bool $dark) => (int) $dark)->implode(''))->implode(''))];
     }
 
     /**
