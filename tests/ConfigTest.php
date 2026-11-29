@@ -10,6 +10,7 @@ use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\DataTypes;
 use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
+use DefectiveCode\QrCode\Shared\Native\Binary;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Encoder\EncoderDriver;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
@@ -24,6 +25,9 @@ class ConfigTest extends TestCase
         putenv('QRCODE_OPTIMIZE_FOR');
         putenv('QRCODE_ENCODER');
         putenv('QRCODE_METADATA=0');
+        putenv('QRCODE_DOWNLOAD=0');
+        putenv('QRCODE_NATIVE_LIBRARY');
+        putenv('COMPOSER_DEV_MODE');
 
         parent::tearDown();
     }
@@ -55,6 +59,42 @@ class ConfigTest extends TestCase
         };
 
         $this->assertSame([true, false, false, true], array_map($read, [null, '0', 'false', '1']));
+    }
+
+    public function testItDefaultsToDownloadingTheNativeLibraryFromTheCdnOnFirstUse(): void
+    {
+        $config = new Config;
+
+        $this->assertSame([null, true, Binary::URL, 2], [$config->library, $config->download, $config->downloadUrl, $config->downloadTimeout]);
+    }
+
+    public function testItDownloadsUnlessTheEnvironmentOrAComposerRunTurnsItOff(): void
+    {
+        $read = function (?string $value, ?string $composer = null): bool {
+            putenv($value === null ? 'QRCODE_DOWNLOAD' : "QRCODE_DOWNLOAD={$value}");
+            putenv($composer === null ? 'COMPOSER_DEV_MODE' : "COMPOSER_DEV_MODE={$composer}");
+
+            return Config::fromEnvironment()->download;
+        };
+
+        $this->assertSame([true, false, false, true, false, false], [$read(null), $read('0'), $read('false'), $read('1'), $read(null, '1'), $read(null, '0')]);
+    }
+
+    public function testItReadsTheLibraryPathFromTheEnvironment(): void
+    {
+        putenv('QRCODE_NATIVE_LIBRARY=/opt/libqrcode.so');
+
+        $this->assertSame('/opt/libqrcode.so', Config::fromEnvironment()->library);
+    }
+
+    public function testItRejectsAnUnknownDownloadValue(): void
+    {
+        putenv('QRCODE_DOWNLOAD=ture');
+
+        $this->expectException(ValueError::class);
+        $this->expectExceptionMessage('"ture" is not a valid QRCODE_DOWNLOAD value.');
+
+        Config::fromEnvironment();
     }
 
     /**

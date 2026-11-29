@@ -26,6 +26,7 @@
         <env name="MAIL_MAILER" value="array" force="true" />
         <env name="QUEUE_CONNECTION" value="sync" force="true" />
         <env name="QRCODE_METADATA" value="0" force="true" />
+        <env name="QRCODE_DOWNLOAD" value="0" force="true" />
         <server name="APP_KEY" value="AckfSECXIvnK5r28GVIWUAxmbBSjTsmF" />
         <server name="RAY_ENABLED" value="(true)" />
     </php>

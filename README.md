@@ -115,7 +115,57 @@ Publish the config file to change the package settings:
 php artisan vendor:publish --tag=qrcode-config
 ```
 
-Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules`, `eyes` and `metadata`. `encoder`, `optimizeFor` and `metadata` come from `QRCODE_ENCODER`, `QRCODE_OPTIMIZE_FOR` and `QRCODE_METADATA` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` when it registers, so `DataTypes::register()`, `Modules::register()` and `Eyes::register()` calls in your own providers are kept, and every value survives `config:cache`.
+Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules`, `eyes`, `metadata`, `library`, `download`, `downloadUrl` and `downloadTimeout`. `encoder`, `optimizeFor`, `metadata`, `library` and `download` come from `QRCODE_ENCODER`, `QRCODE_OPTIMIZE_FOR`, `QRCODE_METADATA`, `QRCODE_NATIVE_LIBRARY` and `QRCODE_DOWNLOAD` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` when it registers, so `DataTypes::register()`, `Modules::register()` and `Eyes::register()` calls in your own providers are kept, and every value survives `config:cache`.
+
+## Native library
+
+The native Rust encoder is optional. Without it, or wherever FFI can't load it, the PHP encoder runs and returns the same matrices. Each release ships a library for seven platforms, and every download is checked against the SHA-256 pinned in the package's `SHA256SUMS` for its `VERSION` before it is written to the package's `bin/` directory.
+
+The first encode on a supported platform downloads the library once, with a 2-second timeout on each read. If that fails, or `vendor/` is read-only, it falls back to PHP and doesn't try again until the package version changes. `QRCODE_DOWNLOAD=0`, `'download' => false` in `config/qrcode.php` or `Config::use(Config::current()->with(download: false))` turns that off, and it stays off while Composer installs, updates or dumps the autoloader. `downloadUrl` and `downloadTimeout` change the CDN and the timeout of that download. `qrcode:download` uses `downloadUrl` with a 30-second timeout, and the plugin and scripts always use the default CDN with a 30-second timeout. A library that reports another version, or lacks a function, is downloaded again. A `dev-*` install carries the pins of the last release, so set `QRCODE_NATIVE_LIBRARY` to a library built from the same commit.
+
+To download at install time instead, require the optional Composer plugin:
+
+```sh
+composer config allow-plugins.defectivecode/qrcode-installer true
+composer require defectivecode/qrcode-installer
+```
+
+Or add the platforms you deploy to as `post-autoload-dump` scripts. They run after every `install`, `update` and `dump-autoload`:
+
+```json
+{
+    "scripts": {
+        "post-autoload-dump": ["DefectiveCode\\QrCode\\Shared\\Native\\Binary::linux-x64-musl"]
+    }
+}
+```
+
+| Operating system | Architecture | Script                                                        |
+| ---------------- | ------------ | ------------------------------------------------------------- |
+| All              | All          | `DefectiveCode\QrCode\Shared\Native\Binary::all`              |
+| Current host     | Current host | `DefectiveCode\QrCode\Shared\Native\Binary::current`          |
+| macOS            | arm64        | `DefectiveCode\QrCode\Shared\Native\Binary::darwin-arm64`     |
+| macOS            | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::darwin-x64`       |
+| Linux (glibc)    | arm64        | `DefectiveCode\QrCode\Shared\Native\Binary::linux-arm64`      |
+| Linux (glibc)    | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::linux-x64`        |
+| Linux (musl)     | arm64        | `DefectiveCode\QrCode\Shared\Native\Binary::linux-arm64-musl` |
+| Linux (musl)     | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::linux-x64-musl`   |
+| Windows          | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::windows-x64`      |
+
+In Laravel, `php artisan qrcode:download` takes the same names, `current` by default, for images whose `vendor/` is read-only at runtime. A failed download throws `BinaryUnavailable`.
+
+FFI must be allowed to load the library. `ffi.enable` is `INI_SYSTEM`, and its default, `preload`, only allows the CLI. For PHP-FPM, either set `ffi.enable=1`, or preload the library, which also skips parsing its header on every request:
+
+```ini
+ffi.enable=preload
+opcache.preload=/var/www/app/vendor/defectivecode/qrcode/preload.php
+; only when PHP-FPM's master process runs as root:
+opcache.preload_user=www-data
+```
+
+Restart PHP-FPM after every update of the package, so the preloaded library matches the new version. Download the library with the plugin, a script or `qrcode:download` before PHP-FPM starts: if it is missing, preloading skips it and every request uses the PHP encoder until the next restart. A preloaded library is used as is: `QRCODE_NATIVE_LIBRARY` is read when PHP-FPM starts, and the `library` and `download` options, the first-use download and the version check don't apply to it.
+
+On other platforms, clone the repository, run `cargo build --release` in `native/` with Rust 1.99.0 and set `QRCODE_NATIVE_LIBRARY`, or `'library'`, to the built `target/release/libqrcode.so`, `.dylib` or `qrcode.dll`.
 
 ## Encoding
 
@@ -503,7 +553,7 @@ docker compose run --rm dev composer test -- --group imagick --group vips --grou
 
 The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native`.
 
-`QRCODE_ENCODER`, read into `Config::current()->encoder`, selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY` overrides the library path, which defaults to `native/target/release/`.
+`QRCODE_ENCODER`, read into `Config::current()->encoder`, selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY`, read into `Config::current()->library`, overrides the library path. Without it, a build in `native/target/release/` wins over a downloaded library in `bin/`, and the first-use download is skipped.
 
 Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5, with randomized test order.
 

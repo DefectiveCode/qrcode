@@ -8,6 +8,7 @@ use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Generator;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use DefectiveCode\QrCode\Laravel\Console\DownloadBinary;
 use DefectiveCode\QrCode\Laravel\Components\QrCode as QrCodeComponent;
 
 class QrCodeServiceProvider extends ServiceProvider
@@ -30,5 +31,6 @@ class QrCodeServiceProvider extends ServiceProvider
         $this->loadViewsFrom(dirname(__DIR__, 2).'/resources/views', 'qrcode');
         Blade::component('qrcode', QrCodeComponent::class);
         Blade::component('qr-code', QrCodeComponent::class);
+        $this->commands([DownloadBinary::class]);
     }
 }

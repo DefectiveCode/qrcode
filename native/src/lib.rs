@@ -70,6 +70,11 @@ pub unsafe extern "C" fn qr_encode(
     encode(data, options, modules)
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn qr_version() -> *const c_char {
+    concat!(env!("QRCODE_VERSION"), "\0").as_ptr().cast()
+}
+
 pub fn encode(data: &[u8], options: &QrEncodeOptions, modules: &mut [u8]) -> QrEncodeResult {
     Options::try_from(options)
         .and_then(|options| options.encode(data))
@@ -121,6 +126,7 @@ fn write_into(qr: &QrCode, modules: &mut [u8]) -> Result<QrEncodeResult, Status>
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::CStr;
     use std::mem::offset_of;
 
     use super::*;
@@ -204,5 +210,13 @@ mod tests {
     fn it_rejects_a_buffer_smaller_than_the_symbol() {
         assert_eq!(status(VALID, 21 * 21 - 1), Status::InvalidOptions as i32);
         assert_eq!(status(VALID, 21 * 21), Status::Ok as i32);
+    }
+
+    #[test]
+    fn it_reports_the_version_it_was_built_with() {
+        assert_eq!(
+            unsafe { CStr::from_ptr(qr_version()) }.to_str(),
+            Ok(env!("QRCODE_VERSION"))
+        );
     }
 }

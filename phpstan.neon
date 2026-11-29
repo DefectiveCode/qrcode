@@ -6,6 +6,15 @@ parameters:
         - tools
     ignoreErrors:
         -
+            message: '#^Call to an undefined method FFI::qr_version\(\)\.$#'
+            identifier: method.notFound
+            count: 2
+            path: src/Shared/Native/Library.php
+        -
+            message: '#^Parameter \#2 \$found of static method DefectiveCode\\QrCode\\Exceptions\\NativeLibraryUnavailable::version\(\) expects string, mixed given\.$#'
+            identifier: argument.type
+            path: src/Shared/Native/Library.php
+        -
             message: '#^Call to an undefined method FFI::qr_encode\(\)\.$#'
             identifier: method.notFound
             path: src/Encoder/Native/NativeEncoder.php
