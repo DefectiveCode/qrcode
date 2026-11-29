@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\Shared\ModuleType;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
@@ -15,6 +16,7 @@ use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\DataTypes\SwissQrBill;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
@@ -285,6 +287,28 @@ class ComposerTest extends TestCase
         $this->expectExceptionMessage('DiamondModule with a logo scans reliably on iPhone cameras up to version 8 (version 9 given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new DiamondModule, logo: Logo::fromPath($path), ignoreScanLimits: true).');
 
         (new Composer)->compose($this->encode(9, ErrorCorrection::High), new Style(module: new DiamondModule, logo: $logo));
+    }
+
+    public function testItExemptsAMandatedLogoFromTheHighRuleAndTheShapeCaps(): void
+    {
+        $this->assertCount(8, (new Composer)->compose($this->encode(25, ErrorCorrection::Medium), new Style(logo: SwissQrBill::overlay(), mandatedLogo: true))->layers);
+        $this->assertCount(8, (new Composer)->compose($this->encode(25, ErrorCorrection::Medium), new Style(module: new DotModule, logo: SwissQrBill::overlay(), mandatedLogo: true))->layers);
+    }
+
+    public function testItStillChecksTheDamageOfAMandatedLogo(): void
+    {
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage('A logo scans reliably when it damages at most 12 codewords in each error correction block (17 in block 2 of version 5).');
+
+        (new Composer)->compose($this->encode(5, ErrorCorrection::Medium), new Style(logo: Logo::fromSvg(Brand::SwissCross->svg(), 0.3, 0), mandatedLogo: true));
+    }
+
+    public function testItCapsAnOverlayThatIsNotMandated(): void
+    {
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage('SquareModule scans reliably on iPhone cameras up to version 19 (version 25 given).');
+
+        (new Composer)->compose($this->encode(25, ErrorCorrection::Medium), new Style(logo: SwissQrBill::overlay()));
     }
 
     public function testItComposesALogoBeyondTheMarginWhenScanLimitsAreIgnored(): void

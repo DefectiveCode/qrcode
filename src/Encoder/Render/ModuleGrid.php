@@ -10,21 +10,24 @@ use DefectiveCode\QrCode\Shared\ModuleType;
 
 readonly class ModuleGrid
 {
-    public int $size;
-
-    protected string $modules;
-
-    protected function __construct(Matrix $matrix, ?Knockout $knockout)
-    {
-        $this->size = $matrix->size;
-        $this->modules = collect(range(0, $this->size ** 2 - 1))
-            ->map(fn (int $index) => $this->visible($matrix, $knockout, $index % $this->size, intdiv($index, $this->size)) ? '1' : '0')
-            ->implode('');
-    }
+    /**
+     * @param  int<1, max>  $size
+     */
+    protected function __construct(public int $size, protected string $modules) {}
 
     public static function withoutFinders(Matrix $matrix, ?Knockout $knockout = null): self
     {
-        return new self($matrix, $knockout);
+        return new self($matrix->size, collect(range(0, $matrix->size ** 2 - 1))
+            ->map(fn (int $index) => self::visible($matrix, $knockout, $index % $matrix->size, intdiv($index, $matrix->size)) ? '1' : '0')
+            ->implode(''));
+    }
+
+    /**
+     * @param  int<1, max>  $size
+     */
+    public static function of(int $size, string $modules): self
+    {
+        return new self($size, $modules);
     }
 
     public function isDark(int $x, int $y): bool
@@ -72,7 +75,7 @@ readonly class ModuleGrid
         );
     }
 
-    protected function visible(Matrix $matrix, ?Knockout $knockout, int $x, int $y): bool
+    protected static function visible(Matrix $matrix, ?Knockout $knockout, int $x, int $y): bool
     {
         return $matrix->isDark($x, $y) && $matrix->type($x, $y) !== ModuleType::Finder && ! $knockout?->covers($x, $y);
     }

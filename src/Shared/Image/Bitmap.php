@@ -11,7 +11,7 @@ class Bitmap
 {
     protected const int LIMIT = 2048;
 
-    protected const int BYTES = 16 * 1024 * 1024;
+    public const int BYTES = 16 * 1024 * 1024;
 
     protected const int TRANSPARENT = 0x7F000000;
 

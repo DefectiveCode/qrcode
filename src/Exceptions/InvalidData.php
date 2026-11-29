@@ -13,4 +13,9 @@ class InvalidData extends InvalidArgumentException
     {
         return new self(sprintf('The data cannot be encoded in %s mode.', $mode->name));
     }
+
+    public static function encoding(string $encoding): self
+    {
+        return new self(sprintf('The data cannot be encoded in %s. Call encoding(\'UTF-8\') to encode any text.', $encoding));
+    }
 }
