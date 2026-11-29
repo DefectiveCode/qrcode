@@ -22,21 +22,34 @@ use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Composer;
 use DefectiveCode\QrCode\Render\EyeFrame;
 use DefectiveCode\QrCode\Render\EyeShape;
+use DefectiveCode\QrCode\Render\Direction;
 use DefectiveCode\QrCode\Render\DotModule;
+use DefectiveCode\QrCode\Render\BarsModule;
 use DefectiveCode\QrCode\Render\CircleBall;
+use DefectiveCode\QrCode\Render\LeafModule;
 use DefectiveCode\QrCode\Render\ModuleGrid;
+use DefectiveCode\QrCode\Render\PlusModule;
 use DefectiveCode\QrCode\Render\SquareBall;
+use DefectiveCode\QrCode\Render\StarModule;
 use DefectiveCode\QrCode\Render\CircleFrame;
 use DefectiveCode\QrCode\Render\Formats\Png;
+use DefectiveCode\QrCode\Render\HeartModule;
 use DefectiveCode\QrCode\Render\ModuleShape;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
 use DefectiveCode\QrCode\Render\RoundedFrame;
 use DefectiveCode\QrCode\Render\DiamondModule;
+use DefectiveCode\QrCode\Render\HexagonModule;
 use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Render\RoundedModule;
+use DefectiveCode\QrCode\Render\SquircleModule;
+use DefectiveCode\QrCode\Render\TriangleModule;
 use DefectiveCode\QrCode\Render\Backend\Backend;
+use DefectiveCode\QrCode\Render\VariedDotsModule;
+use DefectiveCode\QrCode\Render\GappedSquareModule;
+use DefectiveCode\QrCode\Render\ClassyRoundedModule;
+use DefectiveCode\QrCode\Render\ConnectedDotsModule;
 
 class Raster
 {
@@ -49,6 +62,12 @@ class Raster
     public const array EYE_POINTS = [[1.5, 4.5], [4.5, 1.5], [7.5, 4.5], [4.5, 7.5], [2.5, 4.5], [4.5, 2.5], [6.5, 4.5], [4.5, 6.5], [4.5, 4.5]];
 
     public const string EYE = '####....#';
+
+    public const int PHASES = 32;
+
+    public const array R2 = [0.7548776662466927, 0.5698402909980532];
+
+    public const array STRESSED = ['dots', 'rounded', 'diamonds', 'classy', 'horizontal bars', 'connected dots', 'hearts'];
 
     public static function circle(): Canvas
     {
@@ -68,6 +87,11 @@ class Raster
     public static function modules(ModuleShape $shape, string ...$rows): Canvas
     {
         return new Canvas(300, 33, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern(...$rows))), Color::black())]);
+    }
+
+    public static function crop(ModuleShape $shape, string ...$rows): Canvas
+    {
+        return new Canvas(46, 5, Color::white(), [new Layer($shape->path(ModuleGrid::withoutFinders(self::pattern(...$rows)))->translate(-8, -8), Color::black())]);
     }
 
     /**
@@ -164,6 +188,15 @@ class Raster
         return collect(range(0, imagesy($image) - 1))->sum(fn (int $y) => collect(range(0, imagesx($image) - 1))->sum(fn (int $x) => (255 - self::red($image, $x, $y)) / 255));
     }
 
+    public static function meanInk(Backend $backend, Canvas $canvas): float
+    {
+        $scale = $canvas->supersample();
+
+        return (float) collect(range(0, self::PHASES - 1))
+            ->map(fn (int $phase) => new Canvas($canvas->size, $canvas->extent, $canvas->background, array_map(fn (Layer $layer) => new Layer($layer->path->translate(fmod(0.5 + $phase * self::R2[0], 1) / $scale, fmod(0.5 + $phase * self::R2[1], 1) / $scale), $layer->paint), $canvas->layers), $canvas->margin))
+            ->avg(fn (Canvas $shifted) => self::ink(self::image($backend->draw($shifted, new Png))));
+    }
+
     /**
      * @param  Closure(int, int): bool  $dark
      */
@@ -239,6 +272,19 @@ class Raster
             'rounded' => [new RoundedModule],
             'diamonds' => [new DiamondModule],
             'classy' => [new ClassyModule],
+            'gapped squares' => [new GappedSquareModule],
+            'horizontal bars' => [new BarsModule],
+            'vertical bars' => [new BarsModule(Direction::Vertical)],
+            'classy rounded' => [new ClassyRoundedModule],
+            'leaves' => [new LeafModule],
+            'connected dots' => [new ConnectedDotsModule],
+            'squircles' => [new SquircleModule],
+            'varied dots' => [new VariedDotsModule],
+            'stars' => [new StarModule],
+            'hearts' => [new HeartModule],
+            'pluses' => [new PlusModule],
+            'hexagons' => [new HexagonModule],
+            'triangles' => [new TriangleModule],
         ];
     }
 
@@ -250,6 +296,11 @@ class Raster
         return [
             'rounded' => [new RoundedModule],
             'classy' => [new ClassyModule],
+            'horizontal bars' => [new BarsModule],
+            'vertical bars' => [new BarsModule(Direction::Vertical)],
+            'classy rounded' => [new ClassyRoundedModule],
+            'leaves' => [new LeafModule],
+            'connected dots' => [new ConnectedDotsModule],
         ];
     }
 
@@ -259,7 +310,7 @@ class Raster
     public static function shapeSizes(): array
     {
         return collect(self::shapes())
-            ->flatMap(fn (array $shape, string $name) => ["{$name}, v1 at 100" => [...$shape, 1, 100], "{$name}, v40 at 1000" => [...$shape, 40, 1000]])
+            ->flatMap(fn (array $shape, string $name) => array_filter(["{$name}, v1 at 100" => [...$shape, 1, 100], "{$name}, v40 at 1000" => in_array($name, self::STRESSED, true) ? [...$shape, 40, 1000] : null]))
             ->all();
     }
 
@@ -297,11 +348,7 @@ class Raster
      */
     protected static function color(GdImage $image, int $x, int $y): array
     {
-        $index = imagecolorat($image, $x, $y);
-
-        Assert::assertIsInt($index);
-
-        return imagecolorsforindex($image, $index);
+        return imagecolorsforindex($image, (int) imagecolorat($image, $x, $y));
     }
 
     protected static function red(GdImage $image, int $x, int $y): int

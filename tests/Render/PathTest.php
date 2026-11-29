@@ -158,6 +158,28 @@ class PathTest extends TestCase
         $this->assertSame([3.0, 3.0, 7.0, 7.0], (new Path)->circle(5, 5, 2)->bounds());
     }
 
+    /**
+     * @param  array{int, int, int, int}  $expected
+     */
+    #[DataProvider('devices')]
+    public function testItScalesItsBoundsOutwardToDevicePixelsWithinALimit(Path $path, int $scale, int $limit, array $expected): void
+    {
+        $this->assertSame($expected, $path->device($scale, $limit));
+    }
+
+    /**
+     * @return array<string, array{Path, int, int, array{int, int, int, int}}>
+     */
+    public static function devices(): array
+    {
+        return [
+            'fractional edges' => [(new Path)->rectangle(1.1, 0.3, 2, 2), 2, 100, [2, 0, 7, 5]],
+            'whole edges' => [(new Path)->rectangle(1, 2, 3, 4), 5, 100, [5, 10, 20, 30]],
+            'clamped to the limit' => [(new Path)->rectangle(-1, -2, 30, 40), 3, 50, [0, 0, 50, 50]],
+            'past the limit' => [(new Path)->rectangle(20, 20, 5, 5), 3, 50, [50, 50, 50, 50]],
+        ];
+    }
+
     protected function shape(): Path
     {
         return (new Path)->move(0, 0)->line(3, 0)->curve(3, 1, 2, 2, 1, 2)->close();

@@ -215,7 +215,7 @@ class GdBackend implements Backend
             ->map(function (array $shape) use ($paint, $scale): GdImage {
                 [, , $width, $height] = $shape[0]->box($scale);
 
-                return $this->gradient($paint, $width, $height, [0, 0, $width, $height], [0, 0, $width - 1, $height - 1]);
+                return $this->gradient($paint, $width, $height, [0, 0, $width, $height], [0, 0, $width, $height]);
             });
 
         imagesettile($scratch, $source);
@@ -239,8 +239,9 @@ class GdBackend implements Backend
     protected function gradient(Gradient $paint, int $width, int $height, array $box, array $clip): GdImage
     {
         $image = $this->image($width, $height, self::TRANSPARENT);
+        [$left, $top, $right, $bottom] = $clip;
 
-        imagesetclip($image, ...$clip);
+        imagesetclip($image, $left, $top, $right - 1, $bottom - 1);
 
         if ($paint instanceof LinearGradient) {
             $this->bands($image, $paint, $box);
@@ -252,7 +253,7 @@ class GdBackend implements Backend
             throw UnsupportedPaint::for($paint);
         }
 
-        $this->rings($image, $paint, $box);
+        $this->rings($image, $paint, $box, $clip);
 
         return $image;
     }
@@ -283,11 +284,12 @@ class GdBackend implements Backend
 
     /**
      * @param  array{float|int, float|int, float|int, float|int}  $box
+     * @param  array{int, int, int, int}  $clip
      */
-    protected function rings(GdImage $image, RadialGradient $paint, array $box): void
+    protected function rings(GdImage $image, RadialGradient $paint, array $box, array $clip): void
     {
         [$x, $y, $width, $height] = $box;
-        [$left, $top, $right, $bottom] = array_map(fn (int $edge, int $offset) => $edge + $offset, imagegetclip($image), [0, 0, 1, 1]);
+        [$left, $top, $right, $bottom] = $clip;
         [$centreX, $centreY] = [$x + $paint->centerX * $width, $y + $paint->centerY * $height];
         [$radiusX, $radiusY] = [$paint->radius * $width, $paint->radius * $height];
         $steps = (int) max(self::STEPS, min(self::RINGS, ceil(max($radiusX, $radiusY))));
@@ -319,14 +321,9 @@ class GdBackend implements Backend
      */
     protected function clip(Collection $run, int $pixels, int $scale): array
     {
-        $bounds = $run->reduce(fn (Path $path, Layer $layer) => $path->append($layer->path), new Path)->bounds();
+        $edges = $run->map(fn (Layer $layer) => $layer->path->device($scale, $pixels - 1))->all();
 
-        return [
-            (int) max(0, min($pixels - 1, floor($bounds[0] * $scale))),
-            (int) max(0, min($pixels - 1, floor($bounds[1] * $scale))),
-            (int) max(0, min($pixels - 1, ceil($bounds[2] * $scale))),
-            (int) max(0, min($pixels - 1, ceil($bounds[3] * $scale))),
-        ];
+        return [min($pixels - 1, ...array_column($edges, 0)), min($pixels - 1, ...array_column($edges, 1)), max(0, ...array_column($edges, 2)) + 1, max(0, ...array_column($edges, 3)) + 1];
     }
 
     protected function guard(Path $path): void

@@ -17,16 +17,22 @@ use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Render\EyeFill;
 use DefectiveCode\QrCode\ErrorCorrection;
 use DefectiveCode\QrCode\Render\Renderer;
+use DefectiveCode\QrCode\Render\Direction;
 use DefectiveCode\QrCode\Render\DotModule;
 use DefectiveCode\QrCode\Render\Renderers;
+use DefectiveCode\QrCode\Render\BarsModule;
 use DefectiveCode\QrCode\Render\CircleBall;
+use DefectiveCode\QrCode\Render\LeafModule;
+use DefectiveCode\QrCode\Render\PlusModule;
 use DefectiveCode\QrCode\Render\SquareBall;
+use DefectiveCode\QrCode\Render\StarModule;
 use DefectiveCode\QrCode\Render\CircleFrame;
 use DefectiveCode\QrCode\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Render\Formats\Eps;
 use DefectiveCode\QrCode\Render\Formats\Gif;
 use DefectiveCode\QrCode\Render\Formats\Png;
 use DefectiveCode\QrCode\Render\Formats\Svg;
+use DefectiveCode\QrCode\Render\HeartModule;
 use DefectiveCode\QrCode\Render\RoundedBall;
 use DefectiveCode\QrCode\Render\SquareFrame;
 use DefectiveCode\QrCode\Render\ClassyModule;
@@ -37,15 +43,22 @@ use DefectiveCode\QrCode\Render\Formats\WebP;
 use DefectiveCode\QrCode\Render\RoundedFrame;
 use DefectiveCode\QrCode\Render\SquareModule;
 use DefectiveCode\QrCode\Render\DiamondModule;
+use DefectiveCode\QrCode\Render\HexagonModule;
 use DefectiveCode\QrCode\Render\ImageRenderer;
 use DefectiveCode\QrCode\Render\RoundedModule;
 use DefectiveCode\QrCode\Render\LinearGradient;
 use DefectiveCode\QrCode\Render\RadialGradient;
+use DefectiveCode\QrCode\Render\SquircleModule;
+use DefectiveCode\QrCode\Render\TriangleModule;
 use DefectiveCode\QrCode\Render\Backend\Backend;
+use DefectiveCode\QrCode\Render\VariedDotsModule;
 use DefectiveCode\QrCode\Render\Backend\GdBackend;
 use DefectiveCode\QrCode\Render\Backend\EpsBackend;
 use DefectiveCode\QrCode\Render\Backend\SvgBackend;
+use DefectiveCode\QrCode\Render\GappedSquareModule;
 use DefectiveCode\QrCode\Render\Backend\VipsBackend;
+use DefectiveCode\QrCode\Render\ClassyRoundedModule;
+use DefectiveCode\QrCode\Render\ConnectedDotsModule;
 use DefectiveCode\QrCode\Render\Backend\ImagickBackend;
 
 require __DIR__.'/../vendor/autoload.php';
@@ -58,6 +71,19 @@ $modules = [
     'rounded' => [new RoundedModule, 'new RoundedModule'],
     'diamond' => [new DiamondModule, 'new DiamondModule'],
     'classy' => [new ClassyModule, 'new ClassyModule'],
+    'gapped-square' => [new GappedSquareModule, 'new GappedSquareModule'],
+    'horizontal-bars' => [new BarsModule, 'new BarsModule'],
+    'vertical-bars' => [new BarsModule(Direction::Vertical), 'new BarsModule(Direction::Vertical)'],
+    'classy-rounded' => [new ClassyRoundedModule, 'new ClassyRoundedModule'],
+    'leaf' => [new LeafModule, 'new LeafModule'],
+    'connected-dots' => [new ConnectedDotsModule, 'new ConnectedDotsModule'],
+    'squircle' => [new SquircleModule, 'new SquircleModule'],
+    'varied-dots' => [new VariedDotsModule, 'new VariedDotsModule'],
+    'star' => [new StarModule, 'new StarModule'],
+    'heart' => [new HeartModule, 'new HeartModule'],
+    'plus' => [new PlusModule, 'new PlusModule'],
+    'hexagon' => [new HexagonModule, 'new HexagonModule'],
+    'triangle' => [new TriangleModule, 'new TriangleModule'],
 ];
 
 $frames = [
@@ -209,6 +235,20 @@ $engines = [
 
 $matrix = (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium));
 
+$scanMatrices = collect([10, 25])->mapWithKeys(fn (int $version) => [$version => (new PhpEncoder)->encode('https://defectivecode.com/qrcode', new EncodeOptions(ErrorCorrection::Medium, version: $version))]);
+
+$scanEntries = collect($modules)
+    ->flatMap(fn (array $shape, string $name) => $scanMatrices->map(fn (Matrix $scanMatrix, int $version) => [
+        'slug' => "scan-{$name}-v{$version}",
+        'description' => "{$name} modules at version {$version} and 600 px, for the scan check",
+        'php' => "new Style(size: 600, module: {$shape[1]})",
+        'style' => new Style(600, module: $shape[0]),
+        'matrix' => $scanMatrix,
+    ])->values())
+    ->all();
+
+$scanCombinations = $combinations->filter(fn (array $combination) => in_array("{$combination['format']->name()}-{$combination['name']}", ['svg-svg', 'png-vips', 'png-imagick', 'png-gd', 'eps-eps'], true))->values();
+
 /**
  * @param  array{slug: string, description: string, php: string, style: Style}  $entry
  * @param  array{string, Renderer}  $engine
@@ -269,12 +309,14 @@ is_dir($directory) || mkdir($directory, 0755, true);
 
 $renders = collect($entries)->flatMap(fn (array $entry) => collect($engines)->map(fn (array $engine, string $name) => render($matrix, $entry, $name, $engine, $directory))->values());
 
-$encodes = collect($formatEntries)->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination, $directory, $ghostscript)));
+$encodes = collect($formatEntries)
+    ->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination, $directory, $ghostscript)))
+    ->concat(collect($scanEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [
         ...collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
-        ...collect($formatEntries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+        ...collect([...$formatEntries, ...$scanEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
     ],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
 ));
@@ -283,7 +325,7 @@ $failures = $renders->whereNotNull('error');
 $broken = $encodes->where('result', 'failed');
 $written = $encodes->whereNotIn('result', ['unsupported', 'failed']);
 
-echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
+echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
 echo $encodes->groupBy('format')->map(fn (Collection $results, string $format) => sprintf("%-8s %3d written, %3d unsupported, %d failed\n", $format, $results->whereNotIn('result', ['unsupported', 'failed'])->count(), $results->where('result', 'unsupported')->count(), $results->where('result', 'failed')->count()))->implode('');
 echo collect($engines)->keys()->map(fn (string $engine) => sprintf("%-8s %7.2fs\n", $engine, $renders->where('engine', $engine)->sum(fn (array $render) => $render['seconds'])))->implode('');
 echo $ghostscript ? '' : "gs not found, skipped the EPS previews\n";

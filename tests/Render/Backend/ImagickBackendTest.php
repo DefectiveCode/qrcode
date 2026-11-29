@@ -79,9 +79,9 @@ class ImagickBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'shapes')]
     public function testItInksOneShapedModuleLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '#'), new Png)));
+        $vips = Raster::meanInk(new VipsBackend, Raster::crop($shape, '#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '#'), new Png))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new ImagickBackend, Raster::crop($shape, '#')), 0.03 * $vips);
     }
 
     #[Group('imagick')]
@@ -89,9 +89,9 @@ class ImagickBackendTest extends TestCase
     #[DataProviderExternal(Raster::class, 'joins')]
     public function testItInksJoinedShapedModulesLikeLibvips(ModuleShape $shape): void
     {
-        $vips = Raster::ink(Raster::image((new VipsBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png)));
+        $vips = Raster::meanInk(new VipsBackend, Raster::crop($shape, '##.', '#.#', '..#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::ink(Raster::image((new ImagickBackend)->draw(Raster::modules($shape, '##.', '#.#', '..#'), new Png))), 0.03 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new ImagickBackend, Raster::crop($shape, '##.', '#.#', '..#')), 0.03 * $vips);
     }
 
     #[Group('imagick')]

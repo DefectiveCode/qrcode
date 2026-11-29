@@ -321,14 +321,7 @@ class ImagickBackend implements Backend
      */
     protected function bounds(Layer $layer, int $scale, int $pixels): array
     {
-        $bounds = $layer->path->bounds();
-
-        return [
-            (int) max(0, min($pixels, floor($bounds[0] * $scale))),
-            (int) max(0, min($pixels, floor($bounds[1] * $scale))),
-            (int) max(0, min($pixels, ceil($bounds[2] * $scale))),
-            (int) max(0, min($pixels, ceil($bounds[3] * $scale))),
-        ];
+        return $layer->path->device($scale, $pixels);
     }
 
     protected function operation(ImagickDraw $draw, Operation $operation, int $scale): void

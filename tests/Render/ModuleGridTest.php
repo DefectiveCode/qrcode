@@ -12,6 +12,7 @@ use DefectiveCode\QrCode\EncodeOptions;
 use DefectiveCode\QrCode\Render\Module;
 use DefectiveCode\QrCode\Php\PhpEncoder;
 use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Render\Direction;
 use DefectiveCode\QrCode\Render\Neighbors;
 use DefectiveCode\QrCode\Render\ModuleGrid;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
@@ -51,6 +52,24 @@ class ModuleGridTest extends TestCase
             $grid->runs()->flatMap(fn (Run $run) => collect(range($run->x, $run->x + $run->length - 1))->map(fn (int $x) => [$x, $run->y]))->all(),
         );
         $this->assertTrue($grid->runs()->every(fn (Run $run) => ! $grid->isDark($run->x - 1, $run->y) && ! $grid->isDark($run->x + $run->length, $run->y)));
+    }
+
+    public function testItFindsTheRowRunsOfAPattern(): void
+    {
+        $grid = ModuleGrid::withoutFinders(Raster::pattern('##.', '#.#', '..#'));
+
+        $this->assertEquals([new Run(9, 9, 2), new Run(9, 10, 1), new Run(11, 10, 1), new Run(11, 11, 1)], $grid->runs()->all());
+        $this->assertEquals($grid->runs()->all(), $grid->runs(Direction::Horizontal)->all());
+    }
+
+    public function testItFindsTheColumnRunsOfAPattern(): void
+    {
+        $grid = ModuleGrid::withoutFinders(Raster::pattern('##.', '#.#', '..#'));
+
+        $this->assertEquals(
+            [new Run(9, 9, 2, Direction::Vertical), new Run(10, 9, 1, Direction::Vertical), new Run(11, 10, 2, Direction::Vertical)],
+            $grid->runs(Direction::Vertical)->all(),
+        );
     }
 
     public function testItSplitsEveryModuleIntoDarkAndLight(): void
