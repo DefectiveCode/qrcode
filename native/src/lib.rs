@@ -59,9 +59,11 @@ impl From<Status> for QrEncodeResult {
 
 /// # Safety
 ///
-/// `data` must be valid for reads of `data_len` bytes, `options` must point to a
-/// valid `QrEncodeOptions`, and `modules` must be valid for writes of
-/// `modules_capacity` bytes. None of them may be null or overlap.
+/// `data` must point to `data_len` initialized bytes and `options` to a valid
+/// `QrEncodeOptions`. `modules` must point to `modules_capacity` initialized
+/// bytes that nothing else reads or writes during the call. Each pointer must be
+/// non-null and aligned, each buffer must lie within one allocation no larger
+/// than `isize::MAX` bytes, and the buffers must not overlap.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qr_encode(
     data: *const c_char,
@@ -79,9 +81,11 @@ pub unsafe extern "C" fn qr_encode(
 
 /// # Safety
 ///
-/// `image` must be valid for reads of `image_len` bytes, `symbols` must be valid
-/// for writes of `max_symbols` `QrDecodeSymbol`s, and `payload` must be valid for
-/// writes of `payload_capacity` bytes. None of them may be null or overlap.
+/// `image` must point to `image_len` initialized bytes. `symbols` must point to
+/// `max_symbols` initialized `QrDecodeSymbol`s and `payload` to `payload_capacity`
+/// initialized bytes, neither read or written by anything else during the call.
+/// Each pointer must be non-null and aligned, each buffer must lie within one
+/// allocation no larger than `isize::MAX` bytes, and the buffers must not overlap.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qr_decode(
     image: *const c_char,

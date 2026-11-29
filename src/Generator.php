@@ -15,6 +15,7 @@ use DefectiveCode\QrCode\Encoder\Encoders;
 use DefectiveCode\QrCode\DataTypes\Address;
 use DefectiveCode\QrCode\DataTypes\Currency;
 use DefectiveCode\QrCode\DataTypes\DataType;
+use DefectiveCode\QrCode\Encoder\Php\Segment;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
@@ -306,7 +307,7 @@ class Generator
             throw InvalidLogo::percentage();
         }
 
-        $kanji = $encoding === 'SHIFT-JIS' && $this->kanji($bytes);
+        $kanji = $encoding === 'SHIFT-JIS' && $this->kanji($text);
         $data = $kanji ? $text : $bytes;
         $options = [
             'errorCorrection' => ($mandated ? $preferred : $this->errorCorrection) ?? ($this->logo === null && $typeLogo === null ? $preferred ?? ErrorCorrection::Low : ErrorCorrection::High),
@@ -412,8 +413,8 @@ class Generator
         return new Color($red, $green, $blue, $alpha === null ? 255 : (int) round($alpha * 255 / 100));
     }
 
-    protected function kanji(string $bytes): bool
+    protected function kanji(string $text): bool
     {
-        return preg_match('/^(?:[\x81-\x9F\xE0-\xEB].)+$/sD', $bytes) === 1;
+        return $text !== '' && collect(mb_str_split($text, 1, 'UTF-8'))->every(fn (string $character) => Segment::cost(Mode::Kanji, $character) !== null);
     }
 }
