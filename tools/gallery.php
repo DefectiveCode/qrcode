@@ -4,9 +4,19 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\DataTypes\EPC;
+use DefectiveCode\QrCode\DataTypes\Geo;
+use DefectiveCode\QrCode\DataTypes\SMS;
+use DefectiveCode\QrCode\DataTypes\Upi;
+use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Rescue;
+use DefectiveCode\QrCode\DataTypes\WiFi;
+use DefectiveCode\QrCode\DataTypes\Email;
+use DefectiveCode\QrCode\DataTypes\VCard;
+use DefectiveCode\QrCode\DataTypes\MeCard;
 use DefectiveCode\QrCode\Shared\Codewords;
+use DefectiveCode\QrCode\DataTypes\Calendar;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
@@ -14,6 +24,7 @@ use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Space;
 use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\DataTypes\PhoneNumber;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Encoder\Render\Format;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
@@ -27,6 +38,7 @@ use DefectiveCode\QrCode\Encoder\Render\Renderer;
 use DefectiveCode\QrCode\Encoder\Render\Direction;
 use DefectiveCode\QrCode\Encoder\Render\DotModule;
 use DefectiveCode\QrCode\Encoder\Render\Renderers;
+use DefectiveCode\QrCode\DataTypes\OneTimePassword;
 use DefectiveCode\QrCode\Encoder\Render\BarsModule;
 use DefectiveCode\QrCode\Encoder\Render\CircleBall;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
@@ -375,6 +387,38 @@ $logoEntries = $logoVariants
     ->values()
     ->all();
 
+$dataTypes = [
+    'wifi-wpa' => ['A WPA network', WiFi::network('Defective Code')->encryption('WPA')->password('correct horse'), "WiFi::network('Defective Code')->encryption('WPA')->password('correct horse')"],
+    'wifi-hidden' => ['A hidden WPA network', WiFi::network('Defective Hidden')->encryption('WPA')->password('correct horse')->hidden(), "WiFi::network('Defective Hidden')->encryption('WPA')->password('correct horse')->hidden()"],
+    'wifi-nopass' => ['An open network', WiFi::network('Defective Guest')->encryption('nopass'), "WiFi::network('Defective Guest')->encryption('nopass')"],
+    'wifi-escaped' => ['A network whose SSID and password need escaping', WiFi::network('My;Net:"x"\\')->encryption('WPA')->password('p;a,s:s"\\'), "WiFi::network('My;Net:\"x\"\\\\')->encryption('WPA')->password('p;a,s:s\"\\\\')"],
+    'wifi-escaped-eci26' => ['A network whose SSID and password need escaping, with ECI 26', WiFi::network('My;Net:"x"\\')->encryption('WPA')->password('p;a,s:s"\\'), "WiFi::network('My;Net:\"x\"\\\\')->encryption('WPA')->password('p;a,s:s\"\\\\'), with eci: 26", 26],
+    'wifi-enterprise' => ['A WPA2-Enterprise PEAP network', WiFi::network('Defective Corp')->password('correct horse')->enterprise('PEAP', 'ada', 'anon', 'MSCHAPV2'), "WiFi::network('Defective Corp')->password('correct horse')->enterprise('PEAP', 'ada', 'anon', 'MSCHAPV2')"],
+    'wifi-sae' => ['A WPA3 SAE network with transition disable', WiFi::network('Defective WPA3')->encryption('SAE')->password('correct horse')->transitionDisable(1), "WiFi::network('Defective WPA3')->encryption('SAE')->password('correct horse')->transitionDisable(1)"],
+    'vcard' => ['A vCard 3.0 contact', VCard::named('Ada', 'Lovelace')->organization('Analytical Engines, Ltd.')->title('Mathematician')->phones('+44 20 7946 0000')->emails('ada@example.com')->url('https://example.com/ada')->address('12 St James\'s Square, London')->note('Scanned from the gallery'), "VCard::named('Ada', 'Lovelace')->organization('Analytical Engines, Ltd.')->title('Mathematician')->phones('+44 20 7946 0000')->emails('ada@example.com')->url('https://example.com/ada')->address('12 St James\\'s Square, London')->note('Scanned from the gallery')"],
+    'mecard' => ['A MeCard contact', MeCard::named('Ada', 'Lovelace')->organization('Analytical Engines, Ltd.')->title('Mathematician')->phones('+44 20 7946 0000')->emails('ada@example.com')->url('https://example.com/ada')->address('12 St James\'s Square, London')->note('Scanned from the gallery'), "MeCard::named('Ada', 'Lovelace')->organization('Analytical Engines, Ltd.')->title('Mathematician')->phones('+44 20 7946 0000')->emails('ada@example.com')->url('https://example.com/ada')->address('12 St James\\'s Square, London')->note('Scanned from the gallery')"],
+    'calendar' => ['A calendar event starting at 14:00 New York time', Calendar::event('QR Code launch', new DateTimeImmutable('2026-11-02 14:00', new DateTimeZone('America/New_York')))->end(new DateTimeImmutable('2026-11-02 15:00', new DateTimeZone('America/New_York')))->location('Room 1, Main St')->description('Bring snacks'), "Calendar::event('QR Code launch', new DateTimeImmutable('2026-11-02 14:00', new DateTimeZone('America/New_York')))->end(new DateTimeImmutable('2026-11-02 15:00', new DateTimeZone('America/New_York')))->location('Room 1, Main St')->description('Bring snacks')"],
+    'email' => ['An email with a spaced subject and body', Email::to('ada@example.com')->subject('Hello World')->body("Line 1\nLine 2 & more+plus é"), "Email::to('ada@example.com')->subject('Hello World')->body(\"Line 1\\nLine 2 & more+plus é\")"],
+    'sms' => ['An SMS with a spaced, punctuated message', SMS::to('+15555555555')->message('Hello World & you?'), "SMS::to('+15555555555')->message('Hello World & you?')"],
+    'geo' => ['A location', Geo::at(40.6892, -74.0445), 'Geo::at(40.6892, -74.0445)'],
+    'tel' => ['A phone number', PhoneNumber::number('+15555555555'), "PhoneNumber::number('+15555555555')"],
+    'epc' => ['The EPC069-12 V2 SEPA transfer example at ErrorCorrection::Medium', EPC::payee("François D'Alsace S.A.", 'FR1420041010050500013M02606')->amount(12.3)->text('Client:Marie Louise La Lune'), "EPC::payee(\"François D'Alsace S.A.\", 'FR1420041010050500013M02606')->amount(12.3)->text('Client:Marie Louise La Lune')"],
+    'url' => ['A URL with a query', Url::to('https://defectivecode.com/qrcode')->query(['from' => 'gallery scan']), "Url::to('https://defectivecode.com/qrcode')->query(['from' => 'gallery scan'])"],
+    'otpauth' => ['A TOTP authenticator secret', OneTimePassword::totp('JBSWY3DPEHPK3PXP', 'alice@example.com')->issuer('Defective Code'), "OneTimePassword::totp('JBSWY3DPEHPK3PXP', 'alice@example.com')->issuer('Defective Code')"],
+    'upi' => ['A UPI payment request with a literal @ in pa', Upi::payee('shop@okaxis', 'Defective Shop')->amount(10.5)->note('Order 1'), "Upi::payee('shop@okaxis', 'Defective Shop')->amount(10.5)->note('Order 1')"],
+];
+
+$dataTypeEntries = collect($dataTypes)
+    ->map(fn (array $type, string $slug) => [
+        'slug' => "data-{$slug}",
+        'description' => "{$type[0]}, payload ".json_encode((string) $type[1], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        'php' => $type[2],
+        'style' => new Style(600),
+        'matrix' => (new PhpEncoder)->encode((string) $type[1], new EncodeOptions(errorCorrection: $type[1]::errorCorrection() ?? ErrorCorrection::Medium, eci: $type[3] ?? null)),
+    ])
+    ->values()
+    ->all();
+
 $scanCombinations = $combinations->filter(fn (array $combination) => in_array("{$combination['format']->name()}-{$combination['name']}", ['svg-svg', 'png-vips', 'png-imagick', 'png-gd', 'eps-eps'], true))->values();
 
 /**
@@ -445,12 +489,13 @@ $encodes = collect($formatEntries)
     ->flatMap(fn (array $entry) => $combinations->map(fn (array $combination) => encode($matrix, $entry, $combination, $directory, $ghostscript)))
     ->concat(collect($scanEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
     ->concat(collect($imageEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
-    ->concat(collect($logoEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
+    ->concat(collect($logoEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))))
+    ->concat(collect($dataTypeEntries)->flatMap(fn (array $entry) => $scanCombinations->map(fn (array $combination) => encode($entry['matrix'], $entry, $combination, $directory, $ghostscript))));
 
 file_put_contents("{$directory}/index.json", json_encode(
     [
         ...collect($entries)->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php']])->all(),
-        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries, ...$logoEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
+        ...collect([...$formatEntries, ...$scanEntries, ...$imageEntries, ...$logoEntries, ...$dataTypeEntries])->map(fn (array $entry) => ['slug' => $entry['slug'], 'description' => $entry['description'], 'php' => $entry['php'], 'formats' => $encodes->where('slug', $entry['slug'])->groupBy('format')->map(fn (Collection $results) => $results->pluck('result', 'engine'))])->all(),
         ...$skippedLogos,
     ],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
@@ -460,7 +505,7 @@ $failures = $renders->whereNotNull('error');
 $broken = $encodes->where('result', 'failed');
 $written = $encodes->whereNotIn('result', ['unsupported', 'failed']);
 
-echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries) + count($logoEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
+echo sprintf("%d styles, %d images written, %d failed\n", count($entries) + count($formatEntries) + count($scanEntries) + count($imageEntries) + count($logoEntries) + count($dataTypeEntries), $renders->count() - $failures->count() + $written->count(), $failures->count() + $broken->count());
 echo $encodes->groupBy('format')->map(fn (Collection $results, string $format) => sprintf("%-8s %3d written, %3d unsupported, %d failed\n", $format, $results->whereNotIn('result', ['unsupported', 'failed'])->count(), $results->where('result', 'unsupported')->count(), $results->where('result', 'failed')->count()))->implode('');
 echo collect($engines)->keys()->map(fn (string $engine) => sprintf("%-8s %7.2fs\n", $engine, $renders->where('engine', $engine)->sum(fn (array $render) => $render['seconds'])))->implode('');
 echo sprintf("logo     %3d rendered, %3d over a scan limit, %d skipped\n", count($logoEntries), collect($logoEntries)->filter(fn (array $entry) => $entry['style']->ignoreScanLimits)->count(), count($skippedLogos));

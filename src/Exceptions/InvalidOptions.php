@@ -13,4 +13,9 @@ class InvalidOptions extends InvalidArgumentException
     {
         return new self(sprintf('The encode options are invalid (version: %s, eci: %s).', $options->version ?? 'auto', $options->eci ?? 'none'));
     }
+
+    public static function dataType(string $name): self
+    {
+        return new self(sprintf('The data type "%s" needs a lowercase alphanumeric name starting with a letter and a class extending DataType.', $name));
+    }
 }
