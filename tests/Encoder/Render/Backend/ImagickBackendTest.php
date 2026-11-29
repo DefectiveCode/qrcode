@@ -200,7 +200,7 @@ class ImagickBackendTest extends TestCase
         $webp = (new ImagickBackend)->draw(Raster::circle(), new WebP);
 
         $this->assertSame('VP8L', substr($webp, 12, 4));
-        $this->assertLessThanOrEqual(1, max(0, ...array_map(fn (int $png, int $lossless) => abs($png - $lossless), Raster::pixels(Raster::decode((new ImagickBackend)->draw(Raster::circle(), new Png))), Raster::pixels(Raster::decode($webp)))));
+        $this->assertLessThanOrEqual(1, Raster::difference(Raster::decode((new ImagickBackend)->draw(Raster::circle(), new Png)), Raster::decode($webp)));
     }
 
     #[Group('imagick')]

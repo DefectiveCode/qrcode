@@ -153,7 +153,7 @@ class VipsBackendTest extends TestCase
     #[Group('vips')]
     public function testItWritesLosslessWebPByDefault(): void
     {
-        $this->assertSame(Raster::pixels(Raster::decode((new VipsBackend)->draw(Raster::circle(), new Png))), Raster::pixels(Raster::decode((new VipsBackend)->draw(Raster::circle(), new WebP))));
+        $this->assertSame(0, Raster::difference(Raster::decode((new VipsBackend)->draw(Raster::circle(), new Png)), Raster::decode((new VipsBackend)->draw(Raster::circle(), new WebP))));
     }
 
     #[Group('imagick')]

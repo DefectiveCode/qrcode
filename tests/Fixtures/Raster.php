@@ -11,6 +11,7 @@ use Random\Randomizer;
 use Random\Engine\Mt19937;
 use PHPUnit\Framework\Assert;
 use DefectiveCode\QrCode\Shared\Mask;
+use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Path;
@@ -170,14 +171,17 @@ class Raster
         return [$resolution['x'] * $scale, $resolution['y'] * $scale];
     }
 
-    /**
-     * @return array<int, int>
-     */
-    public static function pixels(GdImage $image): array
+    public static function difference(GdImage $first, GdImage $second): int
     {
-        return collect(range(0, imagesy($image) - 1))
-            ->flatMap(fn (int $y) => collect(range(0, imagesx($image) - 1))->flatMap(fn (int $x) => array_values(self::color($image, $x, $y))))
-            ->all();
+        Assert::assertSame([imagesx($first), imagesy($first)], [imagesx($second), imagesy($second)]);
+
+        return (int) LazyCollection::range(0, imagesx($first) * imagesy($first) - 1)
+            ->map(fn (int $index) => max(array_map(
+                fn (int $one, int $other) => abs($one - $other),
+                array_values(self::color($first, $index % imagesx($first), intdiv($index, imagesx($first)))),
+                array_values(self::color($second, $index % imagesx($first), intdiv($index, imagesx($first)))),
+            )))
+            ->max();
     }
 
     public static function isDark(GdImage $image, int $x, int $y): bool
