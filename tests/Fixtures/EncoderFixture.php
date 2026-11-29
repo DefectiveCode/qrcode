@@ -10,12 +10,12 @@ use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Shared\Mode;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Encoder\Optimize;
-use DefectiveCode\QrCode\Encoder\EncodeStatus;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
+use DefectiveCode\QrCode\Encoder\Native\EncodeStatus;
 
 readonly class EncoderFixture
 {

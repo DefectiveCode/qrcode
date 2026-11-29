@@ -34,25 +34,4 @@ readonly class EncodeOptions
 
         $this->optimizeFor = $optimizeFor ?? Config::current()->optimizeFor;
     }
-
-    /**
-     * @return array{error_correction: int, mode: int, min_version: int, max_version: int, mask: int, boost_error_correction: bool, kanji: bool, optimize_for: int, eci: int}
-     */
-    public function toNative(): array
-    {
-        return [
-            'error_correction' => $this->errorCorrection->value,
-            'mode' => $this->mode->value,
-            'min_version' => $this->version ?? 1,
-            'max_version' => $this->version ?? 40,
-            'mask' => $this->mask->value ?? -1,
-            'boost_error_correction' => $this->boostErrorCorrection,
-            'kanji' => $this->kanji,
-            'optimize_for' => match ($this->optimizeFor) {
-                Optimize::Size => 0,
-                Optimize::Speed => 1,
-            },
-            'eci' => $this->eci ?? 0,
-        ];
-    }
 }

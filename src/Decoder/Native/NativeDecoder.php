@@ -16,7 +16,6 @@ use DefectiveCode\QrCode\Decoder\ContentType;
 use DefectiveCode\QrCode\Decoder\DecodedCode;
 use DefectiveCode\QrCode\Shared\Image\Engine;
 use DefectiveCode\QrCode\Shared\Image\Images;
-use DefectiveCode\QrCode\Decoder\DecodeStatus;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Exceptions\CodeNotFound;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;

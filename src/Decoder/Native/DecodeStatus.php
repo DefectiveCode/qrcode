@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DefectiveCode\QrCode\Decoder;
+namespace DefectiveCode\QrCode\Decoder\Native;
 
 enum DecodeStatus: int
 {

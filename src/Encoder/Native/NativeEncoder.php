@@ -9,7 +9,7 @@ use FFI\CData;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Encoder\Encoder;
-use DefectiveCode\QrCode\Encoder\EncodeStatus;
+use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
@@ -49,10 +49,31 @@ class NativeEncoder implements Encoder
     {
         $native = $this->ffi->new('qr_encode_options');
 
-        collect($options->toNative())->each(function (int|bool $value, string $field) use ($native): void {
+        collect($this->fields($options))->each(function (int|bool $value, string $field) use ($native): void {
             $native->{$field} = $value;
         });
 
         return $native;
+    }
+
+    /**
+     * @return array{error_correction: int, mode: int, min_version: int, max_version: int, mask: int, boost_error_correction: bool, kanji: bool, optimize_for: int, eci: int}
+     */
+    protected function fields(EncodeOptions $options): array
+    {
+        return [
+            'error_correction' => $options->errorCorrection->value,
+            'mode' => $options->mode->value,
+            'min_version' => $options->version ?? 1,
+            'max_version' => $options->version ?? 40,
+            'mask' => $options->mask->value ?? -1,
+            'boost_error_correction' => $options->boostErrorCorrection,
+            'kanji' => $options->kanji,
+            'optimize_for' => match ($options->optimizeFor) {
+                Optimize::Size => 0,
+                Optimize::Speed => 1,
+            },
+            'eci' => $options->eci ?? 0,
+        ];
     }
 }
