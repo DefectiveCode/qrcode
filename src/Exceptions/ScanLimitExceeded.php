@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Exceptions;
 
 use ReflectionClass;
-use DefectiveCode\QrCode\ErrorCorrection;
-use DefectiveCode\QrCode\Render\ModuleShape;
+use DefectiveCode\QrCode\Shared\ErrorCorrection;
+use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
 
 class ScanLimitExceeded extends UnsupportedShape
 {

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Exceptions;
 
 use InvalidArgumentException;
-use DefectiveCode\QrCode\Render\Stop;
-use DefectiveCode\QrCode\Render\Gradient;
+use DefectiveCode\QrCode\Encoder\Render\Stop;
+use DefectiveCode\QrCode\Encoder\Render\Gradient;
 
 class InvalidGradient extends InvalidArgumentException
 {

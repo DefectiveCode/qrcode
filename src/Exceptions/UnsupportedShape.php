@@ -6,7 +6,7 @@ namespace DefectiveCode\QrCode\Exceptions;
 
 use ReflectionClass;
 use InvalidArgumentException;
-use DefectiveCode\QrCode\Render\ModuleShape;
+use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
 
 class UnsupportedShape extends InvalidArgumentException
 {

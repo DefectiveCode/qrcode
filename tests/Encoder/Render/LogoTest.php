@@ -1,0 +1,197 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Tests\Encoder\Render;
+
+use DefectiveCode\QrCode\Tests\TestCase;
+use DefectiveCode\QrCode\Encoder\Render\Logo;
+use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Exceptions\InvalidLogo;
+use DefectiveCode\QrCode\Exceptions\InvalidImage;
+use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+
+class LogoTest extends TestCase
+{
+    public function testItRejectsAForeignFormatThroughTheSharedImageGuard(): void
+    {
+        ob_start();
+        imagebmp(imagecreatetruecolor(2, 2));
+        $bmp = (string) ob_get_clean();
+
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage('The image must be PNG, JPEG, GIF or WebP.');
+
+        Logo::fromBytes($bmp);
+    }
+
+    #[DataProvider('rasters')]
+    public function testItStoresARasterAsAPngNoLargerThanTheLogoSizeWithAlphaKept(string $bytes, int $width, int $height, int $alpha): void
+    {
+        $logo = Logo::fromBytes($bytes);
+        $image = imagecreatefromstring($logo->image) ?: self::fail('The stored logo does not decode.');
+
+        $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", $logo->image);
+        $this->assertSame([$width, $height], [imagesx($image), imagesy($image)]);
+        $this->assertSame($alpha, imagecolorat($image, 0, 0) >> 24 & 0x7F);
+        $this->assertSame(0, imagecolorat($image, $width - 1, $height - 1) >> 24 & 0x7F);
+        $this->assertEqualsWithDelta($width / $height, $logo->aspect(), 0.01);
+    }
+
+    /**
+     * @return array<string, array{string, int, int, int}>
+     */
+    public static function rasters(): array
+    {
+        return [
+            'a 2048 x 1024 PNG downscaled' => [self::halves(2048, 1024, 'imagepng'), 1024, 512, 127],
+            'a 300 x 150 PNG kept at its size' => [self::halves(300, 150, 'imagepng'), 300, 150, 127],
+            'a JPEG re-encoded as PNG' => [self::halves(120, 160, 'imagejpeg'), 120, 160, 0],
+        ];
+    }
+
+    #[DataProvider('sizedSvgs')]
+    public function testItReadsTheSvgAspectFromTheViewBoxOrTheSize(string $svg, float $aspect): void
+    {
+        $this->assertSame($aspect, Logo::fromSvg($svg)->aspect());
+    }
+
+    /**
+     * @return array<string, array{string, float}>
+     */
+    public static function sizedSvgs(): array
+    {
+        return [
+            'viewBox' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="10" height="10"/>', 2.0],
+            'width and height' => ['<svg xmlns="http://www.w3.org/2000/svg" width="50px" height="100px"/>', 0.5],
+        ];
+    }
+
+    public function testItGivesASizedSvgAViewBoxSoItScalesIntoItsBox(): void
+    {
+        $this->assertStringContainsString('viewBox="0 0 50 100"', Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" width="50px" height="100px"/>')->image);
+    }
+
+    #[DataProvider('unsafeSvgs')]
+    public function testItRejectsAnUnsafeOrUnsizedSvg(string $svg, string $message): void
+    {
+        $this->expectException(InvalidLogo::class);
+        $this->expectExceptionMessage($message);
+
+        Logo::fromSvg($svg);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function unsafeSvgs(): array
+    {
+        return [
+            'DOCTYPE' => ['<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
+            'ENTITY' => ['<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&x;</svg>', 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
+            'UTF-16 ENTITY' => [(string) mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&x;</svg>', 'UTF-16BE', 'UTF-8'), 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
+            'non-svg root' => ['<html viewBox="0 0 1 1"/>', 'The SVG logo must be well-formed XML with an svg root element.'],
+            'neither viewBox nor size' => ['<svg xmlns="http://www.w3.org/2000/svg"/>', 'The SVG logo needs a viewBox or a width and height above 0.'],
+        ];
+    }
+
+    #[DataProvider('bounds')]
+    public function testItRejectsAScaleOrPaddingOutsideTheRange(float $scale, int $padding, string $message): void
+    {
+        $this->expectException(InvalidLogo::class);
+        $this->expectExceptionMessage($message);
+
+        Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', $scale, $padding);
+    }
+
+    /**
+     * @return array<string, array{float, int, string}>
+     */
+    public static function bounds(): array
+    {
+        return [
+            'scale 0' => [0.0, 1, 'The logo scale must be above 0 and at most 1, and its padding from 0 to 4 modules (0, 1).'],
+            'scale 1.1' => [1.1, 1, 'The logo scale must be above 0 and at most 1, and its padding from 0 to 4 modules (1.1, 1).'],
+            'scale NaN' => [NAN, 1, 'The logo scale must be above 0 and at most 1, and its padding from 0 to 4 modules'],
+            'padding -1' => [0.2, -1, 'The logo scale must be above 0 and at most 1, and its padding from 0 to 4 modules (0.2, -1).'],
+            'padding 5' => [0.2, 5, 'The logo scale must be above 0 and at most 1, and its padding from 0 to 4 modules (0.2, 5).'],
+        ];
+    }
+
+    public function testItRoundTripsThroughSerialize(): void
+    {
+        $raster = Logo::fromBytes(self::halves(40, 20, 'imagepng'), 0.3, 2);
+        $svg = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>', 0.25, 0);
+
+        $this->assertEquals($raster, unserialize(serialize($raster)));
+        $this->assertEquals($svg, unserialize(serialize($svg)));
+        $this->assertSame(serialize($raster), serialize(unserialize(serialize($raster))));
+    }
+
+    public function testItNormalisesTheImageAgainOnUnserialize(): void
+    {
+        $logo = Logo::fromBytes(self::halves(4, 4, 'imagepng'));
+        $restored = unserialize(str_replace(serialize($logo->image), serialize(self::halves(2000, 4, 'imagejpeg')), serialize($logo)));
+
+        $this->assertInstanceOf(Logo::class, $restored);
+        $this->assertStringStartsWith("\x89PNG", $restored->image);
+        $this->assertSame([1024, 2], array_slice(getimagesizefromstring($restored->image) ?: [], 0, 2));
+    }
+
+    public function testItStoresAnyRasterPassedToTheConstructorAsAPng(): void
+    {
+        $this->assertStringStartsWith("\x89PNG", (new Logo(self::halves(8, 8, 'imagejpeg')))->image);
+    }
+
+    public function testItDropsTheSvgSizeSoItRastersAtTheViewBoxAspect(): void
+    {
+        $logo = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="10" height="10"><rect width="200" height="100" fill="#e5322d"/></svg>');
+        $image = $logo->raster();
+
+        $this->assertStringNotContainsString('width="10"', $logo->image);
+        $this->assertSame([1024, 512], [imagesx($image), imagesy($image)]);
+    }
+
+    public function testItRasterisesAnSvgToTheLogoSizeAtItsAspect(): void
+    {
+        $image = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#e5322d"/></svg>')->raster();
+
+        $this->assertSame([Logo::SIZE, Logo::SIZE / 2], [imagesx($image), imagesy($image)]);
+        $this->assertSame([0xE5, 0x32, 0x2D], array_values(array_slice(imagecolorsforindex($image, (int) imagecolorat($image, 512, 256)), 0, 3)));
+    }
+
+    public function testItNamesVipsWhenAnSvgCannotBeRasterised(): void
+    {
+        $logo = new readonly class('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', true) extends Logo
+        {
+            protected static function vipsLoads(): bool
+            {
+                return false;
+            }
+        };
+
+        $this->expectException(UnsupportedPaint::class);
+        $this->expectExceptionMessage('jcupitt/vips');
+
+        $logo->raster();
+    }
+
+    /**
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
+     * @param  'imagepng'|'imagejpeg'  $encode
+     */
+    protected static function halves(int $width, int $height, string $encode): string
+    {
+        $image = imagecreatetruecolor($width, $height);
+
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefilledrectangle($image, 0, 0, $width - 1, $height - 1, 0x7F000000);
+        imagefilledrectangle($image, intdiv($width, 2), 0, $width - 1, $height - 1, 0xE5322D);
+        ob_start();
+        $encode($image);
+
+        return (string) ob_get_clean();
+    }
+}

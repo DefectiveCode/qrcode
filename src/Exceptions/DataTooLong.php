@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Exceptions;
 
 use InvalidArgumentException;
-use DefectiveCode\QrCode\EncodeOptions;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
 
 class DataTooLong extends InvalidArgumentException
 {

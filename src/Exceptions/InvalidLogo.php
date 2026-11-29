@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Exceptions;
 
 use InvalidArgumentException;
-use DefectiveCode\QrCode\ModuleType;
+use DefectiveCode\QrCode\Shared\ModuleType;
 
 class InvalidLogo extends InvalidArgumentException
 {

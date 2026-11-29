@@ -1,0 +1,388 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Encoder\Render\Backend;
+
+use Imagick;
+use ImagickDraw;
+use ImagickPixel;
+use ImagickException;
+use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\Shared\Rescue;
+use DefectiveCode\QrCode\Encoder\Render\Line;
+use DefectiveCode\QrCode\Encoder\Render\Logo;
+use DefectiveCode\QrCode\Encoder\Render\Move;
+use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Encoder\Render\Color;
+use DefectiveCode\QrCode\Encoder\Render\Curve;
+use DefectiveCode\QrCode\Encoder\Render\Layer;
+use DefectiveCode\QrCode\Encoder\Render\Paint;
+use DefectiveCode\QrCode\Encoder\Render\Space;
+use DefectiveCode\QrCode\Encoder\Render\Canvas;
+use DefectiveCode\QrCode\Encoder\Render\Format;
+use DefectiveCode\QrCode\Encoder\Render\Gradient;
+use DefectiveCode\QrCode\Encoder\Render\Operation;
+use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
+use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
+use DefectiveCode\QrCode\Encoder\Render\Resolution;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Bmp;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Gif;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Avif;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
+use DefectiveCode\QrCode\Encoder\Render\Formats\Tiff;
+use DefectiveCode\QrCode\Encoder\Render\Formats\WebP;
+use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
+use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
+use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
+use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
+use DefectiveCode\QrCode\Encoder\Render\Formats\TiffCompression;
+
+class ImagickBackend implements Backend
+{
+    protected const int LOOKUP = 256;
+
+    public function supports(Format $format): bool
+    {
+        return Rescue::from(UnsupportedFormat::class, function () use ($format): bool {
+            $bytes = $this->encode($this->image(1, 1, new ImagickPixel('transparent')), $format);
+
+            return ! $format instanceof Avif || $this->transparent($bytes);
+        }, false);
+    }
+
+    public function draw(Canvas $canvas, Format $format): string
+    {
+        if ($format instanceof Avif && ! $this->supports($format)) {
+            throw UnsupportedFormat::on($this, $format);
+        }
+
+        $locale = (string) setlocale(LC_NUMERIC, '0');
+
+        setlocale(LC_NUMERIC, 'C');
+
+        try {
+            return $this->encode($this->raster($canvas), $format);
+        } finally {
+            setlocale(LC_NUMERIC, $locale);
+        }
+    }
+
+    protected function raster(Canvas $canvas): Imagick
+    {
+        $scale = $canvas->supersample();
+        $pixels = $canvas->extent * $scale;
+        $image = $this->image($pixels, $pixels, $this->pixel($canvas->background));
+        $textures = $canvas->images()->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $scale));
+
+        collect($canvas->layers)->each(function (Layer $layer) use ($image, $canvas, $textures, $scale, $pixels): void {
+            $this->layer($image, $layer, $canvas, $textures, $scale, $this->bounds($layer, $scale, $pixels));
+        });
+
+        $image->scaleImage($canvas->size, $canvas->size);
+
+        return $image;
+    }
+
+    protected function encode(Imagick $image, Format $format): string
+    {
+        collect($this->defines($format))->each(function (string $value, string $key) use ($image): void {
+            $image->setOption($key, $value);
+        });
+        $blob = $this->blob($this->settings($this->resolution($image, $format), $format), $format);
+
+        return $blob !== '' ? $blob : throw UnsupportedFormat::on($this, $format);
+    }
+
+    protected function transparent(string $bytes): bool
+    {
+        if (function_exists('imagecreatefromavif')) {
+            $image = imagecreatefromstring($bytes);
+
+            return $image !== false && (imagecolorat($image, 0, 0) >> 24 & 0x7F) > 63;
+        }
+
+        $image = new Imagick;
+        $image->readImageBlob($bytes);
+
+        return $image->getImagePixelColor(0, 0)->getColorValue(Imagick::COLOR_ALPHA) < 0.5;
+    }
+
+    protected function blob(Imagick $image, Format $format): string
+    {
+        return Rescue::from(ImagickException::class, function () use ($image, $format): string {
+            $image->setImageFormat($format->name());
+
+            return $image->getImageBlob();
+        }, fn () => throw UnsupportedFormat::on($this, $format));
+    }
+
+    /** @return array<string, string> */
+    protected function defines(Format $format): array
+    {
+        return match (true) {
+            $format instanceof Png => ['png:compression-level' => (string) $format->compression],
+            $format instanceof WebP => ['webp:lossless' => $format->quality === null ? 'true' : 'false'],
+            $format instanceof Avif => ['heic:speed' => (string) (9 - $format->effort)],
+            $format instanceof Jpeg, $format instanceof Gif, $format instanceof Tiff, $format instanceof Bmp => [],
+            default => throw UnsupportedFormat::on($this, $format),
+        };
+    }
+
+    protected function resolution(Imagick $image, Format $format): Imagick
+    {
+        if (! $format instanceof Resolution) {
+            return $image;
+        }
+
+        $image->setImageUnits(Imagick::RESOLUTION_PIXELSPERINCH);
+        $image->setImageResolution($format->dpi, $format->dpi);
+
+        return $image;
+    }
+
+    protected function settings(Imagick $image, Format $format): Imagick
+    {
+        match (true) {
+            $format instanceof Jpeg => $this->compress($image, $format->quality)->setInterlaceScheme($format->progressive ? Imagick::INTERLACE_PLANE : Imagick::INTERLACE_NO),
+            $format instanceof WebP && $format->quality !== null => $this->compress($image, $format->quality),
+            $format instanceof Avif => $this->compress($image, $format->quality),
+            $format instanceof Tiff => $image->setCompression(match ($format->compression) {
+                TiffCompression::Deflate => Imagick::COMPRESSION_ZIP,
+                TiffCompression::Lzw => Imagick::COMPRESSION_LZW,
+                TiffCompression::None => Imagick::COMPRESSION_NO,
+            }),
+            $format instanceof Gif => $image->remapImage($this->palette($image), $format->dither ? Imagick::DITHERMETHOD_RIEMERSMA : Imagick::DITHERMETHOD_NO),
+            default => null,
+        };
+
+        return $image;
+    }
+
+    protected function palette(Imagick $image): Imagick
+    {
+        $palette = clone $image;
+        $palette->quantizeImage(256, Imagick::COLORSPACE_UNDEFINED, 0, false, false);
+
+        return $palette;
+    }
+
+    protected function compress(Imagick $image, int $quality): Imagick
+    {
+        $image->setCompressionQuality($quality);
+        $image->setImageCompressionQuality($quality);
+
+        return $image;
+    }
+
+    protected function image(int $width, int $height, ImagickPixel $color): Imagick
+    {
+        $image = new Imagick;
+        $image->newImage($width, $height, $color);
+        $image->setImageFormat('png');
+
+        return $image;
+    }
+
+    /**
+     * @param  Collection<string, Imagick>  $textures
+     * @param  array{int, int, int, int}  $bounds
+     */
+    protected function layer(Imagick $image, Layer $layer, Canvas $canvas, Collection $textures, int $scale, array $bounds): void
+    {
+        [$left, $top, $right, $bottom] = $bounds;
+        $fill = $this->pixel($layer->paint);
+
+        if ($right <= $left || $bottom <= $top) {
+            return;
+        }
+
+        $mask = $this->image($right - $left, $bottom - $top, new ImagickPixel('transparent'));
+        $draw = new ImagickDraw;
+        $draw->translate(-0.5 - $left, -0.5 - $top);
+        $draw->setStrokeWidth(0);
+        $draw->setFillRule(Imagick::FILLRULE_NONZERO);
+        $draw->setFillColor($fill);
+        $draw->pathStart();
+        collect($layer->path->operations())->each(function (Operation $operation) use ($draw, $scale): void {
+            $this->operation($draw, $operation, $scale);
+        });
+        $draw->pathFinish();
+
+        $mask->drawImage($draw);
+        $mask->evaluateImage(Imagick::EVALUATE_THRESHOLDBLACK, Imagick::getQuantum() * $fill->getColorValue(Imagick::COLOR_ALPHA) - 1, Imagick::CHANNEL_ALPHA);
+        $image->compositeImage($this->paint($mask, $layer, $canvas, $textures, $scale, $bounds), Imagick::COMPOSITE_OVER, $left, $top);
+    }
+
+    /**
+     * @param  Collection<string, Imagick>  $textures
+     * @param  array{int, int, int, int}  $bounds
+     */
+    protected function paint(Imagick $mask, Layer $layer, Canvas $canvas, Collection $textures, int $scale, array $bounds): Imagick
+    {
+        [$left, $top, $right, $bottom] = $bounds;
+        $paint = $layer->paint;
+
+        if (! $paint instanceof Gradient && ! $paint instanceof ImagePaint && ! $paint instanceof Logo) {
+            return $mask;
+        }
+
+        [$x, $y, $size] = $canvas->symbol($scale);
+        $fill = match (true) {
+            $paint instanceof ImagePaint => $this->region($textures[serialize($paint)], $right - $left, $bottom - $top, $x - $left, $y - $top),
+            $paint instanceof Logo => $this->logo($paint, $layer->path->box($scale), $bounds),
+            $paint->space === Space::Symbol => $this->gradient($paint, $right - $left, $bottom - $top, [$x - $left, $y - $top, $size, $size]),
+            default => $this->tiles($layer->path, $paint, $scale, $bounds),
+        };
+
+        $fill->compositeImage($mask, Imagick::COMPOSITE_DSTIN, 0, 0);
+
+        return $fill;
+    }
+
+    protected function texture(ImagePaint $paint, Canvas $canvas, int $scale): Imagick
+    {
+        $size = $canvas->symbol($scale)[2];
+        $image = new Imagick;
+
+        $image->readImageBlob(Bitmap::png($paint->texture($canvas->background, $canvas->modules())));
+        $image->resizeImage($size, $size, $paint->style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
+
+        return $image;
+    }
+
+    /**
+     * @param  array{int, int, int, int}  $box
+     * @param  array{int, int, int, int}  $bounds
+     */
+    protected function logo(Logo $logo, array $box, array $bounds): Imagick
+    {
+        [$x, $y, $width, $height] = $box;
+        [$left, $top, $right, $bottom] = $bounds;
+        $image = new Imagick;
+
+        $image->readImageBlob(Bitmap::png($logo->raster()));
+        $image->resizeImage($width, $height, Imagick::FILTER_TRIANGLE, 1);
+
+        return $this->region($image, $right - $left, $bottom - $top, $x - $left, $y - $top);
+    }
+
+    protected function region(Imagick $texture, int $width, int $height, int $x, int $y): Imagick
+    {
+        $region = $this->image($width, $height, new ImagickPixel('transparent'));
+        $region->compositeImage($texture, Imagick::COMPOSITE_COPY, $x, $y);
+
+        return $region;
+    }
+
+    /**
+     * @param  array{int, int, int, int}  $bounds
+     */
+    protected function tiles(Path $path, Gradient $paint, int $scale, array $bounds): Imagick
+    {
+        [$left, $top, $right, $bottom] = $bounds;
+        $boxes = $path->shapes()->map(fn (Path $shape) => $shape->box($scale))->collect();
+        $tiles = $boxes->keyBy(fn (array $box) => "{$box[2]}x{$box[3]}")->map(fn (array $box) => $this->gradient($paint, $box[2], $box[3], [0, 0, $box[2], $box[3]]));
+        $image = $this->image($right - $left, $bottom - $top, new ImagickPixel('transparent'));
+
+        $boxes->each(function (array $box) use ($image, $tiles, $left, $top): void {
+            $image->compositeImage($tiles["{$box[2]}x{$box[3]}"], Imagick::COMPOSITE_COPY, $box[0] - $left, $box[1] - $top);
+        });
+
+        return $image;
+    }
+
+    /**
+     * @param  array{float|int, float|int, float|int, float|int}  $box
+     */
+    protected function gradient(Gradient $paint, int $width, int $height, array $box): Imagick
+    {
+        $image = new Imagick;
+
+        collect($this->options($paint, $box))->each(function (string $value, string $option) use ($image): void {
+            $image->setOption($option, $value);
+        });
+        $image->newPseudoImage($width, $height, $paint instanceof LinearGradient ? 'gradient:black-white' : 'radial-gradient:black-white');
+        $lookup = $this->lookup($paint);
+        $alpha = clone $lookup;
+        $alpha->setImageAlphaChannel(Imagick::ALPHACHANNEL_EXTRACT);
+        $opacity = clone $image;
+        $opacity->clutImage($alpha, Imagick::CHANNEL_DEFAULT);
+        $image->clutImage($lookup, Imagick::CHANNEL_DEFAULT);
+        $image->compositeImage($opacity, Imagick::COMPOSITE_COPYOPACITY, 0, 0);
+
+        return $image;
+    }
+
+    /**
+     * @param  array{float|int, float|int, float|int, float|int}  $box
+     * @return array<string, string>
+     */
+    protected function options(Gradient $paint, array $box): array
+    {
+        [$x, $y, $width, $height] = $box;
+
+        return match (true) {
+            $paint instanceof RadialGradient => [
+                'gradient:center' => sprintf('%F,%F', $x + $paint->centerX * $width - 0.5, $y + $paint->centerY * $height - 0.5),
+                'gradient:radii' => sprintf('%F,%F', $paint->radius * $width, $paint->radius * $height),
+            ],
+            $paint instanceof LinearGradient => $this->vector($paint, $box),
+            default => throw UnsupportedPaint::for($paint),
+        };
+    }
+
+    /**
+     * @param  array{float|int, float|int, float|int, float|int}  $box
+     * @return array<string, string>
+     */
+    protected function vector(LinearGradient $paint, array $box): array
+    {
+        [$x, $y, $width, $height] = $box;
+        [$length, $normalX, $normalY] = $paint->axis($width, $height);
+        [$halfX, $halfY] = [$normalX * $length / 2, $normalY * $length / 2];
+
+        return ['gradient:vector' => sprintf('%F,%F,%F,%F', $x + $width / 2 - 0.5 - $halfX, $y + $height / 2 - 0.5 - $halfY, $x + $width / 2 - 0.5 + $halfX, $y + $height / 2 - 0.5 + $halfY)];
+    }
+
+    protected function lookup(Gradient $paint): Imagick
+    {
+        $lookup = $this->image(self::LOOKUP, 1, new ImagickPixel('transparent'));
+
+        $lookup->importImagePixels(0, 0, self::LOOKUP, 1, 'RGBA', Imagick::PIXEL_CHAR, collect(range(0, self::LOOKUP - 1))
+            ->map(fn (int $index) => $paint->colorAt($index / (self::LOOKUP - 1)))
+            ->flatMap(fn (Color $color) => [$color->red, $color->green, $color->blue, $color->alpha])
+            ->all());
+
+        return $lookup;
+    }
+
+    /**
+     * @return array{int, int, int, int}
+     */
+    protected function bounds(Layer $layer, int $scale, int $pixels): array
+    {
+        return $layer->path->device($scale, $pixels);
+    }
+
+    protected function operation(ImagickDraw $draw, Operation $operation, int $scale): void
+    {
+        match (true) {
+            $operation instanceof Move => $draw->pathMoveToAbsolute($operation->x * $scale, $operation->y * $scale),
+            $operation instanceof Line => $draw->pathLineToAbsolute($operation->x * $scale, $operation->y * $scale),
+            $operation instanceof Curve => $draw->pathCurveToAbsolute($operation->x1 * $scale, $operation->y1 * $scale, $operation->x2 * $scale, $operation->y2 * $scale, $operation->x * $scale, $operation->y * $scale),
+            default => $draw->pathClose(),
+        };
+    }
+
+    protected function pixel(Paint $paint): ImagickPixel
+    {
+        return match (true) {
+            $paint instanceof Color => new ImagickPixel(sprintf('rgba(%d, %d, %d, %F)', $paint->red, $paint->green, $paint->blue, $paint->alpha / 255)),
+            $paint instanceof Gradient, $paint instanceof ImagePaint, $paint instanceof Logo => new ImagickPixel('white'),
+            default => throw UnsupportedPaint::for($paint),
+        };
+    }
+}
