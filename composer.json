@@ -29,11 +29,15 @@
     "nunomaduro/collision": "^8.9.5",
     "phpunit/phpunit": "^13.3.6",
     "laravel/pint": "^1.32.1",
-    "phpstan/phpstan": "^2.2.16"
+    "phpstan/phpstan": "^2.2.16",
+    "jcupitt/vips": "^2.6"
   },
   "suggest": {
     "ext-ffi": "Uses the native Rust encoder when FFI can load it.",
-    "illuminate/support": "Allows for use within Laravel."
+    "ext-gd": "Default PNG engine.",
+    "ext-imagick": "Optional PNG engine.",
+    "illuminate/support": "Allows for use within Laravel.",
+    "jcupitt/vips": "Optional, fastest PNG engine; needs ffi.enable=1 and libvips."
   },
   "scripts": {
     "post-autoload-dump": [

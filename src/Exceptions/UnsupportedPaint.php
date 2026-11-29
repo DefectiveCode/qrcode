@@ -1,0 +1,16 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DefectiveCode\QrCode\Exceptions;
+
+use InvalidArgumentException;
+use DefectiveCode\QrCode\Render\Paint;
+
+class UnsupportedPaint extends InvalidArgumentException
+{
+    public static function for(Paint $paint): self
+    {
+        return new self(sprintf('The %s paint is not supported by this backend.', $paint::class));
+    }
+}
