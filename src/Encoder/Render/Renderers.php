@@ -95,7 +95,7 @@ class Renderers
 
     protected static function imagickLoaded(): bool
     {
-        return extension_loaded('imagick');
+        return extension_loaded('imagick') && ImagickBackend::current();
     }
 
     protected static function gdLoaded(): bool

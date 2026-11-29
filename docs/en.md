@@ -75,7 +75,7 @@ The package needs PHP 8.5 or newer with `ext-curl`, `ext-iconv` and `ext-mbstrin
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | `ext-ffi`                      | the native encoder and the native reader                                                                          |
 | libvips through `jcupitt/vips` | the fastest engine for PNG, JPEG, GIF, WebP, TIFF and AVIF, and SVG logos on raster formats; needs `ffi.enable=1` |
-| `ext-imagick`                  | PNG, JPEG, GIF, WebP, TIFF, BMP, and AVIF with a libheif AV1 encoder plugin                                       |
+| `ext-imagick`                  | PNG, JPEG, GIF, WebP, TIFF, BMP, and AVIF with a libheif AV1 encoder plugin; needs ImageMagick 7                  |
 | `ext-gd`                       | PNG, GIF and BMP, plus JPEG, WebP and AVIF when built with them; required by `ImagePaint`                         |
 | `ext-dom`, `ext-simplexml`     | SVG logos                                                                                                         |
 | `illuminate/support`           | the Laravel facade, the Blade component and the `qrcode:download` command                                         |

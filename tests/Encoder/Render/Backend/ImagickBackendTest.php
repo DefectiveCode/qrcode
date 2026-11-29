@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder\Render\Backend;
 
-use Imagick;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
@@ -205,16 +204,28 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
+    public function testItRefusesToDrawOnImageMagick6(): void
+    {
+        $backend = new class extends ImagickBackend
+        {
+            protected static function version(): int
+            {
+                return 0x69C;
+            }
+        };
+
+        $this->assertFalse($backend::current());
+        $this->expectExceptionObject(UnsupportedFormat::imageMagick6());
+
+        $backend->draw(Raster::circle(), new Png);
+    }
+
+    #[Group('imagick')]
     public function testItWritesLossyWebPWhenGivenAQuality(): void
     {
         $low = (new ImagickBackend)->draw(Raster::circle(), new WebP(20));
 
         $this->assertStringNotContainsString('VP8L', $low);
-
-        if (Imagick::getVersion()['versionNumber'] < 0x700) {
-            return;
-        }
-
         $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new WebP(95))), strlen($low));
     }
 

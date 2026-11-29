@@ -45,6 +45,13 @@ class ImagickBackend implements Backend
 {
     protected const int LOOKUP = 256;
 
+    protected const int MINIMUM = 0x700;
+
+    public static function current(): bool
+    {
+        return static::version() >= self::MINIMUM;
+    }
+
     public function supports(Format $format): bool
     {
         return Rescue::from(UnsupportedFormat::class, function () use ($format): bool {
@@ -56,6 +63,10 @@ class ImagickBackend implements Backend
 
     public function draw(Canvas $canvas, Format $format): string
     {
+        if (! static::current()) {
+            throw UnsupportedFormat::imageMagick6();
+        }
+
         if ($format instanceof Avif && ! $this->supports($format)) {
             throw UnsupportedFormat::on($this, $format);
         }
@@ -69,6 +80,11 @@ class ImagickBackend implements Backend
         } finally {
             setlocale(LC_NUMERIC, $locale);
         }
+    }
+
+    protected static function version(): int
+    {
+        return Imagick::getVersion()['versionNumber'];
     }
 
     protected function raster(Canvas $canvas): Imagick
