@@ -38,7 +38,7 @@ docker compose run --rm -w /app/native dev sh -c 'cargo test && cargo clippy --a
 docker compose run --rm dev cargo run --release --manifest-path native/Cargo.toml --bin fixtures
 ```
 
-`QRCODE_NATIVE_LIBRARY` overrides the library path. Without it, a build in `native/target/release/` wins over a downloaded library in `bin/`, and the first-use download is skipped. A development checkout has to rebuild `native/` after every change to the reader or the encoder.
+`QRCODE_NATIVE_LIBRARY` overrides the library path. Without it, a build in `native/target/release/` wins over a pulled library in `bin/`. A development checkout has to rebuild `native/` after every change to the reader or the encoder.
 
 ## Fixtures
 

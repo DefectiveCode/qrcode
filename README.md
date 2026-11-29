@@ -42,6 +42,35 @@ composer require defectivecode/qrcode
 
 Upgrading from simple-qrcode 4.x? Read the [Upgrade Guide](UPGRADE.md).
 
+## Native library
+
+The native library is optional. Without it, or wherever FFI can't load it, the PHP encoder and the PHP reader run instead. The package never downloads it at runtime.
+
+To pull it, add the following to your app's `composer.json`. The library is downloaded after you run `install`, `update` or `dump-autoload`. If your app already has `post-autoload-dump` scripts, add this one after them:
+
+```json
+{
+    "scripts": {
+        "post-autoload-dump": ["DefectiveCode\\QrCode\\Shared\\Native\\PullBinary::all"]
+    }
+}
+```
+
+The library is saved in the `bin/` directory of this package, and only after it matches the SHA-256 pinned in the package for its version. Make sure the libraries for both your local and production environments are pulled.
+
+By default, `all` pulls every library we ship. We recommend scoping this down to the operating systems and architectures you need to save on bandwidth and install times:
+
+| Operating system | Architecture | Composer script                                                   |
+| ---------------- | ------------ | ----------------------------------------------------------------- |
+| All              | All          | `DefectiveCode\QrCode\Shared\Native\PullBinary::all`              |
+| Darwin (macOS)   | arm64        | `DefectiveCode\QrCode\Shared\Native\PullBinary::darwin-arm64`     |
+| Darwin (macOS)   | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::darwin-x64`       |
+| Linux (glibc)    | arm64        | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-arm64`      |
+| Linux (glibc)    | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-x64`        |
+| Linux (musl)     | arm64        | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-arm64-musl` |
+| Linux (musl)     | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-x64-musl`   |
+| Windows          | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::windows-x64`      |
+
 # Documentation
 
 You may read the [documentation on our website](https://www.defectivecode.com/packages/qrcode/en).

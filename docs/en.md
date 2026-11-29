@@ -78,7 +78,7 @@ The package needs PHP 8.5 or newer with `ext-curl`, `ext-iconv` and `ext-mbstrin
 | `ext-imagick`                  | PNG, JPEG, GIF, WebP, TIFF, BMP, and AVIF with a libheif AV1 encoder plugin; needs ImageMagick 7                  |
 | `ext-gd`                       | PNG, GIF and BMP, plus JPEG, WebP and AVIF when built with them; required by `ImagePaint`                         |
 | `ext-dom`, `ext-simplexml`     | SVG logos                                                                                                         |
-| `illuminate/support`           | the Laravel facade, the Blade component and the `qrcode:download` command                                         |
+| `illuminate/support`           | the Laravel facade and the Blade component                                                                        |
 
 SVG and EPS need none of them. Without any engine, raster formats throw `UnsupportedFormat`.
 
@@ -86,44 +86,32 @@ In Laravel, package discovery registers `DefectiveCode\QrCode\Laravel\QrCodeServ
 
 ## Native library
 
-The native library is optional. Without it, or wherever FFI can't load it, the PHP encoder and the PHP reader run instead. Each release ships a library for seven platforms, and every download is checked against the SHA-256 pinned in the package for its version before it is written to the package's `bin/` directory.
+The native library is optional. Without it, or wherever FFI can't load it, the PHP encoder and the PHP reader run instead. The package never downloads it at runtime.
 
-The first encode on a supported platform downloads the library once, with a 2-second timeout on each read. If that fails, or `vendor/` is read-only, the package falls back to PHP and doesn't try again until the package version changes. `QRCODE_DOWNLOAD=0`, `'download' => false` in `config/qrcode.php` or `Config::use(Config::current()->with(download: false))` turns that off, and it stays off while Composer installs, updates or dumps the autoloader. A library that reports another version, or lacks a function, is downloaded again.
-
-To download at install time instead, require the optional Composer plugin:
-
-```sh
-composer config allow-plugins.defectivecode/qrcode-installer true
-composer require defectivecode/qrcode-installer
-```
-
-Or add the platforms you deploy to as `post-autoload-dump` scripts, after the ones your app already runs there. They run after every `install`, `update` and `dump-autoload`:
+To pull it, add the following to your app's `composer.json`. The library is downloaded after you run `install`, `update` or `dump-autoload`. If your app already has `post-autoload-dump` scripts, add this one after them:
 
 ```json
 {
     "scripts": {
-        "post-autoload-dump": [
-            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-            "@php artisan package:discover --ansi",
-            "DefectiveCode\\QrCode\\Shared\\Native\\Binary::linux-x64-musl"
-        ]
+        "post-autoload-dump": ["DefectiveCode\\QrCode\\Shared\\Native\\PullBinary::all"]
     }
 }
 ```
 
-| Operating system | Architecture | Script                                                        |
-| ---------------- | ------------ | ------------------------------------------------------------- |
-| All              | All          | `DefectiveCode\QrCode\Shared\Native\Binary::all`              |
-| Current host     | Current host | `DefectiveCode\QrCode\Shared\Native\Binary::current`          |
-| macOS            | arm64        | `DefectiveCode\QrCode\Shared\Native\Binary::darwin-arm64`     |
-| macOS            | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::darwin-x64`       |
-| Linux (glibc)    | arm64        | `DefectiveCode\QrCode\Shared\Native\Binary::linux-arm64`      |
-| Linux (glibc)    | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::linux-x64`        |
-| Linux (musl)     | arm64        | `DefectiveCode\QrCode\Shared\Native\Binary::linux-arm64-musl` |
-| Linux (musl)     | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::linux-x64-musl`   |
-| Windows          | x64          | `DefectiveCode\QrCode\Shared\Native\Binary::windows-x64`      |
+The library is saved in the `bin/` directory of this package, and only after it matches the SHA-256 pinned in the package for its version. Make sure the libraries for both your local and production environments are pulled.
 
-In Laravel, `php artisan qrcode:download` takes the same names, `current` by default, for images whose `vendor/` is read-only at runtime. It uses `downloadUrl` with a 30-second timeout, and a failed download throws `BinaryUnavailable`. The plugin and the scripts always use the default CDN with a 30-second timeout.
+By default, `all` pulls every library we ship. We recommend scoping this down to the operating systems and architectures you need to save on bandwidth and install times:
+
+| Operating system | Architecture | Composer script                                                   |
+| ---------------- | ------------ | ----------------------------------------------------------------- |
+| All              | All          | `DefectiveCode\QrCode\Shared\Native\PullBinary::all`              |
+| Darwin (macOS)   | arm64        | `DefectiveCode\QrCode\Shared\Native\PullBinary::darwin-arm64`     |
+| Darwin (macOS)   | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::darwin-x64`       |
+| Linux (glibc)    | arm64        | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-arm64`      |
+| Linux (glibc)    | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-x64`        |
+| Linux (musl)     | arm64        | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-arm64-musl` |
+| Linux (musl)     | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-x64-musl`   |
+| Windows          | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::windows-x64`      |
 
 The native library links zxing-cpp (Apache-2.0), the zint and libzueci libraries it bundles (BSD-3-Clause), and the Rust image decoders and their dependencies. Their notices are in [NOTICE](https://github.com/DefectiveCode/qrcode/blob/main/NOTICE).
 
@@ -138,7 +126,7 @@ opcache.preload=/var/www/app/vendor/defectivecode/qrcode/preload.php
 opcache.preload_user=www-data
 ```
 
-Restart PHP-FPM after every update of the package, so the preloaded library matches the new version. Download the library with the plugin, a script or `qrcode:download` before PHP-FPM starts: if it is missing, preloading skips it and every request uses PHP until the next restart. A preloaded library is used as is: `QRCODE_NATIVE_LIBRARY` is read when PHP-FPM starts, and the `library` and `download` settings, the first-use download and the version check don't apply to it.
+Restart PHP-FPM after every update of the package, so the preloaded library matches the new version. Pull the library with the Composer script before PHP-FPM starts: if it is missing, preloading skips it and every request uses PHP until the next restart. A preloaded library is used as is: `QRCODE_NATIVE_LIBRARY` is read when PHP-FPM starts, and the `library` setting and the version check don't apply to it.
 
 ## Other platforms
 
@@ -156,21 +144,18 @@ use DefectiveCode\QrCode\Encoder\EncoderDriver;
 Config::use(Config::current()->with(encoder: EncoderDriver::Php, optimizeFor: Optimize::Speed, metadata: false));
 ```
 
-| Setting             | Environment variable    | Default                      | Controls                                                                                                                                                               |
-| ------------------- | ----------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `encoder`           | `QRCODE_ENCODER`        | `EncoderDriver::Auto`        | `auto` uses the native encoder when FFI can load it, else PHP; `php` forces PHP; `native` never downloads the library and throws `NativeLibraryUnavailable` without it |
-| `decoder`           | `QRCODE_DECODER`        | `DecoderDriver::Auto`        | the same choice for the [reader](#reading-codes)                                                                                                                       |
-| `optimizeFor`       | `QRCODE_OPTIMIZE_FOR`   | `Optimize::Size`             | `size` searches for the smallest encoding; `speed` skips the search, see [Encoding](#encoding)                                                                         |
-| `metadata`          | `QRCODE_METADATA`       | `true`                       | the [generator tag](#metadata) in every file                                                                                                                           |
-| `typeLogos`         | —                       | `true`                       | [brand logos](#brand-logos) on payment types                                                                                                                           |
-| `typeLogoOverrides` | —                       | `[]`                         | a brand logo per type: `false`, an absolute file path or a `Logo`                                                                                                      |
-| `dataTypes`         | —                       | `DataTypes::TYPES`           | data type names, see [Custom data types, modules and eyes](#custom-data-types-modules-and-eyes)                                                                        |
-| `modules`           | —                       | `Modules::BUILT_IN`          | module shape names                                                                                                                                                     |
-| `eyes`              | —                       | `Eyes::BUILT_IN`             | eye shape names                                                                                                                                                        |
-| `library`           | `QRCODE_NATIVE_LIBRARY` | `null`                       | the path of the [native library](#native-library); a build in `native/target/release/` wins over `bin/`                                                                |
-| `download`          | `QRCODE_DOWNLOAD`       | `true`, off in Composer runs | the first-use download of the native library                                                                                                                           |
-| `downloadUrl`       | —                       | the Defective Code CDN       | where the library is downloaded from                                                                                                                                   |
-| `downloadTimeout`   | —                       | `2`                          | the first-use download's timeout per read, in seconds                                                                                                                  |
+| Setting             | Environment variable    | Default               | Controls                                                                                                                                                |
+| ------------------- | ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `encoder`           | `QRCODE_ENCODER`        | `EncoderDriver::Auto` | `auto` uses the native encoder when FFI can load it, else PHP; `php` forces PHP; `native` throws `NativeLibraryUnavailable` when the library can't load |
+| `decoder`           | `QRCODE_DECODER`        | `DecoderDriver::Auto` | the same choice for the [reader](#reading-codes)                                                                                                        |
+| `optimizeFor`       | `QRCODE_OPTIMIZE_FOR`   | `Optimize::Size`      | `size` searches for the smallest encoding; `speed` skips the search, see [Encoding](#encoding)                                                          |
+| `metadata`          | `QRCODE_METADATA`       | `true`                | the [generator tag](#metadata) in every file                                                                                                            |
+| `typeLogos`         | —                       | `true`                | [brand logos](#brand-logos) on payment types                                                                                                            |
+| `typeLogoOverrides` | —                       | `[]`                  | a brand logo per type: `false`, an absolute file path or a `Logo`                                                                                       |
+| `dataTypes`         | —                       | `DataTypes::TYPES`    | data type names, see [Custom data types, modules and eyes](#custom-data-types-modules-and-eyes)                                                         |
+| `modules`           | —                       | `Modules::BUILT_IN`   | module shape names                                                                                                                                      |
+| `eyes`              | —                       | `Eyes::BUILT_IN`      | eye shape names                                                                                                                                         |
+| `library`           | `QRCODE_NATIVE_LIBRARY` | `null`                | the path of the [native library](#native-library); a build in `native/target/release/` wins over `bin/`                                                 |
 
 Environment values are read in any case. An unset or empty variable means the default, and any other unknown value throws `ValueError`.
 
@@ -1135,7 +1120,7 @@ The reader is tested against the zxing-cpp sample images, every module shape and
 
 ## Choosing a reader
 
-`QRCODE_DECODER`, read into `Config::current()->decoder`, selects the reader: `auto` (default) uses the native library when FFI can load it and falls back to the PHP reader, `php` forces the PHP reader, and `native` throws `NativeLibraryUnavailable` when the library can't load. A library without the reader counts as unavailable and is downloaded again.
+`QRCODE_DECODER`, read into `Config::current()->decoder`, selects the reader: `auto` (default) uses the native library when FFI can load it and falls back to the PHP reader, `php` forces the PHP reader, and `native` throws `NativeLibraryUnavailable` when the library can't load. A library without the reader counts as unavailable.
 
 ## Reading input
 
@@ -1200,6 +1185,6 @@ magick qrcode.png -background white -gravity south -splice 0x80 -font DejaVu-San
 - **Images are untrusted input.** Image paints, raster logos, `merge()` and `read()` share one loader. Raster formats only, with vector and script formats refused, dimensions checked before decoding (2,048 px for logos and paints, 8,192 px for reading), a 16 MiB byte cap and local files only, apart from `merge()` URLs. See [Image input](#image-input).
 - **Remote logos.** `merge()` URLs must be `http` or `https`. Every address the host resolves to must be public, so private, loopback, link-local and reserved addresses are refused. Redirects aren't followed, and the fetch has a 5-second deadline, the 16 MiB cap and the local-file image checks.
 - **Payloads are validated and escaped.** EPC, Swiss QR-bill, crypto, UPI and EMVCo fields are checked before encoding, Calendar text is escaped per RFC 5545, and Wi-Fi, e-mail and SMS fields are escaped.
-- **Native binaries are pinned.** Every download of the native library, by the plugin, a script, `qrcode:download` or the first use, is checked against the SHA-256 pinned in the package for its version.
+- **Native binaries are pinned.** Every download of the native library by the Composer script is checked against the SHA-256 pinned in the package for its version.
 - **Old documentation.** The original simple-qrcode documentation domain is no longer controlled by its authors, so don't follow old links to it. This site and the [GitHub repository](https://github.com/DefectiveCode/qrcode) are the only sources.
 - **Reporting.** See the [security policy](https://github.com/DefectiveCode/qrcode/blob/main/SECURITY.md) to report a vulnerability.

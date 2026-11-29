@@ -24,7 +24,7 @@ class Library
 
     public static function load(): ?FFI
     {
-        return static::scoped() ?? static::attempt() ?? (static::fetch(Config::current()) ? static::attempt() : null);
+        return static::scoped() ?? static::attempt();
     }
 
     public static function preload(): FFI
@@ -75,20 +75,9 @@ class Library
         return $platform === null || static::path() !== static::binary()->path($platform) || $ffi->qr_version() === static::binary()->version();
     }
 
-    protected static function fetch(Config $config): bool
+    protected static function binary(): PullBinary
     {
-        $platform = Platform::current();
-
-        if ($platform === null || ! $config->download || $config->library !== null || ! static::enabled() || is_file(static::built())) {
-            return false;
-        }
-
-        return static::binary()->once($platform);
-    }
-
-    protected static function binary(): Binary
-    {
-        return new Binary(url: Config::current()->downloadUrl, timeout: Config::current()->downloadTimeout);
+        return new PullBinary;
     }
 
     protected static function built(): string

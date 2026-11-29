@@ -48,17 +48,9 @@ class QrCodeServiceProviderTest extends TestCase
     }
 
     #[WithConfig('qrcode.library', '/opt/libqrcode.so', defer: false)]
-    #[WithConfig('qrcode.download', false, defer: false)]
-    #[WithConfig('qrcode.downloadUrl', 'https://mirror.example.com/qrcode/', defer: false)]
-    #[WithConfig('qrcode.downloadTimeout', 5, defer: false)]
-    public function testItMapsTheNativeLibrarySettingsOntoTheCoreConfig(): void
+    public function testItMapsTheNativeLibraryPathOntoTheCoreConfig(): void
     {
-        $this->assertSame(['/opt/libqrcode.so', false, 'https://mirror.example.com/qrcode/', 5], [Config::current()->library, Config::current()->download, Config::current()->downloadUrl, Config::current()->downloadTimeout]);
-    }
-
-    public function testItRegistersTheDownloadCommand(): void
-    {
-        $this->assertArrayHasKey('qrcode:download', Artisan::all());
+        $this->assertSame('/opt/libqrcode.so', Config::current()->library);
     }
 
     public function testTheConfigFileRejectsAFalsyButUnknownSetting(): void

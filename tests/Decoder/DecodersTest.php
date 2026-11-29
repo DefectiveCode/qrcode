@@ -21,7 +21,7 @@ class DecodersTest extends TestCase
     #[DataProvider('unavailable')]
     public function testItThrowsWhenTheNativeDecoderIsForcedAndTheLibraryCannotBeUsed(string $library): void
     {
-        Config::use(Config::current()->with(decoder: DecoderDriver::Native, library: $library, download: false));
+        Config::use(Config::current()->with(decoder: DecoderDriver::Native, library: $library));
 
         $this->expectException(NativeLibraryUnavailable::class);
         $this->expectExceptionMessage("The native QR code library at [{$library}] cannot be loaded over FFI.");
@@ -43,7 +43,7 @@ class DecodersTest extends TestCase
     #[DataProvider('unavailable')]
     public function testItFallsBackToThePhpReaderWhenTheLibraryCannotBeUsed(string $library): void
     {
-        Config::use(Config::current()->with(library: $library, download: false));
+        Config::use(Config::current()->with(library: $library));
 
         $this->assertInstanceOf(PhpDecoder::class, Decoders::make());
     }
@@ -57,7 +57,7 @@ class DecodersTest extends TestCase
 
     public function testItLeavesTheEncoderOnItsPhpFallbackWhenTheLibraryCannotLoad(): void
     {
-        Config::use(Config::current()->with(library: __FILE__, download: false));
+        Config::use(Config::current()->with(library: __FILE__));
 
         $this->assertInstanceOf(PhpEncoder::class, Encoders::make());
     }
