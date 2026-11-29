@@ -14,17 +14,17 @@ readonly class ModuleGrid
 
     protected string $modules;
 
-    protected function __construct(Matrix $matrix)
+    protected function __construct(Matrix $matrix, ?Knockout $knockout)
     {
         $this->size = $matrix->size;
         $this->modules = collect(range(0, $this->size ** 2 - 1))
-            ->map(fn (int $index) => $this->visible($matrix, $index % $this->size, intdiv($index, $this->size)) ? '1' : '0')
+            ->map(fn (int $index) => $this->visible($matrix, $knockout, $index % $this->size, intdiv($index, $this->size)) ? '1' : '0')
             ->implode('');
     }
 
-    public static function withoutFinders(Matrix $matrix): self
+    public static function withoutFinders(Matrix $matrix, ?Knockout $knockout = null): self
     {
-        return new self($matrix);
+        return new self($matrix, $knockout);
     }
 
     public function isDark(int $x, int $y): bool
@@ -72,9 +72,9 @@ readonly class ModuleGrid
         );
     }
 
-    protected function visible(Matrix $matrix, int $x, int $y): bool
+    protected function visible(Matrix $matrix, ?Knockout $knockout, int $x, int $y): bool
     {
-        return $matrix->isDark($x, $y) && $matrix->type($x, $y) !== ModuleType::Finder;
+        return $matrix->isDark($x, $y) && $matrix->type($x, $y) !== ModuleType::Finder && ! $knockout?->covers($x, $y);
     }
 
     /**

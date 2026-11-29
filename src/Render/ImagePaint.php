@@ -18,12 +18,6 @@ readonly class ImagePaint implements Paint
 
     public const int GAP = 90;
 
-    protected const int LIMIT = 2048;
-
-    protected const int BYTES = 16 * 1024 * 1024;
-
-    protected const int TRANSPARENT = 0x7F000000;
-
     public string $png;
 
     public function __construct(
@@ -39,29 +33,17 @@ readonly class ImagePaint implements Paint
     ) {
         self::guard($contrast, $scale, $x, $y);
 
-        $this->png = self::png(self::placed(self::fitted(self::decode($image), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
+        $this->png = Bitmap::png(self::placed(self::fitted(Bitmap::decode($image), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
     }
 
     public static function fromPath(string $path, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
-        if (str_contains($path, '://') || ! is_file($path) || ! is_readable($path) || filesize($path) > self::BYTES) {
-            throw InvalidImage::unreadable();
-        }
-
-        return self::fromBytes(file_get_contents($path, length: self::BYTES) ?: throw InvalidImage::unreadable(), $style, $fit, $contrast, $tint, $scale, $x, $y);
+        return self::fromBytes(Bitmap::read($path), $style, $fit, $contrast, $tint, $scale, $x, $y);
     }
 
     public static function fromBytes(string $bytes, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
         return new self($bytes, $style, $fit, $contrast, $tint, scale: $scale, x: $x, y: $y);
-    }
-
-    public static function png(GdImage $image): string
-    {
-        ob_start();
-        imagepng($image);
-
-        return (string) ob_get_clean();
     }
 
     /**
@@ -79,7 +61,7 @@ readonly class ImagePaint implements Paint
     {
         self::guard($data['contrast'], $data['scale'], $data['x'], $data['y']);
 
-        $texture = self::decode($data['png']);
+        $texture = Bitmap::decode($data['png']);
 
         if (imagesx($texture) !== self::SIZE || imagesy($texture) !== self::SIZE) {
             throw InvalidImage::unreadable();
@@ -106,7 +88,7 @@ readonly class ImagePaint implements Paint
      */
     public function texture(Color $background, int $modules): GdImage
     {
-        $image = self::decode($this->png);
+        $image = Bitmap::decode($this->png);
 
         return $this->style === ImageStyle::Mosaic
             ? $this->blocks($this->clamp($this->average($image, $modules), $background), $modules * self::BLOCK)
@@ -128,24 +110,6 @@ readonly class ImagePaint implements Paint
         }
     }
 
-    protected static function decode(string $bytes): GdImage
-    {
-        $allowed = collect(["\x89PNG\r\n\x1a\n", "\xFF\xD8\xFF", 'GIF87a', 'GIF89a'])->contains(fn (string $magic) => str_starts_with($bytes, $magic))
-            || (str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP');
-
-        if (! $allowed) {
-            throw InvalidImage::format();
-        }
-
-        [$width, $height] = getimagesizefromstring($bytes) ?: throw InvalidImage::unreadable();
-
-        if (! ($width >= 1 && $width <= self::LIMIT && $height >= 1 && $height <= self::LIMIT)) {
-            throw InvalidImage::size($width, $height, self::LIMIT);
-        }
-
-        return @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable();
-    }
-
     /**
      * @param  int<1, max>  $size
      */
@@ -156,7 +120,7 @@ readonly class ImagePaint implements Paint
         $side = min($width, $height);
         $containedWidth = (int) round($width * $size / max($width, $height));
         $containedHeight = (int) round($height * $size / max($width, $height));
-        $fitted = self::canvas($size);
+        $fitted = Bitmap::canvas($size);
 
         [$x, $y, $fittedWidth, $fittedHeight, $sourceX, $sourceY, $sourceWidth, $sourceHeight] = match ($fit) {
             Fit::Cover => [0, 0, $size, $size, intdiv($width - $side, 2), intdiv($height - $side, 2), $side, $side],
@@ -172,7 +136,7 @@ readonly class ImagePaint implements Paint
     protected static function placed(GdImage $image, float $x, float $y): GdImage
     {
         $side = imagesx($image);
-        $placed = self::canvas(self::SIZE);
+        $placed = Bitmap::canvas(self::SIZE);
 
         imagecopy($placed, $image, (int) round($x * self::SIZE - $side / 2), (int) round($y * self::SIZE - $side / 2), 0, 0, $side, $side);
 
@@ -180,25 +144,11 @@ readonly class ImagePaint implements Paint
     }
 
     /**
-     * @param  int<1, max>  $size
-     */
-    protected static function canvas(int $size): GdImage
-    {
-        $canvas = imagecreatetruecolor($size, $size);
-
-        imagealphablending($canvas, false);
-        imagesavealpha($canvas, true);
-        imagefilledrectangle($canvas, 0, 0, $size - 1, $size - 1, self::TRANSPARENT);
-
-        return $canvas;
-    }
-
-    /**
      * @param  int<1, max>  $modules
      */
     protected function average(GdImage $image, int $modules): GdImage
     {
-        $grid = self::canvas($modules);
+        $grid = Bitmap::canvas($modules);
 
         imagecopyresampled($grid, $image, 0, 0, 0, 0, $modules, $modules, imagesx($image), imagesy($image));
 
@@ -210,7 +160,7 @@ readonly class ImagePaint implements Paint
      */
     protected function blocks(GdImage $image, int $size): GdImage
     {
-        $blocks = self::canvas($size);
+        $blocks = Bitmap::canvas($size);
 
         imagecopyresized($blocks, $image, 0, 0, 0, 0, $size, $size, imagesx($image), imagesy($image));
 
@@ -221,7 +171,7 @@ readonly class ImagePaint implements Paint
     {
         [$ceiling, $luma] = $this->bounds($background);
         $size = imagesx($image);
-        $clamped = self::canvas($size);
+        $clamped = Bitmap::canvas($size);
 
         collect(range(0, $size * $size - 1))->each(function (int $index) use ($image, $clamped, $size, $ceiling, $luma): void {
             $texel = $this->texel($image, $index % $size, intdiv($index, $size));

@@ -10,6 +10,7 @@ use ImagickPixel;
 use ImagickException;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Render\Line;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Move;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
@@ -17,6 +18,7 @@ use DefectiveCode\QrCode\Render\Curve;
 use DefectiveCode\QrCode\Render\Layer;
 use DefectiveCode\QrCode\Render\Paint;
 use DefectiveCode\QrCode\Render\Space;
+use DefectiveCode\QrCode\Render\Bitmap;
 use DefectiveCode\QrCode\Render\Canvas;
 use DefectiveCode\QrCode\Render\Format;
 use DefectiveCode\QrCode\Render\Gradient;
@@ -226,13 +228,14 @@ class ImagickBackend implements Backend
         [$left, $top, $right, $bottom] = $bounds;
         $paint = $layer->paint;
 
-        if (! $paint instanceof Gradient && ! $paint instanceof ImagePaint) {
+        if (! $paint instanceof Gradient && ! $paint instanceof ImagePaint && ! $paint instanceof Logo) {
             return $mask;
         }
 
         [$x, $y, $size] = $canvas->symbol($scale);
         $fill = match (true) {
             $paint instanceof ImagePaint => $this->region($textures[serialize($paint)], $right - $left, $bottom - $top, $x - $left, $y - $top),
+            $paint instanceof Logo => $this->logo($paint, $layer->path->box($scale), $bounds),
             $paint->space === Space::Symbol => $this->gradient($paint, $right - $left, $bottom - $top, [$x - $left, $y - $top, $size, $size]),
             default => $this->tiles($layer->path, $paint, $scale, $bounds),
         };
@@ -247,10 +250,26 @@ class ImagickBackend implements Backend
         $size = $canvas->symbol($scale)[2];
         $image = new Imagick;
 
-        $image->readImageBlob(ImagePaint::png($paint->texture($canvas->background, $canvas->modules())));
+        $image->readImageBlob(Bitmap::png($paint->texture($canvas->background, $canvas->modules())));
         $image->resizeImage($size, $size, $paint->style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
 
         return $image;
+    }
+
+    /**
+     * @param  array{int, int, int, int}  $box
+     * @param  array{int, int, int, int}  $bounds
+     */
+    protected function logo(Logo $logo, array $box, array $bounds): Imagick
+    {
+        [$x, $y, $width, $height] = $box;
+        [$left, $top, $right, $bottom] = $bounds;
+        $image = new Imagick;
+
+        $image->readImageBlob(Bitmap::png($logo->raster()));
+        $image->resizeImage($width, $height, Imagick::FILTER_TRIANGLE, 1);
+
+        return $this->region($image, $right - $left, $bottom - $top, $x - $left, $y - $top);
     }
 
     protected function region(Imagick $texture, int $width, int $height, int $x, int $y): Imagick
@@ -365,7 +384,7 @@ class ImagickBackend implements Backend
     {
         return match (true) {
             $paint instanceof Color => new ImagickPixel(sprintf('rgba(%d, %d, %d, %F)', $paint->red, $paint->green, $paint->blue, $paint->alpha / 255)),
-            $paint instanceof Gradient, $paint instanceof ImagePaint => new ImagickPixel('white'),
+            $paint instanceof Gradient, $paint instanceof ImagePaint, $paint instanceof Logo => new ImagickPixel('white'),
             default => throw UnsupportedPaint::for($paint),
         };
     }

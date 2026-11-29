@@ -7,6 +7,7 @@ namespace DefectiveCode\QrCode\Tests\Render\Backend;
 use Imagick;
 use DefectiveCode\QrCode\Render\Eye;
 use DefectiveCode\QrCode\Render\Fill;
+use DefectiveCode\QrCode\Render\Logo;
 use DefectiveCode\QrCode\Render\Path;
 use DefectiveCode\QrCode\Render\Color;
 use DefectiveCode\QrCode\Render\Layer;
@@ -148,6 +149,18 @@ class ImagickBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new ImagickBackend, $matrix, new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo'), $style, tint: $tint)))));
+    }
+
+    /**
+     * @param  list<array{int, int, array{int, int, int}}>  $expected
+     */
+    #[Group('imagick')]
+    #[DataProviderExternal(GdBackendTest::class, 'logos')]
+    public function testItStretchesALogoIntoItsBoxOverTheBackground(Logo $logo, array $expected): void
+    {
+        $image = Raster::image((new ImagickBackend)->draw(new Canvas(210, 21, Color::white(), [new Layer((new Path)->rectangle(8, 8, 5, 5), $logo)]), new Png));
+
+        $this->assertEqualsWithDelta(array_column($expected, 2), array_map(fn (array $point) => Raster::rgb($image, $point[0], $point[1]), $expected), 3);
     }
 
     #[Group('imagick')]

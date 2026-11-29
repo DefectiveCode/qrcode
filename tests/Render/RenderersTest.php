@@ -67,7 +67,7 @@ class RenderersTest extends TestCase
         {
             public static bool $vips = true;
 
-            protected static function vipsLoads(): bool
+            public static function vipsLoads(): bool
             {
                 return self::$vips;
             }
@@ -123,7 +123,7 @@ class RenderersTest extends TestCase
     {
         $renderers = new class extends Renderers
         {
-            protected static function vipsLoads(): bool
+            public static function vipsLoads(): bool
             {
                 return false;
             }
@@ -141,7 +141,7 @@ class RenderersTest extends TestCase
     {
         $renderers = new class extends Renderers
         {
-            protected static function vipsLoads(): bool
+            public static function vipsLoads(): bool
             {
                 return false;
             }
