@@ -13,8 +13,9 @@ jobs:
       matrix:
         php: ['8.5']
         dependency-flags: ['--prefer-lowest --prefer-stable', '--prefer-stable']
+        laravel: ['12', '13']
 
-    name: P${{ matrix.php }} - ${{ matrix.dependency-flags }}
+    name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.dependency-flags }}
 
     steps:
       - name: Checkout code
@@ -50,6 +51,12 @@ jobs:
       - name: Validate composer.json
         run: composer validate --strict
 
+      - name: Pin Laravel 12
+        if: matrix.laravel == '12'
+        run: |
+          composer require --no-update --no-interaction "illuminate/collections:^12.0"
+          composer require --dev --no-update --no-interaction "orchestra/testbench:^10.0" "phpunit/phpunit:^12.5"
+
       - name: Install dependencies
         run: composer update ${{ matrix.dependency-flags }} --prefer-dist --no-interaction --no-progress
 
@@ -59,15 +66,16 @@ jobs:
           composer capabilities
           grep -i eps /etc/ImageMagick-6/policy.xml || true
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: native
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native
 
       - name: Build native library
-        run: cargo build --release
+        run: cargo build --release --locked
         working-directory: native
 
       - name: Cache the real-world decoder corpus

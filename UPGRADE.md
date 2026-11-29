@@ -10,7 +10,7 @@ composer require defectivecode/qrcode
 ```
 
 - PHP 8.5 or newer (4.x ran on 7.2), with `ext-curl`, `ext-iconv` and `ext-mbstring`.
-- `illuminate/collections` 13, so a Laravel app needs Laravel 13 or newer.
+- `illuminate/collections` 12 or 13, so a Laravel app needs Laravel 12 or newer.
 - `bacon/bacon-qr-code` and `ext-gd` are no longer required.
 - PNG no longer needs Imagick: the package uses libvips, then Imagick, then GD, whichever is installed first.
 

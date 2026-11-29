@@ -69,7 +69,7 @@ The package has no `SimpleSoftwareIO` class aliases, so every import has to chan
 composer require defectivecode/qrcode
 ```
 
-The package needs PHP 8.5 or newer with `ext-curl`, `ext-iconv` and `ext-mbstring`, and `illuminate/collections` 13, so a Laravel app needs Laravel 13 or newer. Everything else is optional:
+The package needs PHP 8.5 or newer with `ext-curl`, `ext-iconv` and `ext-mbstring`, and `illuminate/collections` 12 or 13, so a Laravel app needs Laravel 12 or newer. Everything else is optional:
 
 | Extension or library           | Adds                                                                                                              |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |

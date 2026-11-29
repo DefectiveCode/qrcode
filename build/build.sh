@@ -18,7 +18,7 @@ build_macos() {
     do
         target="${pair%%:*}"
         echo "Building: $target -> qrcode-${pair##*:}.dylib"
-        (cd native && rustup target add "$target" && QRCODE_VERSION="$VERSION" cargo build --release --target "$target")
+        (cd native && rustup target add "$target" && QRCODE_VERSION="$VERSION" cargo build --release --locked --target "$target")
         cp native/target/"$target"/release/libqrcode.dylib bin/qrcode-"${pair##*:}".dylib
     done
 }
@@ -32,7 +32,7 @@ build_linux() {
         target="${pair%%:*}"
         echo "Building: $target -> qrcode-${pair##*:}.so"
         docker run --rm -e QRCODE_VERSION="$VERSION" -v "$(pwd)":/io -w /io/native qrcode-zigbuild \
-            sh -c "rustup target add ${target%.2.17} && cargo zigbuild --release --target $target"
+            sh -c "rustup target add ${target%.2.17} && cargo zigbuild --release --locked --target $target"
         cp native/target/"${target%.2.17}"/release/libqrcode.so bin/qrcode-"${pair##*:}".so
     done
 }
@@ -40,7 +40,7 @@ build_linux() {
 build_windows() {
     echo "Building the Windows library via Docker..."
     docker run --rm -e QRCODE_VERSION="$VERSION" -v "$(pwd)":/io -w /io/native messense/cargo-xwin \
-        sh -c "rustup target add x86_64-pc-windows-msvc && cargo xwin build --release --target x86_64-pc-windows-msvc"
+        sh -c "rustup target add x86_64-pc-windows-msvc && cargo xwin build --release --locked --target x86_64-pc-windows-msvc"
     cp native/target/x86_64-pc-windows-msvc/release/qrcode.dll bin/qrcode-windows-x64.dll
 }
 

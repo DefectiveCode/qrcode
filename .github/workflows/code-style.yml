@@ -31,8 +31,9 @@ jobs:
         env:
           fail-fast: true
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: native
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -43,11 +44,17 @@ jobs:
         working-directory: native
 
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: native
 
       - name: Cargo test
-        run: cargo test
+        run: cargo test --locked
+        working-directory: native
+
+      - name: Header matches the Rust ABI
+        run: |
+          cargo install cbindgen --version 0.29.2 --locked
+          cbindgen --verify --output qrcode.h
         working-directory: native
 
       - name: Install PHP dependencies
