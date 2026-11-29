@@ -192,7 +192,7 @@ class GdBackendTest extends TestCase
 
     public function testItWritesLosslessWebPByDefault(): void
     {
-        $this->assertSame(Raster::pixels(Raster::image($this->draw(self::canvas(100), new Png))), Raster::pixels(Raster::image($this->draw(self::canvas(100), new WebP))));
+        $this->assertSame(0, Raster::difference(Raster::image($this->draw(self::canvas(100), new Png)), Raster::image($this->draw(self::canvas(100), new WebP))));
     }
 
     public function testItKeepsAWhiteGifBackgroundUntinted(): void
