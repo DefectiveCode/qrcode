@@ -34,7 +34,9 @@
     "phpunit/phpunit": "^13.3.6",
     "laravel/pint": "^1.32.1",
     "phpstan/phpstan": "^2.2.16",
-    "jcupitt/vips": "^2.6"
+    "jcupitt/vips": "^2.6",
+    "symfony/http-client": "^7.4|^8.0",
+    "symfony/http-foundation": "^7.4|^8.0"
   },
   "conflict": {
     "lib-imagick-imagemagick": "<7"
@@ -46,6 +48,8 @@
     "ext-dom": "Normalises SVG logos.",
     "ext-simplexml": "Reads the size of SVG logos.",
     "illuminate/support": "Allows for use within Laravel.",
+    "symfony/http-client": "Needed to merge() a logo from a URL, together with symfony/http-foundation.",
+    "symfony/http-foundation": "Needed with symfony/http-client to merge() a logo from a URL.",
     "jcupitt/vips": "Optional, fastest engine for PNG, JPEG, GIF, WebP and TIFF, plus AVIF with a libheif AV1 encoder plugin; needs ffi.enable=1 and libvips."
   },
   "extra": {

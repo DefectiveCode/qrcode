@@ -143,7 +143,7 @@ class Detector
     {
         $transform = self::outline($image, $topLeft, $topRight, $bottomLeft, 21, ($topLeft->distance($topRight) + $topLeft->distance($bottomLeft)) / 28);
 
-        return $transform === null ? null : new Detection(Sampler::grid($image, $transform, 21), self::corners($transform, $image->scale, 21));
+        return $transform === null ? null : new Detection(Sampler::grid($image, $transform, 21), self::corners($transform, $image, 21));
     }
 
     protected static function probe(BitImage $image, Perspective $transform, int $size): Grid
@@ -203,13 +203,13 @@ class Detector
 
         return new Detection(
             $size < 45 ? Sampler::grid($image, $transform, $size) : self::refined($image, $transform, $size, $module),
-            self::corners($transform, $image->scale, $size),
+            self::corners($transform, $image, $size),
         );
     }
 
-    protected static function corners(Perspective $transform, float $scale, int $size): Corners
+    protected static function corners(Perspective $transform, BitImage $image, int $size): Corners
     {
-        return new Corners(...array_map(fn (array $point) => self::point($transform, $scale, ...$point), Perspective::box(0, 0, $size, $size)));
+        return new Corners(...array_map(fn (array $point) => self::point($transform, $image, ...$point), Perspective::box(0, 0, $size, $size)));
     }
 
     protected static function transform(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft, int $size): Perspective
@@ -364,10 +364,10 @@ class Detector
         };
     }
 
-    protected static function point(Perspective $transform, float $scale, float $x, float $y): Point
+    protected static function point(Perspective $transform, BitImage $image, float $x, float $y): Point
     {
         [$mappedX, $mappedY] = $transform->map($x, $y);
 
-        return new Point((int) round($mappedX * $scale), (int) round($mappedY * $scale));
+        return new Point((int) round($mappedX * $image->scale), (int) round($mappedY * $image->scaleY));
     }
 }

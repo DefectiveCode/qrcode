@@ -8,9 +8,13 @@ use InvalidArgumentException;
 
 class InvalidImage extends InvalidArgumentException
 {
+    public const int FORMAT = 1;
+
+    public const int MEMORY = 2;
+
     public static function format(): self
     {
-        return new self('The image must be a raster image that an installed image engine can read.');
+        return new self('The image must be a raster image that an installed image engine can read.', self::FORMAT);
     }
 
     public static function size(int $width, int $height, int $maximum): self
@@ -20,7 +24,7 @@ class InvalidImage extends InvalidArgumentException
 
     public static function memory(int $width, int $height, int $needed, int $free): self
     {
-        return new self(sprintf('GD needs about %d MB to read this image (%d x %d) and memory_limit leaves %d MB; install Imagick or enable FFI, or raise memory_limit.', intdiv($needed, 1_048_576), $width, $height, intdiv(max(0, $free), 1_048_576)));
+        return new self(sprintf('Reading this image (%d x %d) needs about %d MB and memory_limit leaves %d MB; raise memory_limit.', $width, $height, intdiv($needed, 1_048_576), intdiv(max(0, $free), 1_048_576)), self::MEMORY);
     }
 
     public static function unreadable(): self
@@ -45,6 +49,11 @@ class InvalidImage extends InvalidArgumentException
 
     public static function remote(string $url): self
     {
-        return new self(sprintf('The image URL must be http or https on a public address and answer 2xx with at most 16 MiB, without redirects (%s).', $url));
+        return new self(sprintf('The image URL must be http or https on a public address and answer 2xx with at most 16 MiB within 5 seconds (host: %s).', parse_url($url, PHP_URL_HOST) ?: 'none'));
+    }
+
+    public static function client(): self
+    {
+        return new self('Merging a URL needs Symfony HttpClient: composer require symfony/http-client symfony/http-foundation.');
     }
 }

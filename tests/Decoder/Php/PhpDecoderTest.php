@@ -96,6 +96,15 @@ class PhpDecoderTest extends TestCase
         $this->assertSame([self::TEXT, 'inner'], (new PhpDecoder)->readAll(self::framed(740, 740, [[0, 0, self::TEXT, 740], [320, 320, 'inner', 100]]))->pluck('text')->sort()->values()->all());
     }
 
+    public function testItPlacesCornersOnBothAxesOfANarrowPortrait(): void
+    {
+        $code = (new PhpDecoder)->read(self::framed(257, 8192, [[3, 7900, 'tall', 250]]));
+        $expected = [[23, 7920], [233, 7920], [233, 8130], [23, 8130]];
+
+        $this->assertSame('tall', $code->text);
+        $this->assertLessThanOrEqual(4, max(0, ...array_map(fn (Point $point, array $corner) => max(abs($point->x - $corner[0]), abs($point->y - $corner[1])), self::points($code), $expected)));
+    }
+
     public function testItThrowsWhenTheFrameHoldsNoCode(): void
     {
         $this->expectException(CodeNotFound::class);
@@ -107,6 +116,20 @@ class PhpDecoderTest extends TestCase
     public function testItReturnsAnEmptyCollectionWhenTheFrameHoldsNoCode(): void
     {
         $this->assertTrue((new PhpDecoder)->readAll(self::blank())->isEmpty());
+    }
+
+    public function testItSkipsALaterResolutionThatDoesNotFitInMemory(): void
+    {
+        $image = self::framed(2560, 2560, []);
+        $limit = (string) ini_get('memory_limit');
+        gc_mem_caches();
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 32 * 1_048_576));
+
+        try {
+            $this->assertTrue((new PhpDecoder)->readAll($image)->isEmpty());
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
     }
 
     public function testItReturnsAnEmptyCollectionForAFrameTiledWithFinderPatterns(): void

@@ -11,12 +11,13 @@ use Jcupitt\Vips\Exception as VipsException;
 
 class Vips
 {
+    public static function loaded(): bool
+    {
+        return class_exists(Config::class) && Rescue::from(VipsException::class, fn () => Config::version() !== '', false);
+    }
+
     public static function available(): bool
     {
-        if (! class_exists(Config::class)) {
-            return false;
-        }
-
-        return Rescue::from(VipsException::class, fn () => Config::version() !== '' && Image::findLoadBuffer('<svg xmlns="http://www.w3.org/2000/svg"/>') === 'VipsForeignLoadSvgBuffer', false);
+        return static::loaded() && Rescue::from(VipsException::class, fn () => Image::findLoadBuffer('<svg xmlns="http://www.w3.org/2000/svg"/>') === 'VipsForeignLoadSvgBuffer', false);
     }
 }

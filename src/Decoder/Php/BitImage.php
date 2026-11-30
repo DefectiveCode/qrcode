@@ -6,7 +6,7 @@ namespace DefectiveCode\QrCode\Decoder\Php;
 
 readonly class BitImage
 {
-    public function __construct(public int $width, public int $height, public string $bits, public float $scale = 1.0) {}
+    public function __construct(public int $width, public int $height, public string $bits, public float $scale = 1.0, public float $scaleY = 1.0) {}
 
     public function row(int $y): string
     {
@@ -25,6 +25,6 @@ readonly class BitImage
 
     public function inverted(): self
     {
-        return new self($this->width, $this->height, strtr($this->bits, "\x00\x01", "\x01\x00"), $this->scale);
+        return new self($this->width, $this->height, strtr($this->bits, "\x00\x01", "\x01\x00"), $this->scale, $this->scaleY);
     }
 }

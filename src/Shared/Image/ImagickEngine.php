@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Shared\Image;
 
 use Imagick;
+use Throwable;
 use ImagickPixel;
 use ImagickException;
 use DefectiveCode\QrCode\Shared\Rescue;
-use DefectiveCode\QrCode\Exceptions\InvalidImage;
 
 class ImagickEngine extends Engine
 {
@@ -31,7 +31,7 @@ class ImagickEngine extends Engine
             $image->pingImageBlob($bytes);
 
             return [$image->getImageWidth(), $image->getImageHeight()];
-        }, fn () => throw InvalidImage::unreadable());
+        }, fn (Throwable $thrown) => throw $this->failure($thrown));
     }
 
     protected function decode(string $bytes): string
@@ -43,7 +43,7 @@ class ImagickEngine extends Engine
             $image->setImageFormat('PNG32');
 
             return $image->getImageBlob();
-        }, fn () => throw InvalidImage::unreadable());
+        }, fn (Throwable $thrown) => throw $this->failure($thrown));
     }
 
     protected function shrink(string $bytes, array $size, int $longSide): Luma
@@ -61,8 +61,8 @@ class ImagickEngine extends Engine
             $image->setImageDepth(8);
             $image->setImageFormat('GRAY');
 
-            return new Luma($width, $height, $image->getImageBlob(), $size[0] / $width);
-        }, fn () => throw InvalidImage::unreadable());
+            return new Luma($width, $height, $image->getImageBlob(), $size[0] / $width, $size[1] / $height);
+        }, fn (Throwable $thrown) => throw $this->failure($thrown));
     }
 
     protected function coder(string $bytes): Imagick

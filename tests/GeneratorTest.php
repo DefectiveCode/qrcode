@@ -217,7 +217,7 @@ class GeneratorTest extends TestCase
     public function testItFetchesAUrlMergeThroughRemoteImage(): void
     {
         $this->expectException(InvalidImage::class);
-        $this->expectExceptionMessage('(http://127.0.0.1/logo.png)');
+        $this->expectExceptionMessage('(host: 127.0.0.1)');
 
         (new Generator)->merge('http://127.0.0.1/logo.png', .3, true);
     }

@@ -13,17 +13,9 @@ class Bitmap
 
     public static function decode(string $bytes): GdImage
     {
-        if (! str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
-            throw InvalidImage::format();
-        }
-
-        [$width, $height] = getimagesizefromstring($bytes) ?: throw InvalidImage::unreadable();
-
-        if (! ($width >= 1 && $width <= Images::LIMIT && $height >= 1 && $height <= Images::LIMIT)) {
-            throw InvalidImage::size($width, $height, Images::LIMIT);
-        }
-
-        $image = @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable();
+        $image = RasterFormat::detect($bytes) === RasterFormat::Png
+            ? (new GdEngine)->bitmap($bytes, Images::LIMIT)
+            : throw InvalidImage::format();
 
         imagesavealpha($image, true);
 

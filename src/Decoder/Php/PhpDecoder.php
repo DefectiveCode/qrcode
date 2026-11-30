@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Decoder\Php;
 
 use Generator;
+use Throwable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
+use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Decoder\Decoder;
 use DefectiveCode\QrCode\Shared\Image\Luma;
 use DefectiveCode\QrCode\Decoder\DecodedCode;
 use DefectiveCode\QrCode\Shared\Image\Images;
 use DefectiveCode\QrCode\Exceptions\CodeNotFound;
+use DefectiveCode\QrCode\Exceptions\InvalidImage;
 
 class PhpDecoder implements Decoder
 {
@@ -49,9 +52,18 @@ class PhpDecoder implements Decoder
             $long = (int) round(max($first->width, $first->height) * $first->scale);
 
             foreach (collect(self::PASSES)->map(fn (int $side) => min($side, $long))->unique()->values() as $pass => $side) {
-                yield from $this->codes($pass === 0 ? $first : Images::luma($image, self::LIMIT, $side));
+                $luma = $pass === 0 ? $first : $this->retry($image, $side);
+
+                if ($luma !== null) {
+                    yield from $this->codes($luma);
+                }
             }
         });
+    }
+
+    protected function retry(string $image, int $side): ?Luma
+    {
+        return Rescue::from(InvalidImage::class, fn () => Images::luma($image, self::LIMIT, $side), fn (Throwable $refusal) => $refusal->getCode() === InvalidImage::MEMORY ? null : throw $refusal);
     }
 
     /**

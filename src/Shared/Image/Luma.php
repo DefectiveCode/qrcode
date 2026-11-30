@@ -15,5 +15,6 @@ readonly class Luma
         public int $height,
         public string $pixels,
         public float $scale,
+        public float $scaleY = 1.0,
     ) {}
 }
