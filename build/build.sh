@@ -25,12 +25,13 @@ build_macos() {
 
 build_linux() {
     echo "Building Linux libraries via Docker..."
+    docker build -t qrcode-zigbuild -f build/Dockerfile.zigbuild build
     for pair in "x86_64-unknown-linux-gnu.2.17:linux-x64" "aarch64-unknown-linux-gnu.2.17:linux-arm64" \
                 "x86_64-unknown-linux-musl:linux-x64-musl" "aarch64-unknown-linux-musl:linux-arm64-musl"
     do
         target="${pair%%:*}"
         echo "Building: $target -> qrcode-${pair##*:}.so"
-        docker run --rm -e QRCODE_VERSION="$VERSION" -v "$(pwd)":/io -w /io/native ghcr.io/rust-cross/cargo-zigbuild \
+        docker run --rm -e QRCODE_VERSION="$VERSION" -v "$(pwd)":/io -w /io/native qrcode-zigbuild \
             sh -c "rustup target add ${target%.2.17} && cargo zigbuild --release --target $target"
         cp native/target/"${target%.2.17}"/release/libqrcode.so bin/qrcode-"${pair##*:}".so
     done

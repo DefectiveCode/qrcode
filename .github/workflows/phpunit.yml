@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
 
       - name: Install libvips, encoders, Ghostscript and locales
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips42t64 libheif-plugin-aomenc ghostscript locales
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips42t64 libheif-plugin-aomenc libheif-plugin-libde265 ghostscript locales
 
       - name: Generate the de_DE locale
         run: sudo locale-gen de_DE.UTF-8 && sudo update-locale
@@ -69,6 +69,14 @@ jobs:
       - name: Build native library
         run: cargo build --release
         working-directory: native
+
+      - name: Cache the real-world decoder corpus
+        uses: actions/cache@v6
+        with:
+          path: |
+            .cache/corpus
+            !.cache/corpus/*.zip
+          key: decoder-corpus-${{ hashFiles('tests/Fixtures/Decoder/real-world/corpus.json') }}
 
       - name: Execute tests
         run: composer test -- --order-by random

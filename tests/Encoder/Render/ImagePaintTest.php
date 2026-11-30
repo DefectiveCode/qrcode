@@ -22,10 +22,10 @@ use DefectiveCode\QrCode\Exceptions\InsufficientContrast;
 class ImagePaintTest extends TestCase
 {
     #[DataProvider('foreignFormats')]
-    public function testItRejectsFormatsOutsideTheAllowList(string $bytes): void
+    public function testItRejectsVectorAndScriptFormats(string $bytes): void
     {
         $this->expectException(InvalidImage::class);
-        $this->expectExceptionMessage('The image must be PNG, JPEG, GIF or WebP');
+        $this->expectExceptionMessage('The image must be a raster image that an installed image engine can read.');
 
         ImagePaint::fromBytes($bytes);
     }
@@ -35,16 +35,10 @@ class ImagePaintTest extends TestCase
      */
     public static function foreignFormats(): array
     {
-        $bmp = imagecreatetruecolor(2, 2);
-        ob_start();
-        imagebmp($bmp);
-
         return [
             'SVG' => ['<svg xmlns="http://www.w3.org/2000/svg" width="200000" height="200000"/>'],
             'PDF' => ["%PDF-1.4\n1 0 obj << >> endobj\n"],
             'PostScript' => ["%!PS-Adobe-3.0\n0 0 moveto showpage\n"],
-            'BMP' => [(string) ob_get_clean()],
-            'TIFF' => ["II*\x00\x08\x00\x00\x00\x00\x00"],
         ];
     }
 
@@ -68,7 +62,7 @@ class ImagePaintTest extends TestCase
         $rows = collect(range(1, 4096))->reduce(fn (string $idat) => $idat.deflate_add($deflate, $row, ZLIB_NO_FLUSH), '').deflate_add($deflate, '', ZLIB_FINISH);
 
         return [
-            '20000 px header' => ["\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 20000, 20000, 8, 6, 0, 0, 0)), 'The image must be from 1 to 2048 pixels on each side (20000 x 20000).'],
+            '20000 px header' => ["\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 20000, 20000, 8, 6, 0, 0, 0)).$chunk('IDAT', (string) gzcompress(str_repeat("\0", 64))).$chunk('IEND', ''), 'The image must be from 1 to 2048 pixels on each side (20000 x 20000).'],
             '16-bit 4096 px PNG of zero rows' => ["\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 4096, 4096, 16, 6, 0, 0, 0)).$chunk('IDAT', $rows).$chunk('IEND', ''), 'The image must be from 1 to 2048 pixels on each side (4096 x 4096).'],
         ];
     }
@@ -99,7 +93,7 @@ class ImagePaintTest extends TestCase
             'ftp URL' => ['ftp://127.0.0.1:9/logo.png', 'The image cannot be read.'],
             'http URL' => ['http://127.0.0.1:9/logo.png', 'The image cannot be read.'],
             'phar URL' => ['phar://'.__FILE__.'/logo.png', 'The image cannot be read.'],
-            'local file that is not an image' => [__FILE__, 'The image must be PNG, JPEG, GIF or WebP.'],
+            'local file that is not an image' => [__FILE__, 'The image must be a raster image that an installed image engine can read.'],
         ];
     }
 

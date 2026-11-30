@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\DataTypes;
 
 use DefectiveCode\QrCode\Encoder\Render\Logo;
-use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Shared\Image\Images;
 
 enum Brand: string
 {
@@ -34,6 +34,6 @@ enum Brand: string
 
     public static function file(string $path): Logo
     {
-        return str_ends_with(strtolower($path), '.svg') ? Logo::fromSvg(Bitmap::read($path)) : Logo::fromPath($path);
+        return str_ends_with(strtolower($path), '.svg') ? Logo::fromSvg(Images::read($path)) : Logo::fromPath($path);
     }
 }

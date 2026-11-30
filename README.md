@@ -165,7 +165,7 @@ opcache.preload_user=www-data
 
 Restart PHP-FPM after every update of the package, so the preloaded library matches the new version. Download the library with the plugin, a script or `qrcode:download` before PHP-FPM starts: if it is missing, preloading skips it and every request uses the PHP encoder until the next restart. A preloaded library is used as is: `QRCODE_NATIVE_LIBRARY` is read when PHP-FPM starts, and the `library` and `download` options, the first-use download and the version check don't apply to it.
 
-On other platforms, clone the repository, run `cargo build --release` in `native/` with Rust 1.99.0 and set `QRCODE_NATIVE_LIBRARY`, or `'library'`, to the built `target/release/libqrcode.so`, `.dylib` or `qrcode.dll`.
+On other platforms, clone the repository, run `cargo build --release` in `native/` with Rust 1.99.0, CMake 3.16 or newer and a C++20 compiler, and set `QRCODE_NATIVE_LIBRARY`, or `'library'`, to the built `target/release/libqrcode.so`, `.dylib` or `qrcode.dll`.
 
 ## Encoding
 
@@ -388,11 +388,12 @@ Check image codes with the scanners your users have:
 
 Input is untrusted by default:
 
-- Only PNG, JPEG, GIF and WebP are accepted, and the magic bytes are checked before decoding. SVG, PDF, PostScript, TIFF, BMP and anything else throw `InvalidImage`.
+- Any raster image an installed engine reads is accepted, tried in the order libvips, Imagick, GD: PNG, JPEG, GIF, WebP, BMP, TIFF, AVIF, HEIF and HEIC, JPEG XL, JPEG 2000, ICO, PSD, PNM, QOI, DDS, Radiance HDR, PCX and SGI, wherever the engine was built with that format. A TGA has no signature, so it loads only through `fromPath()` with a `.tga` extension.
+- Vector and script formats throw `InvalidImage`: SVG, PDF, PostScript, EPS, AI, MVG, MSL and ImageMagick's `text:` and `url:` pseudo-formats. Imagick and GD only ever see bytes whose signature matches a raster format, decoded with that format's own coder, and libvips refuses its SVG, PDF and ImageMagick loaders.
 - The header must claim 1 to 2,048 px on each side. This is checked before decoding, so an oversized image is never decoded. At 2,048 px the costliest image to decode, a 16-bit RGBA PNG, needs about 33 MB of PHP memory.
 - `fromPath()` reads only local files of up to 16 MiB. A URL or stream wrapper, such as `ftp://` or `phar://`, throws `InvalidImage` without being opened, and no message echoes the path or the file's bytes. Keeping an untrusted path inside an allowed directory is still the caller's job.
-- An animated GIF uses its first frame, but an animated WebP throws `InvalidImage` ("The image cannot be read.").
-- GD decodes the image on every engine, so `ImagePaint` needs `ext-gd` even when libvips or Imagick renders the code, and GD must be built with JPEG or WebP support to read those formats.
+- An animated GIF or WebP uses its first frame. GD can't read an animated WebP, so without libvips or Imagick it throws `InvalidImage` ("The image cannot be read.").
+- The engine hands GD a PNG, and GD fits it, so `ImagePaint` needs `ext-gd` even when libvips or Imagick decodes the image or renders the code.
 - The image is fitted and placed on a 256 × 256 texture and stored as PNG bytes, so the paint is serializable.
 
 Each engine fills the modules with the clamped texture. SVG embeds it as a base64 PNG in a `<pattern>`, using the SVG 2 `href`, so the file is no longer pure vector: a tinted v25 photo at 600 px is about 370 KB. libvips renders that SVG. EPS embeds the texture with `colorimage`.
@@ -489,6 +490,69 @@ SVG logos are trusted input:
 Every engine stretches the logo into its box. GD, Imagick and libvips blend its alpha over the background. EPS has no transparency, so it flattens the logo onto the background and embeds it with `colorimage`, sampled at twice the box's size in points, up to 1,024 px.
 
 `composer gallery`'s Logo section renders a four-colour PNG logo, the same logo on a transparent background and a 3:2 SVG logo at `scale` 0.15, 0.2, 0.25 and 0.3, on `SquareModule`, `DotModule` and `RoundedModule`, at v5, v10 and v20, on each engine at 600 px. The main entries are at ECL H. The M and Q entries render with `ignoreScanLimits: true` and are marked "below High, override". Entries over the logo guard or a scan limit also render with `ignoreScanLimits: true` and say so in their description. A combination that throws `InvalidLogo` is listed as skipped, with the reason.
+
+## Reading
+
+`Decoders::make()` reads QR codes from image bytes through the native library, which wraps [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp):
+
+```php
+use DefectiveCode\QrCode\Decoder\Decoders;
+
+$code = Decoders::make()->read(file_get_contents('photo.jpg'));
+
+$code->text; // 'WIFI:T:WPA;S:Home;P:secret;;'
+$code->type; // a DefectiveCode\QrCode\DataTypes\WiFi, or null
+
+$codes = Decoders::make()->readAll(file_get_contents('poster.png'));
+```
+
+`read()` returns the first code it finds and throws `CodeNotFound` when there is none. `readAll()` returns a `Collection` of every code in the frame, or an empty one. Each is a `DecodedCode`:
+
+| Property          | Value                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `text`            | The content as UTF-8, with ECI and Kanji converted; it ends at the first NUL, so use `bytes` for binary data |
+| `bytes`           | The raw payload bytes                                                                                        |
+| `type`            | The [data type](#data-types) whose grammar parses `text`, or `null`; registered types are tried before `Url` |
+| `contentType`     | `ContentType::Text`, `Binary`, `Mixed`, `Gs1`, `Iso15434` or `UnknownEci`                                    |
+| `hasEci`          | Whether the symbol carries an ECI designator                                                                 |
+| `corners`         | `Corners` with `topLeft`, `topRight`, `bottomRight` and `bottomLeft` `Point`s, in image pixels               |
+| `version`         | 1 to 40                                                                                                      |
+| `errorCorrection` | An `ErrorCorrection`                                                                                         |
+| `mask`            | A `Mask`                                                                                                     |
+| `inverted`        | Whether the code is light on dark                                                                            |
+| `mirrored`        | Whether the code is mirrored                                                                                 |
+| `rotation`        | The symbol's rotation in degrees                                                                             |
+| `sequence`        | A `StructuredAppend` with `index`, `size` and `parity`, or `null` outside a structured-append sequence       |
+
+Only QR Model 2 is read: not Micro QR, rMQR or Model 1.
+
+Reading needs FFI and the [native library](#native-library); without them `Decoders::make()` throws `NativeLibraryUnavailable`. A library without `qr_decode` counts as unavailable and is downloaded again, and a development checkout has to rebuild `native/`, which needs CMake 3.16 or newer and a C++20 compiler.
+
+Input is untrusted by default:
+
+- PNG, JPEG, GIF, WebP, TIFF and BMP decode inside the native library. Every other raster format an installed engine reads, such as HEIC, AVIF or JPEG XL, goes through the same loader as [Image paint](#image-paint) and reaches the native library as PNG. Vector and script formats throw `InvalidImage`.
+- The image may be at most 16 MiB and 8,192 px on each side, which fits a 48-megapixel phone photo. The size comes from the header and is checked before decoding. Decoding runs inside the native library, outside PHP's `memory_limit`: at 8,192 px an 8-bit RGBA PNG or a GIF peaks at about 385 MiB, a baseline JPEG at about 320 MiB, a lossless WebP at about 450 MiB, a TIFF at about 515 MiB and a progressive JPEG at about 580 MiB, and a 48-megapixel JPEG at about 230 MiB. An image that would decode to more than 288 MiB, such as a 16-bit RGBA image over 6,144 px square, throws `InvalidImage`.
+- EXIF orientation is ignored. The reader tries every rotation, inverted codes and mirrored codes itself.
+
+Measured with `composer test -- --group native` and `composer decoder-bench`:
+
+- The 141 zxing-cpp sample images in `tests/Fixtures/Decoder/zxing-cpp` read with no misread, at or near zxing-cpp's own try-harder minimum per folder.
+- Every module shape, clean, blurred, perspective-pulled and saved as JPEG at quality 20, plus inverted, low-contrast, rotated, logo, gradient, image-paint and transparent-background renders, read back with the encoded text.
+- 119 of 124 codes in 100 photos from Wikimedia Commons read with no misread. Every expected text is one Apple Vision also reads, so the set leans toward codes both readers handle.
+- On the [BoofCV QR v3](https://boofcv.org/index.php?title=Performance:QrCode) set, 987 of 1,232 codes (80.1%), in 13 s for 536 images:
+
+| Category     | Codes | Read  | Category     | Codes | Read  |
+| ------------ | ----- | ----- | ------------ | ----- | ----- |
+| blurred      | 65    | 58.5% | lots         | 420   | 99.8% |
+| bright_spots | 97    | 27.8% | monitor      | 17    | 100%  |
+| brightness   | 85    | 83.5% | nominal      | 78    | 93.6% |
+| close        | 40    | 100%  | noncompliant | 26    | 80.8% |
+| curved       | 60    | 53.3% | pathological | 23    | 43.5% |
+| damaged      | 43    | 27.9% | perspective  | 35    | 62.9% |
+| glare        | 53    | 39.6% | rotations    | 133   | 99.2% |
+| high_version | 37    | 89.2% | shadows      | 20    | 95.0% |
+
+zxing-cpp (Apache-2.0), the zint and libzueci libraries it bundles (BSD-3-Clause), and the Rust image decoders and their dependencies are linked into the native library. Their notices are in [NOTICE](NOTICE).
 
 ## Development
 

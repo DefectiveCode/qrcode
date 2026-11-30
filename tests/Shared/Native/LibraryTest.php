@@ -26,7 +26,7 @@ class LibraryTest extends TestCase
     {
         parent::setUp();
 
-        $this->root = sys_get_temp_dir().'/qrcode-library-'.bin2hex(random_bytes(8));
+        $this->root = sys_get_temp_dir().'/qrcode-library-'.uniqid('', true);
         $this->platform = Platform::current() ?? $this->markTestSkipped('No binary is built for this host.');
         $this->library = new class extends Library
         {

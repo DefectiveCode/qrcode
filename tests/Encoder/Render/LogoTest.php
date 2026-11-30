@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 
+use Closure;
+use Imagick;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,16 +16,62 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 
 class LogoTest extends TestCase
 {
-    public function testItRejectsAForeignFormatThroughTheSharedImageGuard(): void
+    #[DataProvider('vectors')]
+    public function testItRefusesVectorBytesPassedAsARaster(string $bytes): void
     {
-        ob_start();
-        imagebmp(imagecreatetruecolor(2, 2));
-        $bmp = (string) ob_get_clean();
-
         $this->expectException(InvalidImage::class);
-        $this->expectExceptionMessage('The image must be PNG, JPEG, GIF or WebP.');
+        $this->expectExceptionMessage('The image must be a raster image that an installed image engine can read.');
 
-        Logo::fromBytes($bmp);
+        Logo::fromBytes($bytes);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function vectors(): array
+    {
+        return [
+            'PDF' => ["%PDF-1.4\n1 0 obj << >> endobj\n"],
+            'SVG' => ['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'],
+        ];
+    }
+
+    /**
+     * @param  Closure(string): Logo  $logo
+     */
+    #[DataProvider('targas')]
+    public function testItReadsATargaOnlyFromAPathEndingInTga(string $name, Closure $logo, ?string $message): void
+    {
+        $path = sys_get_temp_dir().'/'.uniqid('qr').$name;
+        $image = new Imagick;
+        $image->newImage(30, 20, '#E5322D');
+        $image->setImageFormat('TGA');
+        file_put_contents($path, $image->getImageBlob());
+
+        try {
+            if ($message !== null) {
+                $this->expectException(InvalidImage::class);
+                $this->expectExceptionMessage($message);
+            }
+
+            $this->assertEqualsWithDelta(1.5, $logo($path)->aspect(), 0.01);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    /**
+     * @return array<string, array{string, Closure(string): Logo, ?string}>
+     */
+    public static function targas(): array
+    {
+        $refusal = 'The image must be a raster image that an installed image engine can read.';
+
+        return [
+            'a .tga path' => ['.tga', fn (string $path) => Logo::fromPath($path), null],
+            'the same bytes' => ['.tga', fn (string $path) => Logo::fromBytes((string) file_get_contents($path)), $refusal],
+            'a .png path' => ['.png', fn (string $path) => Logo::fromPath($path), $refusal],
+        ];
     }
 
     #[DataProvider('rasters')]
@@ -48,6 +96,7 @@ class LogoTest extends TestCase
             'a 2048 x 1024 PNG downscaled' => [self::halves(2048, 1024, 'imagepng'), 1024, 512, 127],
             'a 300 x 150 PNG kept at its size' => [self::halves(300, 150, 'imagepng'), 300, 150, 127],
             'a JPEG re-encoded as PNG' => [self::halves(120, 160, 'imagejpeg'), 120, 160, 0],
+            'a BMP re-encoded as PNG' => [self::halves(64, 32, 'imagebmp'), 64, 32, 0],
         ];
     }
 
@@ -209,7 +258,7 @@ class LogoTest extends TestCase
     /**
      * @param  int<1, max>  $width
      * @param  int<1, max>  $height
-     * @param  'imagepng'|'imagejpeg'  $encode
+     * @param  'imagepng'|'imagejpeg'|'imagebmp'  $encode
      */
     protected static function halves(int $width, int $height, string $encode): string
     {

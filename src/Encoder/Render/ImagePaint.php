@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Encoder\Render;
 
 use GdImage;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Shared\Image\Images;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\Exceptions\InsufficientContrast;
 
@@ -34,12 +35,12 @@ readonly class ImagePaint implements Paint
     ) {
         self::guard($contrast, $scale, $x, $y);
 
-        $this->png = Bitmap::png(self::placed(self::fitted(Bitmap::decode($image), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
+        $this->png = Bitmap::png(self::placed(self::fitted(Bitmap::decode(Images::png($image, Images::LIMIT)), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
     }
 
     public static function fromPath(string $path, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
-        return self::fromBytes(Bitmap::read($path), $style, $fit, $contrast, $tint, $scale, $x, $y);
+        return self::fromBytes(Images::read($path), $style, $fit, $contrast, $tint, $scale, $x, $y);
     }
 
     public static function fromBytes(string $bytes, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self

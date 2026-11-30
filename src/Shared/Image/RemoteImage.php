@@ -38,12 +38,12 @@ class RemoteImage
             CURLOPT_CONNECT_TO => ['::'.(filter_var($addresses[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? "[{$addresses[0]}]" : $addresses[0]).':'],
             CURLOPT_TIMEOUT_MS => (int) (static::TIMEOUT * 1000),
             CURLOPT_NOPROGRESS => false,
-            CURLOPT_XFERINFOFUNCTION => fn (CurlHandle $handle, int $total, int $received) => (int) ($received > Bitmap::BYTES),
+            CURLOPT_XFERINFOFUNCTION => fn (CurlHandle $handle, int $total, int $received) => (int) ($received > Engine::BYTES),
         ]);
         $bytes = curl_exec($handle);
         $status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
 
-        return ! is_string($bytes) || strlen($bytes) > Bitmap::BYTES || $status < 200 || $status > 299 ? throw InvalidImage::remote($url) : $bytes;
+        return ! is_string($bytes) || strlen($bytes) > Engine::BYTES || $status < 200 || $status > 299 ? throw InvalidImage::remote($url) : $bytes;
     }
 
     /**

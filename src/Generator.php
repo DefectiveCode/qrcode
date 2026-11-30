@@ -19,7 +19,7 @@ use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Stop;
-use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Shared\Image\Images;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
@@ -171,7 +171,7 @@ class Generator
     {
         $path = function_exists('base_path') && ! $absolute ? base_path().$filepath : $filepath;
 
-        return $this->mergeString(str_contains($path, '://') ? RemoteImage::fetch($path) : Bitmap::read($path), $percentage);
+        return $this->mergeString(str_contains($path, '://') ? RemoteImage::fetch($path) : Images::read($path), $percentage);
     }
 
     public function mergeString(string $content, float $percentage = .2): self

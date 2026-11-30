@@ -9,34 +9,18 @@ use DefectiveCode\QrCode\Exceptions\InvalidImage;
 
 class Bitmap
 {
-    protected const int LIMIT = 2048;
-
-    public const int BYTES = 16 * 1024 * 1024;
-
     protected const int TRANSPARENT = 0x7F000000;
-
-    public static function read(string $path): string
-    {
-        if (str_contains($path, '://') || ! is_file($path) || ! is_readable($path) || filesize($path) > self::BYTES) {
-            throw InvalidImage::unreadable();
-        }
-
-        return file_get_contents($path, length: self::BYTES) ?: throw InvalidImage::unreadable();
-    }
 
     public static function decode(string $bytes): GdImage
     {
-        $allowed = collect(["\x89PNG\r\n\x1a\n", "\xFF\xD8\xFF", 'GIF87a', 'GIF89a'])->contains(fn (string $magic) => str_starts_with($bytes, $magic))
-            || (str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP');
-
-        if (! $allowed) {
+        if (! str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
             throw InvalidImage::format();
         }
 
         [$width, $height] = getimagesizefromstring($bytes) ?: throw InvalidImage::unreadable();
 
-        if (! ($width >= 1 && $width <= self::LIMIT && $height >= 1 && $height <= self::LIMIT)) {
-            throw InvalidImage::size($width, $height, self::LIMIT);
+        if (! ($width >= 1 && $width <= Images::LIMIT && $height >= 1 && $height <= Images::LIMIT)) {
+            throw InvalidImage::size($width, $height, Images::LIMIT);
         }
 
         $image = @imagecreatefromstring($bytes) ?: throw InvalidImage::unreadable();

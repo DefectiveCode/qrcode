@@ -1,0 +1,6 @@
+These images and their expected-text files are copied unchanged from zxing-cpp
+(https://github.com/zxing-cpp/zxing-cpp), tag v3.1.1, commit
+287c85df6f961c8efbfb5ffd736cd9457b8b890e, paths test/samples/qrcode-1 through
+test/samples/qrcode-7. They are licensed under the Apache License 2.0; see
+LICENSE in this directory. Many of them originate from the ZXing project's
+core/src/test/resources/blackbox/qrcode-* sets (https://github.com/zxing/zxing).
