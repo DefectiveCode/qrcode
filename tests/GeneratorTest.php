@@ -233,7 +233,7 @@ class GeneratorTest extends TestCase
     public function testTheBuilderRendersPastAScanLimitOnlyWhenAsked(): void
     {
         $generator = (new Generator)->style('dot')->color(30, 58, 138);
-        $text = str_repeat('a', 500);
+        $text = str_repeat('a', 900);
 
         $this->assertStringContainsString('<svg', (string) (clone $generator)->ignoreScanLimits()->generate($text));
         $this->expectException(ScanLimitExceeded::class);

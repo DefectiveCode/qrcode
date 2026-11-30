@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
 use GdImage;
+use RoundingMode;
 use UnhandledMatchError;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
@@ -543,6 +544,7 @@ class GdBackend implements Backend
             $point[1] === $bottom ? [$point[0], $point[1] - 1] : $point,
             $point,
             $scaled[($index + 1) % $count],
+            (int) round($points[$index][0] * $scale, 0, RoundingMode::HalfTowardsZero),
         ))->all();
     }
 
@@ -553,13 +555,13 @@ class GdBackend implements Backend
      * @param  array{int, int}  $next
      * @return list<int>
      */
-    protected function vertex(float $area, array $previous, array $placed, array $point, array $next): array
+    protected function vertex(float $area, array $previous, array $placed, array $point, array $next, int $leftEdge): array
     {
         $arriving = $area * ($point[1] - $previous[1]) > 0;
         $leaving = $area * ($next[1] - $point[1]) > 0;
 
         return $arriving !== $leaving && $previous[1] !== $point[1] && $next[1] !== $point[1]
-            ? [$placed[0] - (int) $arriving, $placed[1], $placed[0] - (int) $leaving, $placed[1]]
+            ? [$arriving ? $placed[0] - 1 : $leftEdge, $placed[1], $leaving ? $placed[0] - 1 : $leftEdge, $placed[1]]
             : [$placed[0] - (int) ($arriving || $leaving), $placed[1]];
     }
 
