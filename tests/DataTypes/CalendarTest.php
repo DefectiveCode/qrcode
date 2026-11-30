@@ -25,6 +25,8 @@ class CalendarTest extends TestCase
             'VERSION:2.0',
             'PRODID:-//Defective Code//QR Code//EN',
             'BEGIN:VEVENT',
+            'UID:'.hash('xxh128', "SUMMARY:Launch\\; party\\, v2\nDTSTART:20261006T180000Z\nDTEND:20261006T203015Z\nLOCATION:Room 1\nDESCRIPTION:Bring\\nsnacks\nURL:https://example.com/a,b"),
+            'DTSTAMP:20261006T180000Z',
             'SUMMARY:Launch\; party\, v2',
             'DTSTART:20261006T180000Z',
             'DTEND:20261006T203015Z',
@@ -33,8 +35,18 @@ class CalendarTest extends TestCase
             'URL:https://example.com/a,b',
             'END:VEVENT',
             'END:VCALENDAR',
-        ]), (string) $calendar);
+        ])."\r\n", (string) $calendar);
         $this->assertEquals($calendar, Calendar::parse((string) $calendar));
+    }
+
+    public function testItRequiresTheEndAfterTheStartAndMatchesBoundaryLines(): void
+    {
+        $start = new DateTimeImmutable('2026-10-06 18:00Z');
+        $event = Calendar::event('END:VEVENT', $start);
+
+        $this->assertEquals($event, Calendar::parse((string) $event));
+        $this->assertThrows(fn () => $event->end($start), InvalidPayload::class, 'must end after it starts');
+        $this->assertNull(Calendar::parse("BEGIN:VEVENT\nSUMMARY:x\nDTSTART:20261006T180000Z\nDTEND:20261006T170000Z\nEND:VEVENT"));
     }
 
     public function testItReadsABareVevent(): void

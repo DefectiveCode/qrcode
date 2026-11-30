@@ -45,30 +45,27 @@ readonly class EthereumToken extends DataType
         return $this->with('chain', $chain);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        if (preg_match('/^ethereum:(0x[0-9a-f]{40})(?:@(\d{1,6}))?\/transfer\?(.+)$/iD', $payload, $matches) !== 1) {
+        if (preg_match('/^(?i:ethereum):(0x[0-9a-fA-F]{40})(?:@(\d{1,6}))?\/transfer\?address=(0x[0-9a-fA-F]{40})&uint256=([0-9.eE+]+)$/D', $payload, $matches) !== 1) {
             return null;
         }
 
-        $chain = collect(Currency::cases())->first(fn (Currency $currency) => $currency->evm() && (string) $currency->chainId() === $matches[2]);
-        $query = static::parameters($matches[3]);
-        $amount = static::units($query['uint256'] ?? '', 0);
+        $chain = collect(Currency::cases())->first(fn (Currency $currency) => (string) $currency->chainId() === ($matches[2] === '' ? '1' : $matches[2]));
+        $amount = static::units($matches[4], 0);
 
-        if ($chain === null || $amount === null || ! isset($query['address']) || count($query) !== 2) {
+        if ($chain === null || $amount === null) {
             return null;
         }
 
-        $arguments = [$matches[1], $query['address'], $amount, 0, $chain];
+        $arguments = [$matches[1], $matches[3], $amount, 0, $chain];
 
         return static::violation(...$arguments) === null ? new static(...$arguments) : null;
     }
 
     public function __toString(): string
     {
-        $chain = $this->chain->chainId() === null ? '' : "@{$this->chain->chainId()}";
-
-        return "ethereum:{$this->token}{$chain}/transfer?address={$this->recipient}&uint256=".static::atomic($this->amount, $this->decimals);
+        return "ethereum:{$this->token}@{$this->chain->chainId()}/transfer?address={$this->recipient}&uint256=".static::atomic($this->amount, $this->decimals);
     }
 
     protected static function violation(string $token, string $recipient, string $amount, int $decimals, Currency $chain): ?InvalidPayload
@@ -79,15 +76,8 @@ readonly class EthereumToken extends DataType
             ! $chain->evm() => InvalidPayload::chain($chain->name),
             $address !== null => InvalidPayload::address($chain->name, $address),
             $decimals < 0 || $decimals >= self::DIGITS => InvalidPayload::decimals($decimals),
-            ! static::fits($amount, $decimals, self::DIGITS - $decimals) || static::overflows($amount, $decimals) => InvalidPayload::amount($amount, $decimals),
+            ! static::fits($amount, $decimals, self::DIGITS - $decimals) || static::exceeds(static::atomic($amount, $decimals), self::MAXIMUM) => InvalidPayload::amount($amount, $decimals),
             default => null,
         };
-    }
-
-    protected static function overflows(string $amount, int $decimals): bool
-    {
-        $atomic = static::atomic($amount, $decimals);
-
-        return strlen($atomic) === self::DIGITS && strcmp($atomic, self::MAXIMUM) > 0;
     }
 }

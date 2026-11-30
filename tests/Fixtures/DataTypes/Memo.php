@@ -10,9 +10,10 @@ readonly class Memo extends DataType
 {
     public function __construct(public string $text) {}
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        return preg_match('/^(?:NOTE|MEMO):(.*)$/s', $payload, $matches) === 1 ? new self($matches[1]) : null;
+        /** @phpstan-ignore new.static */
+        return preg_match('/^(?:NOTE|MEMO):(.*)$/s', $payload, $matches) === 1 ? new static($matches[1]) : null;
     }
 
     public function __toString(): string

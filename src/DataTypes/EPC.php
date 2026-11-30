@@ -11,6 +11,8 @@ use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 /** @phpstan-consistent-constructor */
 readonly class EPC extends DataType
 {
+    use Amounts;
+
     public const array LIMITS = ['name' => 70, 'purpose' => 4, 'reference' => 35, 'text' => 140, 'information' => 70];
 
     public string $name;
@@ -31,7 +33,7 @@ readonly class EPC extends DataType
 
     public function __construct(string $name, string $iban, ?string $bic = null, int|float|string|null $amount = null, ?string $purpose = null, ?string $reference = null, ?string $text = null, ?string $information = null)
     {
-        $normalised = is_float($amount) ? number_format($amount, 2, '.', '') : static::string($amount);
+        $normalised = static::plain($amount);
         $violation = static::violation($name, $iban, $bic, $normalised, $purpose, $reference, $text, $information);
 
         if ($violation !== null) {
@@ -41,7 +43,7 @@ readonly class EPC extends DataType
         $this->name = $name;
         $this->iban = $iban;
         $this->bic = $bic;
-        $this->amount = $normalised === null ? null : number_format((float) $normalised, 2, '.', '');
+        $this->amount = static::cents($normalised);
         $this->purpose = $purpose;
         $this->reference = $reference;
         $this->text = $text;
@@ -93,12 +95,16 @@ readonly class EPC extends DataType
         return ErrorCorrection::Medium;
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         $lines = array_pad(preg_split('/\r?\n/', rtrim($payload, "\r\n")) ?: [], 12, '');
         $value = fn (string $line) => $line === '' ? null : $line;
 
         if (count($lines) > 12 || $lines[0] !== 'BCD' || ! in_array($lines[1], ['001', '002'], true) || preg_match('/^[1-8]$/D', $lines[2]) !== 1 || $lines[3] !== 'SCT' || preg_match('/^(EUR.+)?$/D', $lines[7]) !== 1) {
+            return null;
+        }
+
+        if (($lines[1] === '001' && $lines[4] === '') || ($lines[2] !== '1' && preg_match('/[^\x00-\x7F]/', $payload) === 1)) {
             return null;
         }
 
@@ -119,9 +125,11 @@ readonly class EPC extends DataType
 
         return match (true) {
             ! Mod97::valid($iban) => InvalidPayload::iban($iban),
-            $bic !== null && preg_match('/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/D', $bic) !== 1 => InvalidPayload::bic($bic),
+            $bic !== null && (preg_match('/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/D', $bic) !== 1 || ! Address::registered(substr($bic, 4, 2))) => InvalidPayload::bic($bic),
             $amount !== null && (preg_match('/^\d{1,9}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount < 0.01) => InvalidPayload::amount($amount),
             $field !== false => InvalidPayload::field($field, self::LIMITS[$field]),
+            $purpose !== null && preg_match('/^[A-Z0-9]{1,4}$/D', $purpose) !== 1 => InvalidPayload::purpose($purpose),
+            $reference !== null && str_starts_with($reference, 'RF') && ! Mod97::reference($reference) => InvalidPayload::creditorReference($reference),
             $reference !== null && $text !== null => InvalidPayload::remittance(),
             strlen(static::payload($name, $iban, $bic, $amount, $purpose, $reference, $text, $information)) > 331 => InvalidPayload::length(),
             default => null,
@@ -130,6 +138,6 @@ readonly class EPC extends DataType
 
     protected static function payload(string $name, string $iban, ?string $bic, ?string $amount, ?string $purpose, ?string $reference, ?string $text, ?string $information): string
     {
-        return rtrim(implode("\n", ['BCD', '002', '1', 'SCT', $bic ?? '', $name, $iban, $amount === null ? '' : 'EUR'.number_format((float) $amount, 2, '.', ''), $purpose ?? '', $reference ?? '', $text ?? '', $information ?? '']), "\n");
+        return rtrim(implode("\n", ['BCD', '002', '1', 'SCT', $bic ?? '', $name, $iban, $amount === null ? '' : 'EUR'.static::cents($amount), $purpose ?? '', $reference ?? '', $text ?? '', $information ?? '']), "\n");
     }
 }

@@ -18,9 +18,9 @@ class InvalidPayload extends InvalidArgumentException
         return new self(sprintf('The %s must be 1 to %d characters on one line.', $field, $limit));
     }
 
-    public static function transitionDisable(int $bitmap): self
+    public static function transitionDisable(int|string $bitmap): self
     {
-        return new self(sprintf('The Wi-Fi transition-disable bitmap must be 0 to 15 (%d).', $bitmap));
+        return new self(sprintf('The Wi-Fi transition-disable bitmap must be 0 to 15 (%s).', $bitmap));
     }
 
     public static function identity(): self
@@ -65,7 +65,7 @@ class InvalidPayload extends InvalidArgumentException
 
     public static function secret(): self
     {
-        return new self('The one-time password secret must be uppercase base32 (A-Z, 2-7).');
+        return new self('The one-time password secret must be uppercase base32 (A-Z, 2-7) of a decodable length, unpadded or padded to a multiple of 8.');
     }
 
     public static function label(): self
@@ -120,17 +120,17 @@ class InvalidPayload extends InvalidArgumentException
 
     public static function emvco(): self
     {
-        return new self('An EMVCo payload starts with tag 00, leaves tag 63 (the CRC) to be computed and stays within 512 characters.');
+        return new self('An EMVCo payload starts with tag 00 set to 01, leaves tag 63 (the CRC) to be computed and stays within 512 characters.');
     }
 
     public static function tag(string $id): self
     {
-        return new self(sprintf('The EMVCo tag %s needs a two-digit ID and 1 to 99 printable ASCII characters, nested only in a template.', $id));
+        return new self(sprintf('The EMVCo tag %s needs a two-digit ID and 1 to 99 printable ASCII characters, nested fields in a template and nowhere else, and a number of at most 13 characters in tag 54.', $id));
     }
 
     public static function account(string $account): self
     {
-        return new self(sprintf('The PromptPay account "%s" must be a 10-digit mobile number starting with 0 or a 13-digit national or tax ID.', $account));
+        return new self(sprintf('The PromptPay account "%s" must be a 10-digit mobile number starting with 0, not all zeros, or a 13-digit national or tax ID.', $account));
     }
 
     public static function swissIban(string $iban): self
@@ -156,5 +156,65 @@ class InvalidPayload extends InvalidArgumentException
     public static function country(string $country): self
     {
         return new self(sprintf('The country "%s" must be a two-letter ISO 3166-1 code.', $country));
+    }
+
+    public static function calendarEnd(): self
+    {
+        return new self('A calendar event must end after it starts.');
+    }
+
+    public static function purpose(string $purpose): self
+    {
+        return new self(sprintf('The purpose code "%s" must be 1 to 4 uppercase letters or digits.', $purpose));
+    }
+
+    public static function creditorReference(string $reference): self
+    {
+        return new self(sprintf('The creditor reference "%s" fails its ISO 11649 check.', $reference));
+    }
+
+    public static function coordinate(string $coordinate): self
+    {
+        return new self(sprintf('The coordinate "%s" must be a decimal number in range.', $coordinate));
+    }
+
+    public static function uncertainty(string $uncertainty): self
+    {
+        return new self(sprintf('The uncertainty "%s" must be a positive decimal number.', $uncertainty));
+    }
+
+    public static function network(): self
+    {
+        return new self('A Bitcoin mainnet fallback needs a mainnet (lnbc) Lightning invoice.');
+    }
+
+    public static function counter(int $counter): self
+    {
+        return new self(sprintf('The one-time password counter must not be negative (%d).', $counter));
+    }
+
+    public static function pixKey(string $key): self
+    {
+        return new self(sprintf('The Pix key "%s" must be a valid CPF, CNPJ, +E.164 phone number, lowercase e-mail address or lowercase random key.', $key));
+    }
+
+    public static function billInformation(): self
+    {
+        return new self('The bill information must start with //.');
+    }
+
+    public static function swissLength(int $limit): self
+    {
+        return new self(sprintf('The Swiss QR-bill payload must be at most %d bytes.', $limit));
+    }
+
+    public static function payee(): self
+    {
+        return new self('A UPI payment needs a payee name.');
+    }
+
+    public static function merchantCode(string $code): self
+    {
+        return new self(sprintf('The merchant category code "%s" must be 4 digits.', $code));
     }
 }

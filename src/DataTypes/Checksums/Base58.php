@@ -10,9 +10,9 @@ class Base58
 
     public const array MONERO_BLOCKS = [0 => 0, 2 => 1, 3 => 2, 5 => 3, 6 => 4, 7 => 5, 9 => 6, 10 => 7, 11 => 8];
 
-    public static function decode(string $encoded, string $alphabet = self::BITCOIN): ?string
+    public static function decode(string $encoded): ?string
     {
-        $digits = array_map(fn (string $character) => strpos($alphabet, $character), str_split($encoded, 1));
+        $digits = array_map(fn (string $character) => strpos(self::BITCOIN, $character), str_split($encoded, 1));
 
         if (in_array(false, $digits, true)) {
             return null;
@@ -20,7 +20,7 @@ class Base58
 
         $number = array_reduce($digits, fn (array $number, int $digit) => static::multiply($number, $digit), []);
 
-        return str_repeat("\0", strspn($encoded, $alphabet[0])).strrev(pack('C*', ...$number));
+        return str_repeat("\0", strspn($encoded, self::BITCOIN[0])).strrev(pack('C*', ...$number));
     }
 
     public static function check(string $encoded): ?string

@@ -55,6 +55,14 @@ class WiFiTest extends TestCase
         $this->assertSame('WIFI:R:f;S:x;;', (string) WiFi::network('x')->transitionDisable(15));
     }
 
+    public function testItReadsQuotedValuesAndKeepsTheSecurityTypeConsistent(): void
+    {
+        $this->assertEquals(new WiFi(['ssid' => 'CAFE', 'password' => '"x"']), WiFi::parse('WIFI:S:"CAFE";P:\"x\";;'));
+        $this->assertSame('WPA2-EAP', WiFi::network('Corp')->encryption('WPA')->enterprise('PEAP', 'ada')->encryption);
+        $this->assertNull(WiFi::parse('WIFI:S:x;E:PEAP;I:;;'));
+        $this->assertThrows(fn () => new WiFi(['ssid' => 'x', 'transitionDisable' => 'abc']), InvalidPayload::class, 'bitmap must be 0 to 15 (abc)');
+    }
+
     public function testItRejectsABadBitmapOrAnEapMethodWithoutAnIdentity(): void
     {
         $this->assertNull(WiFi::parse('WIFI:R:10;S:x;;'));

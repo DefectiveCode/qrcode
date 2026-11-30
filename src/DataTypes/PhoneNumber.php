@@ -11,7 +11,7 @@ readonly class PhoneNumber extends DataType
 
     public function __construct(int|string $number)
     {
-        $this->number = (string) $number;
+        $this->number = (string) preg_replace('/\s+/', '-', trim((string) $number));
     }
 
     public static function number(int|string $number): static
@@ -19,13 +19,13 @@ readonly class PhoneNumber extends DataType
         return new static($number);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        return preg_match('/^tel:(.+)$/isD', $payload, $matches) === 1 ? new static($matches[1]) : null;
+        return preg_match('/^tel:(.+)$/isD', $payload, $matches) === 1 ? new static(rawurldecode($matches[1])) : null;
     }
 
     public function __toString(): string
     {
-        return "tel:{$this->number}";
+        return 'tel:'.str_replace('#', '%23', $this->number);
     }
 }

@@ -51,5 +51,8 @@ class EmvcoTest extends TestCase
         /** @phpstan-ignore argument.type */
         $this->assertThrows(fn () => Emvco::tags(['00' => '01', 59 => 5]), InvalidPayload::class, 'The EMVCo tag 59 needs');
         $this->assertThrows(fn () => Emvco::tags(['00' => '01', 63 => 'ABCD']), InvalidPayload::class, 'An EMVCo payload starts with tag 00');
+        $this->assertThrows(fn () => Emvco::tags(['00' => '02']), InvalidPayload::class, 'An EMVCo payload starts with tag 00');
+        $this->assertThrows(fn () => Emvco::tags(['00' => '01', 26 => 'text']), InvalidPayload::class, 'The EMVCo tag 26 needs');
+        $this->assertThrows(fn () => Emvco::tags(['00' => '01', 54 => 'ten']), InvalidPayload::class, 'The EMVCo tag 54 needs');
     }
 }

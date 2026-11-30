@@ -10,9 +10,10 @@ readonly class Greedy extends DataType
 {
     public function __construct(public string $text) {}
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        return preg_match('/^(WIFI|https|bitcoin):/', $payload) === 1 ? new self($payload) : null;
+        /** @phpstan-ignore new.static */
+        return preg_match('/^(WIFI|https|bitcoin):/', $payload) === 1 ? new static($payload) : null;
     }
 
     public function __toString(): string

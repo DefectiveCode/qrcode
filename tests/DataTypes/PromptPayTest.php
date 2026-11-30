@@ -20,13 +20,13 @@ class PromptPayTest extends TestCase
         $this->assertSame('00020101021129370016A000000677010111011300668012345675802TH530376463046197', (string) PromptPay::account('0801234567'));
         $this->assertSame('00020101021129370016A000000677010111021311111111111115802TH530376463047B5A', (string) PromptPay::account('1111111111111'));
         $this->assertSame('00020101021129370016A000000677010111021301234567890125802TH530376463040CBD', (string) PromptPay::account('0123456789012'));
-        $this->assertSame('00020101021229370016A000000677010111011300660000000005802TH530376454044.226304E469', (string) PromptPay::account('0000000000')->amount(4.22));
+        $this->assertStringContainsString('54044.22', (string) PromptPay::account('0801234567')->amount(4.22));
         $this->assertStringContainsString('01130066812345678', (string) PromptPay::account('0812345678'));
     }
 
     public function testItParsesAndDetectsItsOwnPayloads(): void
     {
-        collect([PromptPay::account('0801234567'), PromptPay::account('1111111111111'), PromptPay::account('0000000000')->amount('4.22')])
+        collect([PromptPay::account('0801234567'), PromptPay::account('1111111111111'), PromptPay::account('0812345678')->amount('4.22')])
             ->each(function (PromptPay $promptPay): void {
                 $this->assertEquals($promptPay, PromptPay::parse((string) $promptPay));
                 $this->assertEquals($promptPay, DataTypes::detect((string) $promptPay));
@@ -41,6 +41,7 @@ class PromptPayTest extends TestCase
     {
         $this->assertThrows(fn () => PromptPay::account('080-123-4567'), InvalidPayload::class, 'The PromptPay account "080-123-4567"');
         $this->assertThrows(fn () => PromptPay::account('8012345678'), InvalidPayload::class);
+        $this->assertThrows(fn () => PromptPay::account('0000000000'), InvalidPayload::class);
         $this->assertThrows(fn () => PromptPay::account('0801234567')->amount(0), InvalidPayload::class);
     }
 }

@@ -34,5 +34,6 @@ class MeCardTest extends TestCase
             MeCard::parse('BIZCARD:N:Sean;X:Owen;T:Software Engineer;C:Google;A:76 9th Avenue, New York, NY 10011;B:+12125551212;E:srowen@example.com;;'),
         );
         $this->assertNull(MeCard::parse('MECARD:TEL:555;;'));
+        $this->assertNull(MeCard::parse("MECARD:N:x;URL:http://a\nb;;"));
     }
 }

@@ -126,19 +126,22 @@ readonly class Crypto extends DataType
         return "crypto.{$this->currency->value}";
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         if (preg_match('/^([a-z]+):([0-9A-Za-z]+)(?:@(\d{1,6}))?(?:\?(.+))?$/isD', $payload, $matches) !== 1) {
             return null;
         }
 
-        $currency = collect(Currency::cases())->first(fn (Currency $currency) => $currency->scheme() === strtolower($matches[1]) && (string) $currency->chainId() === ($matches[3] ?? ''));
+        $scheme = strtolower($matches[1]);
+        $chain = ($matches[3] ?? '') === '' && $scheme === 'ethereum' ? '1' : $matches[3] ?? '';
+        $currency = collect(Currency::cases())->first(fn (Currency $currency) => $currency->scheme() === $scheme && (string) $currency->chainId() === $chain);
+        $parameters = static::parameters($matches[4] ?? '', form: false);
 
-        if ($currency === null) {
+        if ($currency === null || $parameters === null) {
             return null;
         }
 
-        $query = $currency->evm() ? static::parameters($matches[4] ?? '') : array_change_key_case(static::parameters($matches[4] ?? ''));
+        $query = $currency->evm() ? $parameters : array_change_key_case($parameters);
         $keys = $currency->keys();
 
         if (array_diff(array_keys($query), array_filter($keys)) !== []) {
@@ -170,7 +173,7 @@ readonly class Crypto extends DataType
 
         return match (true) {
             ! $currency->valid($address) => InvalidPayload::address($currency->name, $address),
-            $amount !== null && ! static::fits($amount, $currency->decimals()) => InvalidPayload::amount($amount, $currency->decimals()),
+            $amount !== null && (! static::fits($amount, $currency->decimals()) || ($currency->maximum() !== null && static::exceeds(static::atomic($amount, $currency->decimals()), $currency->maximum()))) => InvalidPayload::amount($amount, $currency->decimals()),
             $field !== false => InvalidPayload::unsupported($field, $currency->name),
             default => null,
         };

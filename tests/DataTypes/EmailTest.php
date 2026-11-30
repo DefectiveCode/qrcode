@@ -32,9 +32,20 @@ class EmailTest extends TestCase
     public function testItPercentEncodesTheQuery(): void
     {
         $this->assertSame(
-            'mailto:foo@bar.com?subject=Hello%20World&body=Line%201%0ALine%202%20%26%20more%2Bplus%20%C3%A9',
+            'mailto:foo@bar.com?subject=Hello%20World&body=Line%201%0D%0ALine%202%20%26%20more%2Bplus%20%C3%A9',
             (string) new Email('foo@bar.com', 'Hello World', "Line 1\nLine 2 & more+plus é"),
         );
+    }
+
+    public function testItPercentEncodesTheAddressSoItCannotAddHeaders(): void
+    {
+        $email = Email::to('a?cc=victim@evil.com')->subject('Hi');
+
+        $this->assertSame('mailto:a%3Fcc%3Dvictim@evil.com?subject=Hi', (string) $email);
+        $this->assertEquals($email, Email::parse((string) $email));
+        $this->assertEquals(Email::to('a%41@b.com'), Email::parse((string) Email::to('a%41@b.com')));
+        $this->assertEquals(new Email('a@b.com', '1+1', "x\ny"), Email::parse('mailto:a@b.com?subject=1+1&body=x%0D%0Ay'));
+        $this->assertNull(Email::parse('mailto:a@b.com?subject=a&subject=b'));
     }
 
     public function testSettersReturnANewInstanceAndParseReadsEveryForm(): void

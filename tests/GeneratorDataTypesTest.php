@@ -73,9 +73,9 @@ class GeneratorDataTypesTest extends TestCase
 
     public function testItComposesTheLongestSwissBillAtVersion25(): void
     {
-        $address = fn (string $character) => new Address(str_repeat($character, 70), str_repeat($character, 70), str_repeat('1', 16), str_repeat('9', 16), str_repeat($character, 35), 'CH');
+        $address = fn (string $character, string $town) => new Address(str_repeat($character, 70), str_repeat($character, 70), str_repeat('1', 16), str_repeat('9', 16), str_repeat($town, 35), 'CH');
 
-        $svg = (string) (new Generator)->swissQrBill('CH4431999123000889012', $address('é'), 'CHF', '999999999.99', $address('ü'), '210000000003139471430009017', str_repeat('m', 70), '//'.str_repeat('b', 68));
+        $svg = (string) (new Generator)->swissQrBill('CH4431999123000889012', $address('é', 'é'), 'CHF', '999999999.99', $address('ü', 'u'), '210000000003139471430009017', str_repeat('m', 70), '//'.str_repeat('b', 68));
 
         $this->assertStringContainsString('viewBox="0 0 117 117"', $svg);
     }

@@ -29,6 +29,10 @@ class UpiTest extends TestCase
         $this->assertNull(Upi::parse('upi://pay?pa=shop&pn=Shop'));
         $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis'));
         $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pn=Shop&am=1.234'));
+        $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pn=Shop&cu=USD'));
+        $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pn='));
+        $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pn=Shop&mc=54'));
+        $this->assertNull(Upi::parse('upi://pay?pa=shop@okaxis&pa=other@okaxis&pn=Shop'));
     }
 
     public function testItRejectsAnInvalidAddressOrAmount(): void

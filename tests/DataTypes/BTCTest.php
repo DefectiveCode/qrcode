@@ -21,6 +21,20 @@ class BTCTest extends TestCase
         $this->assertSame('bitcoin:addr?amount=0', (string) new BTC('addr', 0));
     }
 
+    /**
+     * @see https://github.com/bitcoin/bips/blob/master/bip-0021.mediawiki#examples
+     */
+    public function testItFollowsBip21AndNeverWritesExponents(): void
+    {
+        $address = '175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W';
+
+        $this->assertSame("bitcoin:{$address}?amount=0.00001", (string) new BTC($address, 0.00001));
+        $this->assertEquals(new BTC($address), BTC::parse("bitcoin:{$address}?somethingyoudontunderstand=50&somethingelseyoudontget=999"));
+        $this->assertNull(BTC::parse("bitcoin:{$address}?req-somethingyoudontunderstand=50&req-somethingelseyoudontget=999"));
+        $this->assertNull(BTC::parse("bitcoin:{$address}?amount=1,5"));
+        $this->assertNull(BTC::parse("bitcoin:{$address}?lightning=lnbc1"));
+    }
+
     public function testItPercentEncodesTheQuery(): void
     {
         $this->assertSame('bitcoin:addr?amount=1&label=Hello%20World%20%26%20co', (string) new BTC('addr', 1, ['label' => 'Hello World & co']));

@@ -8,7 +8,20 @@ class CashAddr
 {
     public const array GENERATORS = [0x98F2BC8E61, 0x79B76D99E2, 0xF33E5FB3C4, 0xAE2EABE2A8, 0x1E4F43E470];
 
+    public const array SIZES = [0 => 20, 3 => 32];
+
     public static function valid(string $prefix, string $payload): bool
+    {
+        if (! static::checksum($prefix, $payload)) {
+            return false;
+        }
+
+        $bytes = (string) Bech32::regroup(array_map(fn (string $character) => (int) strpos(Bech32::CHARSET, $character), str_split(substr(strtolower($payload), 0, -8))));
+
+        return $bytes !== '' && ord($bytes[0]) >> 3 <= 3 && (self::SIZES[ord($bytes[0]) & 7] ?? null) === strlen($bytes) - 1;
+    }
+
+    public static function checksum(string $prefix, string $payload): bool
     {
         $lower = strtolower($payload);
 

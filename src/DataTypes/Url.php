@@ -36,7 +36,7 @@ readonly class Url extends DataType
         return $this->with('query', $query);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         $url = match (true) {
             preg_match('/^(?:URL|URI):(.*)$/isD', $payload, $matches) === 1 => $matches[1],
@@ -57,6 +57,8 @@ readonly class Url extends DataType
 
     protected static function violation(string $url): ?InvalidPayload
     {
-        return filter_var($url, FILTER_VALIDATE_URL) !== false && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true) ? null : InvalidPayload::url($url);
+        $ascii = (string) preg_replace('/(?![\x00-\x7F])[\p{L}\p{M}\p{N}\p{P}\p{S}]|_/u', 'a', $url);
+
+        return filter_var($ascii, FILTER_VALIDATE_URL) !== false && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true) ? null : InvalidPayload::url($url);
     }
 }

@@ -30,15 +30,16 @@ readonly class Calendar extends DataType
 
     public function __construct(string $summary, DateTimeInterface $start, ?DateTimeInterface $end = null, ?string $location = null, ?string $description = null, ?string $url = null)
     {
-        $violation = static::violation($url);
+        $this->start = static::utc($start);
+        $this->end = $end === null ? null : static::utc($end);
+
+        $violation = static::violation($url, $this->start, $this->end);
 
         if ($violation !== null) {
             throw $violation;
         }
 
         $this->summary = $summary;
-        $this->start = static::utc($start);
-        $this->end = $end === null ? null : static::utc($end);
         $this->location = $location;
         $this->description = $description;
         $this->url = $url;
@@ -69,13 +70,13 @@ readonly class Calendar extends DataType
         return $this->with('url', $url);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        $lines = preg_match('/BEGIN:VEVENT\r?\n(.*?)END:VEVENT/s', $payload, $matches) === 1 ? static::lines($matches[1]) : [];
+        $lines = static::component($payload, 'VEVENT');
         $start = static::date($lines['DTSTART'][0] ?? '');
         $end = isset($lines['DTEND']) ? static::date($lines['DTEND'][0]) : null;
 
-        if (! isset($lines['SUMMARY']) || $start === null || (isset($lines['DTEND']) && $end === null) || static::violation($lines['URL'][0] ?? null) !== null) {
+        if (! isset($lines['SUMMARY']) || $start === null || (isset($lines['DTEND']) && $end === null) || static::violation($lines['URL'][0] ?? null, $start, $end) !== null) {
             return null;
         }
 
@@ -91,25 +92,35 @@ readonly class Calendar extends DataType
 
     public function __toString(): string
     {
-        return implode("\r\n", array_filter([
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//Defective Code//QR Code//EN',
-            'BEGIN:VEVENT',
+        $event = [
             'SUMMARY:'.static::text($this->summary),
             'DTSTART:'.$this->start->format(self::FORMAT),
             $this->end === null ? null : 'DTEND:'.$this->end->format(self::FORMAT),
             $this->location === null ? null : 'LOCATION:'.static::text($this->location),
             $this->description === null ? null : 'DESCRIPTION:'.static::text($this->description),
             $this->url === null ? null : "URL:{$this->url}",
+        ];
+
+        return static::content([
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Defective Code//QR Code//EN',
+            'BEGIN:VEVENT',
+            'UID:'.hash('xxh128', implode("\n", array_filter($event))),
+            'DTSTAMP:'.$this->start->format(self::FORMAT),
+            ...$event,
             'END:VEVENT',
             'END:VCALENDAR',
-        ], fn (?string $line) => $line !== null));
+        ]);
     }
 
-    protected static function violation(?string $url): ?InvalidPayload
+    protected static function violation(?string $url, DateTimeImmutable $start, ?DateTimeImmutable $end): ?InvalidPayload
     {
-        return $url !== null && preg_match('/[\r\n]/', $url) === 1 ? InvalidPayload::line('url') : null;
+        return match (true) {
+            $url !== null && preg_match('/[\r\n]/', $url) === 1 => InvalidPayload::line('url'),
+            $end !== null && $end->format(self::FORMAT) <= $start->format(self::FORMAT) => InvalidPayload::calendarEnd(),
+            default => null,
+        };
     }
 
     protected static function utc(DateTimeInterface $date): DateTimeImmutable

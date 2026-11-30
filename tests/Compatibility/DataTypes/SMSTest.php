@@ -24,7 +24,7 @@ class SMSTest extends CompatibilityTestCase
     {
         $sms = new SMS(...[null, 'foo']);
 
-        $properFormat = 'sms:&body=foo';
+        $properFormat = 'sms:?body=foo';
 
         $this->assertEquals($properFormat, strval($sms));
     }
@@ -33,7 +33,7 @@ class SMSTest extends CompatibilityTestCase
     {
         $sms = new SMS(...['555-555-5555', 'foo']);
 
-        $properFormat = 'sms:555-555-5555&body=foo';
+        $properFormat = 'sms:555-555-5555?body=foo';
 
         $this->assertEquals($properFormat, strval($sms));
     }

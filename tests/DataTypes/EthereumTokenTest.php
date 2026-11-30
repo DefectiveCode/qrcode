@@ -22,7 +22,7 @@ class EthereumTokenTest extends TestCase
         $token = EthereumToken::parse('ethereum:0x89205a3a3b2a69de6dbf7f01ed13b2108b2c43e7/transfer?address=0x8e23ee67d1332ad560396262c48ffbb01f93d052&uint256=1');
 
         $this->assertEquals(new EthereumToken('0x89205a3a3b2a69de6dbf7f01ed13b2108b2c43e7', '0x8e23ee67d1332ad560396262c48ffbb01f93d052', 1, 0), $token);
-        $this->assertSame('ethereum:0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7/transfer?address=0x8e23Ee67d1332aD560396262C48ffbB01F93D052&uint256=1', (string) $token);
+        $this->assertSame('ethereum:0x89205A3A3b2A69De6Dbf7f01ED13B2108B2c43e7@1/transfer?address=0x8e23Ee67d1332aD560396262C48ffbB01F93D052&uint256=1', (string) $token);
         $this->assertEquals($token, DataTypes::detect((string) $token));
     }
 
@@ -30,9 +30,9 @@ class EthereumTokenTest extends TestCase
     {
         $polygon = EthereumToken::transfer(self::USDC, CryptoTest::EIP55, '1.5', 6)->chain(Currency::Polygon);
 
-        $this->assertSame('ethereum:'.self::USDC.'/transfer?address='.CryptoTest::EIP55.'&uint256=1500000', (string) EthereumToken::transfer(strtolower(self::USDC), CryptoTest::EIP55, '1.5', 6));
+        $this->assertSame('ethereum:'.self::USDC.'@1/transfer?address='.CryptoTest::EIP55.'&uint256=1500000', (string) EthereumToken::transfer(strtolower(self::USDC), CryptoTest::EIP55, '1.5', 6));
         $this->assertSame('ethereum:'.self::USDC.'@137/transfer?address='.CryptoTest::EIP55.'&uint256=1500000', (string) $polygon);
-        $this->assertSame('ethereum:'.self::USDC.'/transfer?address='.CryptoTest::EIP55.'&uint256=250000000000000000000', (string) EthereumToken::transfer(self::USDC, CryptoTest::EIP55, 250, 18));
+        $this->assertSame('ethereum:'.self::USDC.'@1/transfer?address='.CryptoTest::EIP55.'&uint256=250000000000000000000', (string) EthereumToken::transfer(self::USDC, CryptoTest::EIP55, 250, 18));
         $this->assertEquals(new EthereumToken(self::USDC, CryptoTest::EIP55, '1500000', 0, Currency::Polygon), EthereumToken::parse((string) $polygon));
         $this->assertEquals(new EthereumToken(self::USDC, CryptoTest::EIP55, '2014000000000000000', 0), EthereumToken::parse('ethereum:'.self::USDC.'/transfer?address='.CryptoTest::EIP55.'&uint256=2.014e18'));
     }
@@ -54,6 +54,9 @@ class EthereumTokenTest extends TestCase
             'ethereum:'.self::USDC.'@999/transfer?address='.CryptoTest::EIP55.'&uint256=1',
             'ethereum:'.self::USDC.'/transfer?address='.CryptoTest::EIP55.'&uint256=1.5',
             'ethereum:'.self::USDC.'/approve?address='.CryptoTest::EIP55.'&uint256=1',
+            'ethereum:'.self::USDC.'/TRANSFER?address='.CryptoTest::EIP55.'&uint256=1',
+            'ethereum:'.self::USDC.'/transfer?uint256=1&address='.CryptoTest::EIP55,
+            'ethereum:'.self::USDC.'/transfer?address='.CryptoTest::EIP55.'&uint256=1&uint256=2',
         ])->each(fn (string $payload) => $this->assertNull(EthereumToken::parse($payload), $payload));
     }
 }
