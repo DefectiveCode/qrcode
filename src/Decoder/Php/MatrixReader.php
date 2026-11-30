@@ -71,7 +71,7 @@ class MatrixReader
         $binary = array_map(fn (array $block) => $block['eci'] === 899 || (! in_array($block['eci'], self::WIDE, true) && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $block['bytes']) === 1), Bitstream::blocks($pieces));
 
         return match (true) {
-            array_any($pieces, fn (Piece $piece) => $piece->eci > 899) => ContentType::UnknownEci,
+            array_any($pieces, fn (Piece $piece) => $piece->eci !== null && ! Bitstream::supports($piece->eci)) => ContentType::UnknownEci,
             array_any($pieces, fn (Piece $piece) => $piece->gs1) => ContentType::Gs1,
             preg_match('/\A\[\)>\x1E\d\d./s', $bytes) === 1 => ContentType::Iso15434,
             ! in_array(true, $binary, true) => ContentType::Text,

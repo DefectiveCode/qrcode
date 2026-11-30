@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Decoder\Php;
 
-use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 
 class Finders
@@ -33,18 +32,30 @@ class Finders
      */
     protected static function clustered(array $candidates): array
     {
-        $cells = collect($candidates)->keys()->groupBy(fn (int $index) => self::cell($candidates[$index], [0, 0, 0]))->map(fn (Collection $indices) => $indices->all())->all();
         $neighbourhood = collect([-1, 0, 1])->crossJoin([-1, 0, 1], [-1, 0, 1])->all();
+        $cells = [];
+        $seeds = [];
+        $clusters = [];
 
-        /** @var list<Finder> */
-        return collect($candidates)
-            ->groupBy(fn (Finder $candidate, int $index) => min($index, ...array_filter(
+        foreach ($candidates as $candidate) {
+            $near = array_filter(
                 array_merge(...array_map(fn (array $offset) => $cells[self::cell($candidate, $offset)] ?? [], $neighbourhood)),
-                fn (int $neighbour) => $candidates[$neighbour]->near($candidate),
-            )))
-            ->map(fn (Collection $cluster) => $cluster->reduce(fn (?Finder $merged, Finder $candidate) => $merged?->merged($candidate) ?? $candidate))
-            ->values()
-            ->all();
+                fn (int $cluster) => $seeds[$cluster]->near($candidate),
+            );
+
+            if ($near === []) {
+                $cells[self::cell($candidate, [0, 0, 0])][] = count($seeds);
+                $seeds[] = $candidate;
+                $clusters[] = $candidate;
+
+                continue;
+            }
+
+            $cluster = min($near);
+            $clusters[$cluster] = $clusters[$cluster]->merged($candidate);
+        }
+
+        return array_values($clusters);
     }
 
     /**
@@ -94,7 +105,7 @@ class Finders
     protected static function cross(BitImage $image, int $x, int $y, int $total, int $dx, int $dy, float $tolerance = 0.5): ?array
     {
         $reach = $total * 2;
-        $line = implode(array_map(fn (int $step) => $image->at($x + $step * $dx, $y + $step * $dy), range(-$reach, $reach)));
+        $line = $image->ray($x, $y, $dx, $dy, -$reach, $reach);
         $before = preg_match('/\A(\x01+)(\x00+)(\x01+)/', strrev(substr($line, 0, $reach + 1)), $back);
         $after = preg_match('/\A(\x01+)(\x00+)(\x01+)/', substr($line, $reach), $ahead);
 

@@ -21,6 +21,14 @@ readonly class Perspective
     }
 
     /**
+     * @return array{array{float, float}, array{float, float}, array{float, float}, array{float, float}}
+     */
+    public static function box(float $left, float $top, float $right, float $bottom): array
+    {
+        return [[$left, $top], [$right, $top], [$right, $bottom], [$left, $bottom]];
+    }
+
+    /**
      * @return array{float, float}
      */
     public function map(float $x, float $y): array

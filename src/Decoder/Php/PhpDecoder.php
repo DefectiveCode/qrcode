@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Decoder\Php;
 
+use Generator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Decoder\Decoder;
@@ -22,19 +23,16 @@ class PhpDecoder implements Decoder
 
     public function read(string $image): DecodedCode
     {
-        return $this->readAll($image)->first() ?? throw CodeNotFound::in();
+        return $this->scan($image)->first() ?? throw CodeNotFound::in();
     }
 
     public function readAll(string $image): Collection
     {
-        $first = Images::luma($image, self::LIMIT, self::PASSES[0]);
-        $long = (int) round(max($first->width, $first->height) * $first->scale);
         /** @var Collection<int, DecodedCode> $codes */
-        $codes = collect(self::PASSES)
-            ->map(fn (int $side) => min($side, $long))
-            ->unique()
-            ->skip(1)
-            ->reduce(fn (Collection $found, int $side) => $found->isNotEmpty() ? $found : $this->codes(Images::luma($image, self::LIMIT, $side)), $this->codes($first));
+        $codes = $this->scan($image)->reduce(
+            fn (Collection $kept, DecodedCode $code) => $kept->contains(fn (DecodedCode $seen) => $seen->bytes === $code->bytes && $seen->corners->matches($code->corners)) ? $kept : $kept->concat([$code]),
+            collect(),
+        );
 
         return $codes
             ->sortBy(fn (DecodedCode $code) => [$code->corners->topLeft->y, $code->corners->topLeft->x])
@@ -42,41 +40,51 @@ class PhpDecoder implements Decoder
     }
 
     /**
-     * @return Collection<int, DecodedCode>
+     * @return LazyCollection<int, DecodedCode>
      */
-    protected function codes(Luma $luma): Collection
+    protected function scan(string $image): LazyCollection
+    {
+        return LazyCollection::make(function () use ($image) {
+            $first = Images::luma($image, self::LIMIT, self::PASSES[0]);
+            $long = (int) round(max($first->width, $first->height) * $first->scale);
+
+            foreach (collect(self::PASSES)->map(fn (int $side) => min($side, $long))->unique()->values() as $pass => $side) {
+                yield from $this->codes($pass === 0 ? $first : Images::luma($image, self::LIMIT, $side));
+            }
+        });
+    }
+
+    /**
+     * @return Generator<int, DecodedCode>
+     */
+    protected function codes(Luma $luma): Generator
     {
         $image = Binarizer::bits($luma);
 
-        /** @var Collection<int, DecodedCode> */
-        return collect([false, true])
-            ->flatMap(fn (bool $inverted) => $this->found($inverted ? $image->inverted() : $image, $inverted))
-            ->reduce(fn (Collection $kept, DecodedCode $code) => $kept->contains(fn (DecodedCode $seen) => $seen->corners->overlaps($code->corners)) ? $kept : $kept->concat([$code]), collect());
-    }
-
-    /**
-     * @return list<DecodedCode>
-     */
-    protected function found(BitImage $image, bool $inverted): array
-    {
-        return Detector::triples($image, self::MAX_TRIPLES)->reduce(fn (array $found, array $triple) => $this->decoded($found, $triple, $inverted), ['codes' => [], 'used' => []])['codes'];
-    }
-
-    /**
-     * @param  array{codes: list<DecodedCode>, used: list<Finder>}  $found
-     * @param  array{list<Finder>, LazyCollection<int, Detection>}  $triple
-     * @return array{codes: list<DecodedCode>, used: list<Finder>}
-     */
-    protected function decoded(array $found, array $triple, bool $inverted): array
-    {
-        [$finders, $detections] = $triple;
-
-        if (array_any($finders, fn (Finder $finder) => in_array($finder, $found['used'], true))) {
-            return $found;
+        foreach ([false, true] as $inverted) {
+            yield from $this->found($inverted ? $image->inverted() : $image, $inverted);
         }
+    }
 
-        $code = $detections->map(fn (Detection $detection) => MatrixReader::read($detection, $inverted))->filter()->first();
+    /**
+     * @return Generator<int, DecodedCode>
+     */
+    protected function found(BitImage $image, bool $inverted): Generator
+    {
+        $used = [];
 
-        return $code === null ? $found : ['codes' => [...$found['codes'], $code], 'used' => [...$found['used'], ...$finders]];
+        foreach (Detector::triples($image, self::MAX_TRIPLES) as [$finders, $detections]) {
+            if (array_any($finders, fn (Finder $finder) => in_array($finder, $used, true))) {
+                continue;
+            }
+
+            $code = $detections->map(fn (Detection $detection) => MatrixReader::read($detection, $inverted))->filter()->first();
+
+            if ($code !== null) {
+                $used = array_merge($used, $finders);
+
+                yield $code;
+            }
+        }
     }
 }

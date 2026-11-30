@@ -13,30 +13,18 @@ readonly class Corners
         public Point $bottomLeft,
     ) {}
 
-    public function overlaps(self $other): bool
-    {
-        return $this->contains($other->centre()) || $other->contains($this->centre());
-    }
-
-    /**
-     * @return array{float, float}
-     */
-    protected function centre(): array
+    public function matches(self $other): bool
     {
         $points = $this->points();
+        $others = $other->points();
+        $reach = min(array_map(fn (int $index) => self::distance($points[$index], $points[($index + 1) % 4]), range(0, 3))) / 4;
 
-        return [array_sum(array_column($points, 'x')) / 4, array_sum(array_column($points, 'y')) / 4];
+        return array_all(range(0, 3), fn (int $index) => self::distance($points[$index], $others[$index]) <= $reach);
     }
 
-    /**
-     * @param  array{float, float}  $point
-     */
-    protected function contains(array $point): bool
+    protected static function distance(Point $from, Point $to): float
     {
-        $points = $this->points();
-        $sides = array_map(fn (int $index) => ($points[($index + 1) % 4]->x - $points[$index]->x) * ($point[1] - $points[$index]->y) - ($points[($index + 1) % 4]->y - $points[$index]->y) * ($point[0] - $points[$index]->x), range(0, 3));
-
-        return min($sides) >= 0 || max($sides) <= 0;
+        return hypot($from->x - $to->x, $from->y - $to->y);
     }
 
     /**

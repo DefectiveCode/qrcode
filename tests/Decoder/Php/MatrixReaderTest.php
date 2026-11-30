@@ -20,6 +20,7 @@ use DefectiveCode\QrCode\Shared\ReedSolomon;
 use DefectiveCode\QrCode\Decoder\ContentType;
 use DefectiveCode\QrCode\Decoder\DecodedCode;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Decoder\Php\Bitstream;
 use DefectiveCode\QrCode\Decoder\Php\Detection;
 use DefectiveCode\QrCode\Encoder\Php\Placement;
 use DefectiveCode\QrCode\Encoder\Php\Codestream;
@@ -82,8 +83,8 @@ class MatrixReaderTest extends TestCase
         };
 
         $this->assertSame([$matrix->version, $matrix->errorCorrection, $matrix->mask], [$code->version, $code->errorCorrection, $code->mask]);
-        $this->assertTrue($kanji || $code->bytes === $fixture->data);
-        $this->assertTrue($kanji || ! mb_check_encoding($fixture->data, 'UTF-8') || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $fixture->data) === 1 || $code->text === $text);
+        $this->assertContains(bin2hex($code->bytes), array_map(bin2hex(...), $kanji ? [$fixture->data, (string) mb_convert_encoding($fixture->data, 'SJIS', 'UTF-8')] : [$fixture->data]));
+        $this->assertTrue(! mb_check_encoding($fixture->data, 'UTF-8') || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $fixture->data) === 1 || $code->text === $text);
     }
 
     /**
@@ -121,12 +122,50 @@ class MatrixReaderTest extends TestCase
             'ECI 21 as CP1250' => [self::eci(21, "\x8A"), "\u{160}", ContentType::Text, null],
             'ECI 24 as CP1256' => [self::eci(24, "\xC7"), "\u{627}", ContentType::Text, null],
             'ECI 25 as UTF-16BE' => [self::eci(25, "\x00\x01\x00\x41"), "\x01A", ContentType::Text, null],
+            'ECI 25 leaves numeric data alone' => ['0111'.'00011001'.'0001'.'0000000010'.'0001100', '12', ContentType::Text, null],
+            'ECI 25 leaves alphanumeric data alone' => ['0111'.'00011001'.'0010'.'000000010'.self::alphanumeric('AB'), 'AB', ContentType::Text, null],
+            'ECI 27 as ASCII' => [self::eci(27, "A\xE9"), "A\u{FFFD}", ContentType::Text, null],
+            'an unmapped ECI' => [self::eci(14, 'AB'), '', ContentType::UnknownEci, null],
+            'repeated FNC1 first position' => ['0101'.'0101'.self::bytes('AB'), 'AB', ContentType::Gs1, null],
             'ECI 31 as GBK' => [self::eci(31, "\xB0\xA1"), "\u{554A}", ContentType::Text, null],
             'ECI 33 as UTF-16LE' => [self::eci(33, "\x41\x00\x42\x00"), 'AB', ContentType::Text, null],
             'ECI 34 as UTF-32BE' => [self::eci(34, "\x00\x00\x00\x41"), 'A', ContentType::Text, null],
             'ECI 35 as UTF-32LE' => [self::eci(35, "\x41\x00\x00\x00"), 'A', ContentType::Text, null],
             'mixed binary and text' => ['0111'.'00011010'.'0100'.'00000010'.'0100000101000010'.'0111'.'00000011'.'0100'.'00000010'.'0000000100000010', "AB\x01\x02", ContentType::Mixed, null],
         ];
+    }
+
+    #[DataProvider('malformed')]
+    public function testItRefusesAMalformedStream(string $bits): void
+    {
+        $codewords = array_map(fn (string $byte) => (int) bindec(str_pad($byte, 8, '0')), str_split($bits, 8));
+
+        $this->assertNull(Bitstream::pieces($codewords, 2));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function malformed(): array
+    {
+        return [
+            'FNC1 second position after data' => [self::bytes('AB').'1001'.'01100001'],
+            'FNC1 second position twice' => ['1001'.'01100001'.'1001'.'01100001'],
+            'structured append index past its size' => ['0011'.'0100'.'0011'.'10101010'],
+            'ECI designator past 999999' => ['0111'.'110'.sprintf('%021b', 1_000_000)],
+            'Kanji value with a 0x7F trail byte' => ['1000'.'00000001'.sprintf('%013b', 0x3F)],
+            'Kanji value with a 0xFD trail byte' => ['1000'.'00000001'.sprintf('%013b', 0xBD)],
+        ];
+    }
+
+    public function testItParsesASymbolFullOfControlHeadersWithinASmallBudget(): void
+    {
+        $codewords = array_fill(0, Version::dataCodewords(40, ErrorCorrection::Low), 0x55);
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        $this->assertCount(5912, Bitstream::pieces($codewords, 40) ?? []);
+        $this->assertLessThan(4 * 1024 * 1024, memory_get_peak_usage() - $before);
     }
 
     public function testItFlagsAnEciDesignatorThatNoDataFollows(): void

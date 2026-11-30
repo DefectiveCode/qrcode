@@ -86,6 +86,16 @@ class PhpDecoderTest extends TestCase
         $this->assertSame(['one', 'two', 'three'], (new PhpDecoder)->readAll((string) ob_get_clean())->pluck('text')->all());
     }
 
+    public function testItReadsACodeOnlyALaterResolutionCanResolveBesideALargeOne(): void
+    {
+        $this->assertSame(['large', 'small'], (new PhpDecoder)->readAll(self::framed(2560, 1400, [[40, 40, 'large', 1200], [2100, 700, 'small', 58]]))->pluck('text')->sort()->values()->all());
+    }
+
+    public function testItKeepsACodeNestedInsideAnother(): void
+    {
+        $this->assertSame([self::TEXT, 'inner'], (new PhpDecoder)->readAll(self::framed(740, 740, [[0, 0, self::TEXT, 740], [320, 320, 'inner', 100]]))->pluck('text')->sort()->values()->all());
+    }
+
     public function testItThrowsWhenTheFrameHoldsNoCode(): void
     {
         $this->expectException(CodeNotFound::class);
@@ -121,6 +131,22 @@ class PhpDecoderTest extends TestCase
     protected static function points(DecodedCode $code): array
     {
         return [$code->corners->topLeft, $code->corners->topRight, $code->corners->bottomRight, $code->corners->bottomLeft];
+    }
+
+    /**
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
+     * @param  list<array{int, int, string, int}>  $codes
+     */
+    protected static function framed(int $width, int $height, array $codes): string
+    {
+        $canvas = imagecreatetruecolor($width, $height);
+        imagefill($canvas, 0, 0, 0xFFFFFF);
+        collect($codes)->each(fn (array $code) => imagecopy($canvas, imagecreatefromstring((string) (new Generator)->format('png')->size($code[3])->margin(2)->errorCorrection('H')->generate($code[2])) ?: self::fail('The render does not decode.'), $code[0], $code[1], 0, 0, $code[3], $code[3]));
+        ob_start();
+        imagepng($canvas);
+
+        return (string) ob_get_clean();
     }
 
     protected static function blank(): string
