@@ -19,7 +19,7 @@ class DownloadBinaryTest extends TestCase
     {
         parent::setUp();
 
-        $this->root = sys_get_temp_dir().'/qrcode-download-'.bin2hex((string) random_bytes(8));
+        $this->root = sys_get_temp_dir().'/qrcode-download-'.uniqid('', true);
         (new Filesystem)->ensureDirectoryExists($this->root.'/bin');
         (new Filesystem)->ensureDirectoryExists($this->root.'/cdn/1.0.0');
         file_put_contents($this->root.'/VERSION', "1.0.0\n");
