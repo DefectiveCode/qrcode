@@ -92,9 +92,9 @@ class StarModuleTest extends TestCase
     public static function invalid(): array
     {
         return [
-            'an inner of NAN' => [fn () => new StarModule(NAN), 'The shape inner must be from 0.7 to 1 (NaN).'],
-            'a pentagram inner' => [fn () => new StarModule(0.382), 'The shape inner must be from 0.7 to 1 (0.382).'],
-            'an inner as wide as the tips' => [fn () => new StarModule(1), 'The shape inner must be from 0.7 to 1 (1).'],
+            'an inner of NAN' => [fn () => new StarModule(NAN), 'The shape inner must be at least 0.7 and below 1 (NaN).'],
+            'a pentagram inner' => [fn () => new StarModule(0.382), 'The shape inner must be at least 0.7 and below 1 (0.382).'],
+            'an inner as wide as the tips' => [fn () => new StarModule(1), 'The shape inner must be at least 0.7 and below 1 (1).'],
         ];
     }
 

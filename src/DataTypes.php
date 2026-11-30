@@ -12,7 +12,6 @@ use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\Upi;
 use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\DataTypes\WiFi;
-use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\DataTypes\Email;
 use DefectiveCode\QrCode\DataTypes\Emvco;
 use DefectiveCode\QrCode\DataTypes\VCard;
@@ -58,7 +57,7 @@ class DataTypes
         return match (true) {
             $type::errorCorrection() !== null, ! $config->typeLogos, $override === false => null,
             $override instanceof Logo => $override,
-            is_string($override) => Brand::file($override),
+            is_string($override) => Logo::fromPath($override),
             default => $type->logo(),
         };
     }

@@ -157,8 +157,8 @@ class SvgBackend implements Backend
             $gradient instanceof RadialGradient => ['radialGradient', sprintf(
                 'gradientUnits="%s" cx="%s" cy="%s" r="%s">%s',
                 $units,
-                $this->numbers($x + $gradient->centerX * $size),
-                $this->numbers($y + $gradient->centerY * $size),
+                $this->numbers($x + $gradient->centreX * $size),
+                $this->numbers($y + $gradient->centreY * $size),
                 $this->numbers($gradient->radius * $size),
                 $this->stops($gradient),
             )],

@@ -14,13 +14,15 @@ use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 
 readonly class Knockout
 {
+    protected const float SMALLEST = 0.01;
+
     public function __construct(public int $left, public int $top, public int $right, public int $bottom) {}
 
     public static function for(Matrix $matrix, Logo $logo): self
     {
         $centre = intdiv($matrix->size, 2);
         [$width, $height] = self::extent($matrix, $logo);
-        [$halfX, $halfY] = [(int) ceil($width / 2 - 0.5) + $logo->padding, (int) ceil($height / 2 - 0.5) + $logo->padding];
+        [$halfX, $halfY] = [(int) ceil(round($width / 2 - 0.5, 9)) + $logo->padding, (int) ceil(round($height / 2 - 0.5, 9)) + $logo->padding];
         $knockout = new self($centre - $halfX, $centre - $halfY, $centre + $halfX, $centre + $halfY);
         $blocked = collect(range(max($knockout->left, 0), min($knockout->right, $matrix->size - 1)))
             ->crossJoin(range(max($knockout->top, 0), min($knockout->bottom, $matrix->size - 1)))
@@ -37,7 +39,9 @@ readonly class Knockout
     {
         $aspect = $logo->aspect();
 
-        return [$logo->scale * $matrix->size * min(1, $aspect), $logo->scale * $matrix->size * min(1, 1 / $aspect)];
+        [$width, $height] = [$logo->scale * $matrix->size * min(1, $aspect), $logo->scale * $matrix->size * min(1, 1 / $aspect)];
+
+        return min($width, $height) >= self::SMALLEST ? [$width, $height] : throw InvalidLogo::box($width, $height);
     }
 
     public function covers(int $x, int $y): bool

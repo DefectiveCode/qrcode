@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
-use GdImage;
 use Imagick;
 use Throwable;
 use ImagickDraw;
@@ -261,7 +260,7 @@ class ImagickBackend implements Backend
     protected function texture(ImagePaint $paint, Canvas $canvas, int $scale): Imagick
     {
         $size = $canvas->symbol($scale)[2];
-        $image = $this->read($paint->texture($canvas->background, $canvas->modules()));
+        $image = $this->read(Bitmap::png($paint->texture($canvas->background, $canvas->modules())));
 
         $image->resizeImage($size, $size, $paint->style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
 
@@ -276,18 +275,18 @@ class ImagickBackend implements Backend
     {
         [$x, $y, $width, $height] = $box;
         [$left, $top, $right, $bottom] = $bounds;
-        $image = $this->read($logo->raster());
+        $image = $this->read($logo->png());
 
         $image->resizeImage($width, $height, Imagick::FILTER_TRIANGLE, 1);
 
         return $this->region($image, $right - $left, $bottom - $top, $x - $left, $y - $top);
     }
 
-    protected function read(GdImage $source): Imagick
+    protected function read(string $png): Imagick
     {
         $image = new Imagick;
 
-        $image->readImageBlob(Bitmap::png($source));
+        $image->readImageBlob($png);
 
         return $image;
     }
@@ -349,7 +348,7 @@ class ImagickBackend implements Backend
 
         return match (true) {
             $paint instanceof RadialGradient => [
-                'gradient:center' => sprintf('%F,%F', $x + $paint->centerX * $width - 0.5, $y + $paint->centerY * $height - 0.5),
+                'gradient:center' => sprintf('%F,%F', $x + $paint->centreX * $width - 0.5, $y + $paint->centreY * $height - 0.5),
                 'gradient:radii' => sprintf('%F,%F', $paint->radius * $width, $paint->radius * $height),
             ],
             $paint instanceof LinearGradient => $this->vector($paint, $box),

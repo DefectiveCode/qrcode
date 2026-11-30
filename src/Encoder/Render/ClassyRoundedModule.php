@@ -17,19 +17,8 @@ class ClassyRoundedModule extends ClassyModule
         }
     }
 
-    protected function tile(ModuleGrid $grid, Run $run): Path
+    protected function corners(): array
     {
-        $last = $run->x + $run->length - 1;
-
-        return (new Path)->roundedRectangle(
-            $run->x,
-            $run->y,
-            $run->length,
-            1,
-            topLeft: $grid->isDark($run->x, $run->y - 1) ? 0 : $this->radius,
-            topRight: $grid->isDark($last, $run->y - 1) ? 0 : $this->soft,
-            bottomRight: $grid->isDark($last, $run->y + 1) ? 0 : $this->radius,
-            bottomLeft: $grid->isDark($run->x, $run->y + 1) ? 0 : $this->soft,
-        );
+        return [$this->radius, $this->soft, $this->radius, $this->soft];
     }
 }

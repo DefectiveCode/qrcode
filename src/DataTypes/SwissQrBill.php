@@ -80,9 +80,19 @@ readonly class SwissQrBill extends DataType
         return ErrorCorrection::Medium;
     }
 
+    public static function boostErrorCorrection(): bool
+    {
+        return false;
+    }
+
+    public static function ignoreScanLimits(): bool
+    {
+        return true;
+    }
+
     public static function overlay(): Logo
     {
-        return Logo::fromSvg(Brand::SwissCross->svg(), 7 / 46, 0, Brand::SwissCross->png());
+        return Brand::SwissCross->logo(7 / 46, 0);
     }
 
     public static function parse(string $payload): ?static

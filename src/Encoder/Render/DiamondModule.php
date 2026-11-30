@@ -17,7 +17,7 @@ class DiamondModule implements ModuleShape
 
     public function path(ModuleGrid $grid): Path
     {
-        return new Path($grid->darkModules()->flatMap(fn (Module $module) => $this->diamond($module->x + 0.5, $module->y + 0.5, $this->size / 2)->operations())->all());
+        return $grid->cells(fn (Module $module) => $this->diamond($module->x + 0.5, $module->y + 0.5, $this->size / 2));
     }
 
     protected function diamond(float $x, float $y, float $reach): Path

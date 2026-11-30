@@ -64,9 +64,9 @@ class PlusModuleTest extends TestCase
             'a size of NAN' => [fn () => new PlusModule(NAN), 'The shape size must be from 0.9 to 1 (NaN).'],
             'a size below the floor' => [fn () => new PlusModule(0.89), 'The shape size must be from 0.9 to 1 (0.89).'],
             'a size over a module' => [fn () => new PlusModule(1.01), 'The shape size must be from 0.9 to 1 (1.01).'],
-            'an arm of NAN' => [fn () => new PlusModule(arm: NAN), 'The shape arm must be from 0.333333 to 1 (NaN).'],
-            'an arm below the floor' => [fn () => new PlusModule(arm: 0.33), 'The shape arm must be from 0.333333 to 1 (0.33).'],
-            'an arm as wide as a module' => [fn () => new PlusModule(arm: 1), 'The shape arm must be from 0.333333 to 1 (1).'],
+            'an arm of NAN' => [fn () => new PlusModule(arm: NAN), 'The shape arm must be at least 1/3 and below 1 (NaN).'],
+            'an arm below the floor' => [fn () => new PlusModule(arm: 0.33), 'The shape arm must be at least 1/3 and below 1 (0.33).'],
+            'an arm as wide as a module' => [fn () => new PlusModule(arm: 1), 'The shape arm must be at least 1/3 and below 1 (1).'],
         ];
     }
 }

@@ -54,10 +54,10 @@ class GeneratorDataTypesTest extends TestCase
         (new Generator)->__call('notReal', []);
     }
 
-    public function testItEncodesEpcInUtf8AtMediumWithoutAnEci(): void
+    public function testItEncodesEpcInUtf8AtUnboostedMediumWithoutAnEci(): void
     {
         $payload = (string) new EPC('Müller GmbH', 'DE71110220330123456789', amount: '12.30');
-        $matrix = Encoders::make()->encode($payload, new EncodeOptions(ErrorCorrection::Medium));
+        $matrix = Encoders::make()->encode($payload, new EncodeOptions(ErrorCorrection::Medium, boostErrorCorrection: false));
 
         $this->assertSame(Renderers::for('svg')->render($matrix, new Style(100, 0, eye: new ModuleEye(new SquareModule))), (string) (new Generator)->EPC('Müller GmbH', 'DE71110220330123456789', amount: '12.30'));
     }
@@ -66,7 +66,7 @@ class GeneratorDataTypesTest extends TestCase
     {
         $bill = SwissQrBill::creditor('CH4431999123000889012', new Address('Max Muster & Söhne', 'Musterstrasse', '123', '8000', 'Seldwyla', 'CH'), '210000000003139471430009017');
         $matrix = Encoders::make()->encode((string) $bill, new EncodeOptions(ErrorCorrection::Medium, boostErrorCorrection: false));
-        $expected = Renderers::for('svg')->render($matrix, new Style(100, 0, eye: new ModuleEye(new SquareModule), logo: SwissQrBill::overlay(), mandatedLogo: true));
+        $expected = Renderers::for('svg')->render($matrix, new Style(100, 0, eye: new ModuleEye(new SquareModule), logo: SwissQrBill::overlay(), ignoreScanLimits: true));
 
         $this->assertSame($expected, (string) (new Generator)->errorCorrection('L')->swissQrBill('CH4431999123000889012', new Address('Max Muster & Söhne', 'Musterstrasse', '123', '8000', 'Seldwyla', 'CH'), reference: '210000000003139471430009017'));
     }
@@ -83,7 +83,7 @@ class GeneratorDataTypesTest extends TestCase
     public function testItRefusesAMergedLogoOverAMandatedOverlay(): void
     {
         $this->expectException(InvalidLogo::class);
-        $this->expectExceptionMessage('The SwissQrBill data type draws its own mandated overlay, so it cannot be combined with merge() or mergeString().');
+        $this->expectExceptionMessage('The SwissQrBill data type requires its own logo, so it cannot be combined with merge() or mergeString().');
 
         (new Generator)->mergeString(Raster::picture('logo'))->swissQrBill('CH4431999123000889012', new Address('Max Muster', null, null, '8000', 'Seldwyla', 'CH'), reference: '210000000003139471430009017');
     }

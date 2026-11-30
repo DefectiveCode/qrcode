@@ -402,7 +402,7 @@ class GdBackend implements Backend
     {
         [$x, $y, $width, $height] = $box;
         [$left, $top, $right, $bottom] = $clip;
-        [$centreX, $centreY] = [$x + $paint->centerX * $width, $y + $paint->centerY * $height];
+        [$centreX, $centreY] = [$x + $paint->centreX * $width, $y + $paint->centreY * $height];
         [$radiusX, $radiusY] = [$paint->radius * $width, $paint->radius * $height];
         $steps = (int) max(self::STEPS, min(self::RINGS, ceil(max($radiusX, $radiusY))));
         $far = max(array_map(fn (array $corner) => hypot(($corner[0] - $centreX) / $radiusX, ($corner[1] - $centreY) / $radiusY), [[$left, $top], [$right, $top], [$left, $bottom], [$right, $bottom]]));

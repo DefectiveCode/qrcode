@@ -30,6 +30,7 @@ use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
  * @method static Generator errorCorrection(string $errorCorrection)
  * @method static Generator margin(int $margin)
  * @method static Generator version(int $version)
+ * @method static Generator ignoreScanLimits(bool $ignore = true)
  * @method static HtmlString|string|null meCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method static HtmlString|string|null vCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method static HtmlString|string|null calendar(string $summary, DateTimeInterface $start, ?DateTimeInterface $end = null, ?string $location = null, ?string $description = null, ?string $url = null)

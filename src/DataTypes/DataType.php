@@ -28,6 +28,16 @@ abstract readonly class DataType implements Stringable
         return null;
     }
 
+    public static function boostErrorCorrection(): bool
+    {
+        return true;
+    }
+
+    public static function ignoreScanLimits(): bool
+    {
+        return false;
+    }
+
     public function logo(): ?Logo
     {
         return null;

@@ -19,19 +19,6 @@ class SquircleModule implements ModuleShape
 
     public function path(ModuleGrid $grid): Path
     {
-        return new Path($grid->darkModules()->flatMap(fn (Module $module) => $this->squircle($module->x + 0.5, $module->y + 0.5, $this->size / 2)->operations())->all());
-    }
-
-    protected function squircle(float $x, float $y, float $reach): Path
-    {
-        $handle = $reach * self::HANDLE;
-
-        return (new Path)
-            ->move($x + $reach, $y)
-            ->curve($x + $reach, $y + $handle, $x + $handle, $y + $reach, $x, $y + $reach)
-            ->curve($x - $handle, $y + $reach, $x - $reach, $y + $handle, $x - $reach, $y)
-            ->curve($x - $reach, $y - $handle, $x - $handle, $y - $reach, $x, $y - $reach)
-            ->curve($x + $handle, $y - $reach, $x + $reach, $y - $handle, $x + $reach, $y)
-            ->close();
+        return $grid->cells(fn (Module $module) => (new Path)->circle($module->x + 0.5, $module->y + 0.5, $this->size / 2, ratio: self::HANDLE));
     }
 }

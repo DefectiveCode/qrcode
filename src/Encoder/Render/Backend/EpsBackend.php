@@ -24,6 +24,7 @@ use DefectiveCode\QrCode\Encoder\Render\Operation;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
 use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Eps;
+use DefectiveCode\QrCode\Exceptions\InvalidGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
@@ -37,6 +38,8 @@ class EpsBackend implements Backend
     protected const int SAMPLES = 256;
 
     protected const int WRAP = 240;
+
+    protected const float MAX_RADIUS = 10000.0;
 
     public function supports(Format $format): bool
     {
@@ -107,7 +110,7 @@ class EpsBackend implements Backend
         return $this->regions($path, $paint, $beneath, $background)
             ->map(function (array $region) use ($path, $paint): string {
                 [$clips, $under] = $region;
-                $fill = [$this->commands($path), $this->color($this->over($paint, $under)), 'fill'];
+                $fill = [$this->commands($path), $this->color($paint->over($under)), 'fill'];
 
                 return implode("\n", $clips === [] ? $fill : ['gsave', ...array_map(fn (Path $clip) => "{$this->commands($clip)}\nclip\nnewpath", $clips), ...$fill, 'grestore']);
             })
@@ -138,7 +141,7 @@ class EpsBackend implements Backend
         $near = new Path($layer->path->shapes()->filter(fn (Path $shape) => $this->overlaps($shape->bounds(), $bounds))->flatMap(fn (Path $shape) => $shape->operations())->values()->all());
 
         return $color instanceof Color && $near->operations() !== []
-            ? $regions->concat($regions->map(fn (array $region) => [[...$region[0], $near], $this->over($color, $region[1])]))
+            ? $regions->concat($regions->map(fn (array $region) => [[...$region[0], $near], $color->over($region[1])]))
             : $regions;
     }
 
@@ -269,12 +272,21 @@ class EpsBackend implements Backend
     {
         return match (true) {
             $gradient instanceof LinearGradient => sprintf('<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [%s] /Extend [true true]', $this->axis($gradient)),
-            $gradient instanceof RadialGradient => sprintf(
-                '<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [%s] /Extend [true true]',
-                $this->numbers($gradient->centerX, $gradient->centerY, 0, $gradient->centerX, $gradient->centerY, $gradient->radius),
-            ),
+            $gradient instanceof RadialGradient => $this->circle($gradient),
             default => throw UnsupportedPaint::for($gradient),
         };
+    }
+
+    protected function circle(RadialGradient $gradient): string
+    {
+        if ($gradient->radius > self::MAX_RADIUS) {
+            throw InvalidGradient::epsRadius($gradient->radius, self::MAX_RADIUS);
+        }
+
+        return sprintf(
+            '<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [%s] /Extend [true true]',
+            $this->numbers($gradient->centreX, $gradient->centreY, 0, $gradient->centreX, $gradient->centreY, $gradient->radius),
+        );
     }
 
     protected function axis(LinearGradient $gradient): string
@@ -287,18 +299,9 @@ class EpsBackend implements Backend
     protected function samples(Gradient $gradient, Color $background): string
     {
         return collect(range(0, self::SAMPLES - 1))
-            ->map(fn (int $step) => $this->over($gradient->colorAt($step / (self::SAMPLES - 1)), $background))
+            ->map(fn (int $step) => $gradient->colorAt($step / (self::SAMPLES - 1))->over($background))
             ->map(fn (Color $color) => sprintf('%02x%02x%02x', $color->red, $color->green, $color->blue))
             ->implode('');
-    }
-
-    protected function over(Color $color, Color $background): Color
-    {
-        return new Color(...array_map(
-            fn (int $channel, int $under) => (int) round(($channel * $color->alpha + $under * (255 - $color->alpha)) / 255),
-            [$color->red, $color->green, $color->blue],
-            [$background->red, $background->green, $background->blue],
-        ));
     }
 
     protected function color(Color $color): string

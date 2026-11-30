@@ -15,7 +15,25 @@ class Composer
 {
     public const int HALFTONE_CAP = 16;
 
-    public const float LOGO_MARGIN = 1.0;
+    public const array BLACK_SCAN_LIMITS = [
+        SquareModule::class => 40,
+        RoundedModule::class => 40,
+        ClassyModule::class => 40,
+        ClassyRoundedModule::class => 40,
+        LeafModule::class => 23,
+        DotModule::class => 17,
+        DiamondModule::class => 17,
+        GappedSquareModule::class => 17,
+        BarsModule::class => 19,
+        ConnectedDotsModule::class => 17,
+        SquircleModule::class => 20,
+        VariedDotsModule::class => 17,
+        StarModule::class => 17,
+        HeartModule::class => 17,
+        PlusModule::class => 20,
+        HexagonModule::class => 17,
+        TriangleModule::class => 17,
+    ];
 
     public const array LOGO_SCAN_LIMITS = [
         DotModule::class => 11,
@@ -51,11 +69,18 @@ class Composer
         TriangleModule::class => 16,
     ];
 
+    protected const array CONNECTED = [
+        SquareModule::class,
+        RoundedModule::class,
+        ClassyModule::class,
+        ClassyRoundedModule::class,
+        LeafModule::class,
+        ConnectedDotsModule::class,
+    ];
+
     public function compose(Matrix $matrix, Style $style): Canvas
     {
-        $knockout = $style->logo === null ? null : Knockout::for($matrix, $style->logo);
-
-        $this->limit($matrix, $style, $knockout);
+        $knockout = $this->check($matrix, $style);
 
         $paint = $style->fill->foreground;
 
@@ -65,7 +90,7 @@ class Composer
             background: $style->fill->background,
             layers: [
                 ...match (true) {
-                    $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone => $this->halftone($matrix, $style, $paint, $knockout),
+                    $this->isHalftone($paint) => $this->halftone($matrix, $style, $paint, $knockout),
                     default => [...$this->tint($matrix, $style, $knockout), new Layer($this->modules($matrix, $style, $knockout), $paint)],
                 },
                 ...$this->logo($matrix, $style),
@@ -75,40 +100,68 @@ class Composer
         );
     }
 
-    protected function limit(Matrix $matrix, Style $style, ?Knockout $knockout): void
+    public function check(Matrix $matrix, Style $style): ?Knockout
     {
-        $paint = $style->fill->foreground;
+        $knockout = $style->logo === null ? null : Knockout::for($matrix, $style->logo);
+        $halftone = $this->isHalftone($style->fill->foreground);
 
-        if ($paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone && ! $style->module instanceof SquareModule) {
+        if ($halftone && $style->module::class !== SquareModule::class) {
             throw UnsupportedShape::halftoneShape($style->module);
         }
 
         if ($style->ignoreScanLimits) {
-            return;
+            return $knockout;
         }
 
-        $limit = $style->mandatedLogo ? null : self::SCAN_LIMITS[$style->module::class] ?? null;
+        $limit = $this->shapeLimit($style);
 
         if ($limit !== null && $matrix->version > $limit) {
             throw ScanLimitExceeded::shape($style->module, $matrix->version, $limit);
         }
 
-        if ($knockout === null) {
-            return;
+        if ($knockout !== null) {
+            $this->checkLogo($matrix, $style->module, $knockout);
         }
 
-        if (! $style->mandatedLogo && $matrix->errorCorrection !== ErrorCorrection::High) {
+        if ($halftone && $matrix->version > self::HALFTONE_CAP) {
+            throw ScanLimitExceeded::halftone($matrix->version, self::HALFTONE_CAP);
+        }
+
+        return $knockout;
+    }
+
+    public function maximumVersion(Style $style): int
+    {
+        if ($style->ignoreScanLimits) {
+            return 40;
+        }
+
+        return min($this->shapeLimit($style) ?? 40, ($style->logo === null ? null : self::LOGO_SCAN_LIMITS[$style->module::class] ?? null) ?? 40);
+    }
+
+    protected function shapeLimit(Style $style): ?int
+    {
+        $plain = $style->logo === null
+            && $style->fill->background == Color::white()
+            && $style->fill->paints()->every(fn (Paint $paint) => $paint == Color::black());
+
+        return ($plain ? self::BLACK_SCAN_LIMITS : self::SCAN_LIMITS)[$style->module::class] ?? null;
+    }
+
+    protected function checkLogo(Matrix $matrix, ModuleShape $module, Knockout $knockout): void
+    {
+        if ($matrix->errorCorrection !== ErrorCorrection::High) {
             throw ScanLimitExceeded::logoErrorCorrection($matrix->errorCorrection);
         }
 
-        $logoLimit = $style->mandatedLogo ? null : self::LOGO_SCAN_LIMITS[$style->module::class] ?? null;
+        $limit = self::LOGO_SCAN_LIMITS[$module::class] ?? null;
 
-        if ($logoLimit !== null && $matrix->version > $logoLimit) {
-            throw ScanLimitExceeded::logoShape($style->module, $matrix->version, $logoLimit);
+        if ($limit !== null && $matrix->version > $limit) {
+            throw ScanLimitExceeded::logoShape($module, $matrix->version, $limit);
         }
 
         $damage = $knockout->damage($matrix)->sortDesc();
-        $capacity = (int) floor(self::LOGO_MARGIN * Codewords::correctable($matrix->version, $matrix->errorCorrection));
+        $capacity = Codewords::correctable($matrix->version, $matrix->errorCorrection);
 
         if (($damage->first() ?? 0) <= $capacity) {
             return;
@@ -117,9 +170,29 @@ class Composer
         throw ScanLimitExceeded::logo($matrix->version, $damage->keys()->firstOrFail(), $damage->firstOrFail(), $capacity);
     }
 
+    /**
+     * @phpstan-assert-if-true ImagePaint $paint
+     */
+    protected function isHalftone(Paint $paint): bool
+    {
+        return $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone;
+    }
+
     protected function modules(Matrix $matrix, Style $style, ?Knockout $knockout): Path
     {
-        return $style->module->path(ModuleGrid::withoutFinders($matrix, $knockout))->translate($style->margin, $style->margin);
+        $grid = ModuleGrid::withoutFinders($matrix, $knockout);
+        $path = $style->module->path($grid);
+
+        if ($this->paintsPieces($style->fill->foreground, $style->module)) {
+            $path = $path->grouped($grid->pieces());
+        }
+
+        return $path->translate($style->margin, $style->margin);
+    }
+
+    protected function paintsPieces(Paint $paint, ModuleShape $module): bool
+    {
+        return $paint instanceof Gradient && $paint->space === Space::Shape && in_array($module::class, self::CONNECTED, true);
     }
 
     /**
@@ -133,7 +206,7 @@ class Composer
             return [];
         }
 
-        return [$this->lightSurrounds($matrix, $style, $paint, $knockout)];
+        return [new Layer($this->squares($matrix, $style, $knockout, false, 1.0), $paint->light())];
     }
 
     /**
@@ -141,31 +214,28 @@ class Composer
      */
     protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint, ?Knockout $knockout): array
     {
-        if (! $style->ignoreScanLimits && $matrix->version > self::HALFTONE_CAP) {
-            throw ScanLimitExceeded::halftone($matrix->version, self::HALFTONE_CAP);
-        }
-
         return [
-            $this->lightSurrounds($matrix, $style, $paint, $knockout),
+            new Layer($this->squares($matrix, $style, $knockout, false, 1.0, 0.5), $paint->light()),
             new Layer($this->modules($matrix, $style, $knockout), $paint),
             new Layer($this->squares($matrix, $style, $knockout, true, 0.5), Color::black()),
-            new Layer($this->squares($matrix, $style, $knockout, false, 0.5), $style->fill->background),
         ];
     }
 
-    protected function lightSurrounds(Matrix $matrix, Style $style, ImagePaint $paint, ?Knockout $knockout): Layer
-    {
-        return new Layer($this->squares($matrix, $style, $knockout, false, 1.0), $paint->light());
-    }
-
-    protected function squares(Matrix $matrix, Style $style, ?Knockout $knockout, bool $dark, float $side): Path
+    protected function squares(Matrix $matrix, Style $style, ?Knockout $knockout, bool $dark, float $side, ?float $hole = null): Path
     {
         return new Path(collect(range(0, $matrix->size ** 2 - 1))
             ->map(fn (int $index) => new Module($index % $matrix->size, intdiv($index, $matrix->size)))
             ->filter(fn (Module $module) => $matrix->isDark($module->x, $module->y) === $dark && ! in_array($matrix->type($module->x, $module->y), [ModuleType::Finder, ModuleType::Separator], true) && ! $knockout?->covers($module->x, $module->y))
-            ->flatMap(fn (Module $module) => (new Path)->rectangle($module->x + (1 - $side) / 2, $module->y + (1 - $side) / 2, $side, $side)->operations())
+            ->flatMap(fn (Module $module) => $this->square($module, $side, $hole)->operations())
             ->values()
             ->all())->translate($style->margin, $style->margin);
+    }
+
+    protected function square(Module $module, float $side, ?float $hole): Path
+    {
+        $square = (new Path)->rectangle($module->x + (1 - $side) / 2, $module->y + (1 - $side) / 2, $side, $side);
+
+        return $hole === null ? $square : $square->rectangle($module->x + (1 - $hole) / 2, $module->y + (1 - $hole) / 2, $hole, $hole, clockwise: false);
     }
 
     /**
@@ -189,9 +259,18 @@ class Composer
     protected function eyes(Matrix $matrix, Style $style): array
     {
         return collect(Corner::cases())->flatMap(fn (Corner $corner) => [
-            new Layer($this->place($style->eye->outer(), $corner, $matrix, $style), $style->fill->frameFor($corner)),
-            new Layer($this->place($style->eye->inner(), $corner, $matrix, $style), $style->fill->ballFor($corner)),
+            $this->eye($style->eye->outer(), $style->fill->frameFor($corner), $corner, $matrix, $style),
+            $this->eye($style->eye->inner(), $style->fill->ballFor($corner), $corner, $matrix, $style),
         ])->all();
+    }
+
+    protected function eye(Path $path, Paint $paint, Corner $corner, Matrix $matrix, Style $style): Layer
+    {
+        if ($style->eye instanceof ModuleEye && $this->paintsPieces($paint, $style->eye->module)) {
+            $path = $path->grouped(fn () => 0);
+        }
+
+        return new Layer($this->place($path, $corner, $matrix, $style), $paint);
     }
 
     protected function place(Path $path, Corner $corner, Matrix $matrix, Style $style): Path

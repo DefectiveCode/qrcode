@@ -29,6 +29,7 @@ use DefectiveCode\QrCode\Encoder\Render\Style;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Encoder\Render\EyeFill;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
+use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
@@ -109,6 +110,8 @@ class Generator
 
     protected ?bool $kanji = null;
 
+    protected bool $ignoreScanLimits = false;
+
     /**
      * @param  array<array-key, mixed>  $arguments
      */
@@ -118,17 +121,17 @@ class Generator
         $overlay = $type::overlay();
 
         if ($overlay !== null && $this->logo !== null) {
-            throw InvalidLogo::mandated($type);
+            throw InvalidLogo::required($type);
         }
 
         $payload = new $type(...$arguments);
 
-        return $this->render((string) $payload, $type::encoding(), $type::errorCorrection(), $overlay ?? $this->brand($payload), $overlay !== null, null);
+        return $this->render((string) $payload, $type, $overlay ?? $this->brand($payload), null);
     }
 
     public function generate(string $text, ?string $filename = null): HtmlString|string|null
     {
-        return $this->render($text, null, null, null, false, $filename);
+        return $this->render($text, DataType::class, null, $filename);
     }
 
     public function merge(string $filepath, float $percentage = .2, bool $absolute = false): self
@@ -265,8 +268,19 @@ class Generator
         return $this;
     }
 
-    protected function render(string $text, ?string $declared, ?ErrorCorrection $preferred, ?Logo $typeLogo, bool $mandated, ?string $filename): HtmlString|string|null
+    public function ignoreScanLimits(bool $ignore = true): self
     {
+        $this->ignoreScanLimits = $ignore;
+
+        return $this;
+    }
+
+    /**
+     * @param  class-string<DataType>  $type
+     */
+    protected function render(string $text, string $type, ?Logo $typeLogo, ?string $filename): HtmlString|string|null
+    {
+        $declared = $type::encoding();
         $encoding = $declared ?? $this->encoding;
         $searchable = $declared === null && $this->searchable($text, $encoding);
         $searched = $searchable && ($this->kanji ?? Config::current()->kanji);
@@ -278,17 +292,19 @@ class Generator
         }
 
         $options = [
-            'errorCorrection' => ($mandated ? $preferred : $this->errorCorrection) ?? ($this->logo === null && $typeLogo === null ? $preferred ?? ErrorCorrection::Low : ErrorCorrection::High),
-            'boostErrorCorrection' => ! $mandated,
+            'boostErrorCorrection' => $type::boostErrorCorrection(),
             'mode' => $forced ? Mode::Kanji : Mode::Auto,
             'kanji' => $searched,
             'eci' => ! $searched && $encoding === $this->encoding ? Eci::number($encoding) : null,
             'version' => $this->version,
         ];
-        $matrix = $this->grown($data, $options, $typeLogo, $mandated, Encoders::make()->encode($data, new EncodeOptions(...$options)));
         $output = Rescue::from(
             ScanLimitExceeded::class,
-            fn () => Renderers::for($this->format)->render($matrix, $this->styleFor($matrix, $typeLogo, $mandated)),
+            fn () => Rescue::from(
+                [ScanLimitExceeded::class, DataTooLong::class],
+                fn () => $this->output($data, $options, $type, $typeLogo),
+                fn (Throwable $refused) => $typeLogo !== null && $type::overlay() === null ? $this->output($data, $options, $type, null) : throw $refused,
+            ),
             fn (Throwable $exceeded) => throw $searchable && ! $searched && $exceeded instanceof ScanLimitExceeded ? ScanLimitExceeded::kanji($exceeded) : $exceeded,
         );
 
@@ -316,28 +332,48 @@ class Generator
     }
 
     /**
-     * @param  array{errorCorrection: ErrorCorrection, boostErrorCorrection: bool, mode: Mode, kanji: bool, eci: ?int, version: ?int}  $options
+     * @param  array{boostErrorCorrection: bool, mode: Mode, kanji: bool, eci: ?int, version: ?int}  $options
+     * @param  class-string<DataType>  $type
      */
-    protected function grown(string $data, array $options, ?Logo $typeLogo, bool $mandated, Matrix $matrix): Matrix
+    protected function output(string $data, array $options, string $type, ?Logo $typeLogo): string
     {
-        if ($this->version !== null || (! $mandated && (($this->logo === null && $typeLogo === null) || $matrix->errorCorrection !== ErrorCorrection::High))) {
+        $preferred = $type::errorCorrection();
+        $options = [...$options, 'errorCorrection' => ($type::overlay() === null ? $this->errorCorrection : $preferred) ?? ($this->logo === null && $typeLogo === null ? $preferred ?? ErrorCorrection::Low : ErrorCorrection::High)];
+        $matrix = $this->grown($data, $options, $type, $typeLogo, Encoders::make()->encode($data, new EncodeOptions(...$options)));
+
+        return Renderers::for($this->format)->render($matrix, $this->styleFor($matrix, $type, $typeLogo));
+    }
+
+    /**
+     * @param  array{errorCorrection: ErrorCorrection, boostErrorCorrection: bool, mode: Mode, kanji: bool, eci: ?int, version: ?int}  $options
+     * @param  class-string<DataType>  $type
+     */
+    protected function grown(string $data, array $options, string $type, ?Logo $typeLogo, Matrix $matrix): Matrix
+    {
+        $logoless = $this->logo === null && $typeLogo === null;
+
+        if ($this->version !== null || $logoless || (! $this->ignoresScanLimits($type) && $matrix->errorCorrection !== ErrorCorrection::High)) {
             return $matrix;
         }
 
-        return LazyCollection::range($matrix->version, max($matrix->version, $this->cap($mandated)))
+        return LazyCollection::range($matrix->version, max($matrix->version, (new Composer)->maximumVersion($this->styleFor($matrix, $type, $typeLogo))))
             ->map(fn (int $version) => $version === $matrix->version ? $matrix : Encoders::make()->encode($data, new EncodeOptions(...[...$options, 'version' => $version])))
-            ->first(fn (Matrix $candidate) => Rescue::from([ScanLimitExceeded::class, InvalidLogo::class], fn () => (bool) (new Composer)->compose($candidate, $this->styleFor($candidate, $typeLogo, $mandated)), false))
+            ->first(fn (Matrix $candidate) => Rescue::from([ScanLimitExceeded::class, InvalidLogo::class], fn () => (new Composer)->check($candidate, $this->styleFor($candidate, $type, $typeLogo)) !== null, false))
             ?? $matrix;
     }
 
-    protected function cap(bool $mandated): int
+    /**
+     * @param  class-string<DataType>  $type
+     */
+    protected function ignoresScanLimits(string $type): bool
     {
-        $module = $this->module();
-
-        return $mandated ? 40 : min(Composer::LOGO_SCAN_LIMITS[$module::class] ?? 40, Composer::SCAN_LIMITS[$module::class] ?? 40);
+        return $this->ignoreScanLimits || $type::ignoreScanLimits();
     }
 
-    protected function styleFor(Matrix $matrix, ?Logo $typeLogo, bool $mandated): Style
+    /**
+     * @param  class-string<DataType>  $type
+     */
+    protected function styleFor(Matrix $matrix, string $type, ?Logo $typeLogo): Style
     {
         $module = $this->module();
 
@@ -354,7 +390,7 @@ class Generator
                 bottomLeft: $this->eyeColors[2] ?? null,
             ),
             logo: $typeLogo ?? $this->scaledLogo($matrix),
-            mandatedLogo: $mandated,
+            ignoreScanLimits: $this->ignoresScanLimits($type),
         );
     }
 
@@ -384,11 +420,7 @@ class Generator
 
     protected function scaledLogo(Matrix $matrix): ?Logo
     {
-        if ($this->logo === null) {
-            return null;
-        }
-
-        return new Logo($this->logo->image, scale: $this->logoPercentage * ($matrix->size + 2 * $this->margin) / $matrix->size / min(1, $this->logo->aspect()));
+        return $this->logo?->scaled($this->logoPercentage * ($matrix->size + 2 * $this->margin) / $matrix->size / min(1, $this->logo->aspect()));
     }
 
     protected function rgba(int $red, int $green, int $blue, ?int $alpha = null): Color

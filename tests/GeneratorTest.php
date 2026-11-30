@@ -16,12 +16,15 @@ use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\Encoder\Encoders;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
+use DefectiveCode\QrCode\DataTypes\Lightning;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
+use DefectiveCode\QrCode\Tests\Fixtures\Corpus;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Render\EyeFill;
 use DefectiveCode\QrCode\Exceptions\DataTooLong;
@@ -42,6 +45,7 @@ use DefectiveCode\QrCode\Encoder\Render\RoundedModule;
 use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
+use DefectiveCode\QrCode\Tests\DataTypes\LightningTest;
 
 class GeneratorTest extends TestCase
 {
@@ -214,6 +218,27 @@ class GeneratorTest extends TestCase
         $this->expectExceptionMessage('DotModule with a logo scans reliably on iPhone cameras up to version 11 (version 15 given).');
 
         (new Generator)->style('dot')->mergeString(Raster::picture('logo'))->generate(str_repeat('a', 200));
+    }
+
+    public function testItDropsABrandLogoThatWouldExceedTheScanLimit(): void
+    {
+        $invoice = Lightning::invoice(LightningTest::PICO);
+
+        $this->assertStringContainsString('<image', (string) (new Generator)->lightning(LightningTest::COFFEE));
+        $this->assertSame((string) (new Generator)->generate((string) $invoice), (string) (new Generator)->lightning(LightningTest::PICO));
+        $this->assertSame((string) $invoice, Corpus::decoder(DecoderDriver::Php)->read((string) (new Generator)->format('png')->size(600)->margin(4)->lightning(LightningTest::PICO))->text);
+        $this->assertStringContainsString('<image', (string) (new Generator)->ignoreScanLimits()->lightning(LightningTest::PICO));
+    }
+
+    public function testTheBuilderRendersPastAScanLimitOnlyWhenAsked(): void
+    {
+        $generator = (new Generator)->style('dot')->color(30, 58, 138);
+        $text = str_repeat('a', 500);
+
+        $this->assertStringContainsString('<svg', (string) (clone $generator)->ignoreScanLimits()->generate($text));
+        $this->expectException(ScanLimitExceeded::class);
+
+        $generator->generate($text);
     }
 
     public function testTheWorstGrowthStaysFast(): void

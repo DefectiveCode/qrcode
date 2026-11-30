@@ -9,6 +9,7 @@ use SimpleXMLElement;
 use Jcupitt\Vips\Image;
 use DefectiveCode\QrCode\Shared\Image\Vips;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Shared\Image\Engine;
 use DefectiveCode\QrCode\Shared\Image\Images;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
@@ -18,23 +19,32 @@ readonly class Logo implements Paint
 {
     public const int SIZE = 1024;
 
+    protected const string NAMESPACE = 'http://www.w3.org/2000/svg';
+
+    protected const string LENGTH = '/^\s*(\+?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(?:px)?\s*$/i';
+
     public string $image;
+
+    public ?string $fallback;
 
     public function __construct(
         string $image,
         public bool $svg = false,
         public float $scale = 0.2,
         public int $padding = 1,
-        public ?string $fallback = null,
+        ?string $fallback = null,
     ) {
         self::guard($scale, $padding);
 
-        $this->image = self::normalised($image, $svg);
+        $this->image = static::normalised($image, $svg);
+        $this->fallback = $fallback === null ? null : static::normalised($fallback, false);
     }
 
     public static function fromPath(string $path, float $scale = 0.2, int $padding = 1): self
     {
-        return self::fromBytes(Images::read($path), $scale, $padding);
+        $bytes = Images::read($path);
+
+        return strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'svg' ? self::fromSvg($bytes, $scale, $padding) : self::fromBytes($bytes, $scale, $padding);
     }
 
     public static function fromBytes(string $bytes, float $scale = 0.2, int $padding = 1): self
@@ -62,8 +72,8 @@ readonly class Logo implements Paint
     {
         self::guard($data['scale'], $data['padding']);
 
-        $this->image = self::normalised($data['image'], $data['svg']);
-        $this->fallback = $data['fallback'] === null ? null : self::normalised($data['fallback'], false);
+        $this->image = static::normalised($data['image'], $data['svg']);
+        $this->fallback = $data['fallback'] === null ? null : static::normalised($data['fallback'], false);
         ['svg' => $this->svg, 'scale' => $this->scale, 'padding' => $this->padding] = $data;
     }
 
@@ -82,14 +92,26 @@ readonly class Logo implements Paint
         return $width / $height;
     }
 
-    public function raster(): GdImage
+    public function scaled(float $scale): static
+    {
+        self::guard($scale, $this->padding);
+
+        return clone ($this, ['scale' => $scale]);
+    }
+
+    public function png(): string
     {
         return match (true) {
-            ! $this->svg => Bitmap::decode($this->image),
+            ! $this->svg => $this->image,
             static::vipsLoads() => static::rasterise($this->image),
-            $this->fallback !== null => Bitmap::decode($this->fallback),
+            $this->fallback !== null => $this->fallback,
             default => throw UnsupportedPaint::vips(),
         };
+    }
+
+    public function raster(): GdImage
+    {
+        return Bitmap::decode($this->png());
     }
 
     protected static function guard(float $scale, int $padding): void
@@ -101,7 +123,18 @@ readonly class Logo implements Paint
 
     protected static function normalised(string $image, bool $svg): string
     {
-        return $svg ? self::scalable($image) : Bitmap::png(Bitmap::bounded(Bitmap::decode(Images::png($image, Images::LIMIT)), self::SIZE));
+        if ($svg) {
+            return self::scalable($image);
+        }
+
+        $png = Images::png($image, Images::LIMIT);
+
+        return static::gdLoaded() ? Bitmap::png(Bitmap::bounded(Bitmap::decode($png), self::SIZE)) : $png;
+    }
+
+    protected static function gdLoaded(): bool
+    {
+        return extension_loaded('gd');
     }
 
     protected static function scalable(string $svg): string
@@ -117,17 +150,19 @@ readonly class Logo implements Paint
 
     protected static function parse(string $svg): SimpleXMLElement
     {
-        $xml = @simplexml_load_string($svg, options: LIBXML_NONET);
+        $xml = strlen($svg) <= Engine::BYTES ? @simplexml_load_string($svg, options: LIBXML_NONET | (defined('LIBXML_NO_XXE') ? LIBXML_NO_XXE : 0)) : false;
 
         if ($xml === false) {
             throw InvalidLogo::svg();
         }
 
-        if (dom_import_simplexml($xml)->ownerDocument?->doctype !== null) {
+        $root = dom_import_simplexml($xml);
+
+        if ($root->ownerDocument?->doctype !== null) {
             throw InvalidLogo::declaration();
         }
 
-        return $xml->getName() === 'svg' ? $xml : throw InvalidLogo::svg();
+        return $root->localName === 'svg' && $root->namespaceURI === self::NAMESPACE ? $xml : throw InvalidLogo::svg();
     }
 
     /**
@@ -135,15 +170,31 @@ readonly class Logo implements Paint
      */
     protected static function size(SimpleXMLElement $xml): array
     {
-        $viewBox = preg_split('/[\s,]+/', trim((string) $xml['viewBox'])) ?: [];
-        [$width, $height] = count($viewBox) === 4 ? [(float) $viewBox[2], (float) $viewBox[3]] : [(float) $xml['width'], (float) $xml['height']];
+        [$width, $height] = isset($xml['viewBox']) ? self::viewBox((string) $xml['viewBox']) : [self::length((string) $xml['width']), self::length((string) $xml['height'])];
 
-        return $width > 0 && $height > 0 ? [$width, $height] : throw InvalidLogo::size();
+        return is_finite($width) && is_finite($height) && $width > 0 && $height > 0 ? [$width, $height] : throw InvalidLogo::size();
     }
 
-    protected static function rasterise(string $svg): GdImage
+    /**
+     * @return array{float, float}
+     */
+    protected static function viewBox(string $viewBox): array
     {
-        return Bitmap::decode(Image::thumbnail_buffer($svg, self::SIZE, ['height' => self::SIZE])->writeToBuffer('.png'));
+        $numbers = preg_split('/[\s,]+/', trim($viewBox)) ?: [];
+
+        return count($numbers) === 4 && array_all($numbers, fn (string $number) => is_numeric($number) && is_finite((float) $number))
+            ? [(float) $numbers[2], (float) $numbers[3]]
+            : throw InvalidLogo::size();
+    }
+
+    protected static function length(string $length): float
+    {
+        return preg_match(self::LENGTH, $length, $matches) === 1 ? (float) $matches[1] : throw InvalidLogo::size();
+    }
+
+    protected static function rasterise(string $svg): string
+    {
+        return Image::thumbnail_buffer($svg, self::SIZE, ['height' => self::SIZE])->writeToBuffer('.png');
     }
 
     protected static function vipsLoads(): bool

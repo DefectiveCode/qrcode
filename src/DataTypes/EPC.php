@@ -95,6 +95,11 @@ readonly class EPC extends DataType
         return ErrorCorrection::Medium;
     }
 
+    public static function boostErrorCorrection(): bool
+    {
+        return false;
+    }
+
     public static function parse(string $payload): ?static
     {
         $lines = array_pad(preg_split('/\r?\n/', rtrim($payload, "\r\n")) ?: [], 12, '');
