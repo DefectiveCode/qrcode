@@ -189,7 +189,7 @@ class PathTest extends TestCase
     {
         $points = $this->points($path);
 
-        return $points->sum(fn (array $point, int $index) => $point[0] * $points[($index + 1) % $points->count()][1] - $points[($index + 1) % $points->count()][0] * $point[1]);
+        return $points->map(fn (array $point, int $index) => $point[0] * $points[($index + 1) % $points->count()][1] - $points[($index + 1) % $points->count()][0] * $point[1])->sum();
     }
 
     /**
