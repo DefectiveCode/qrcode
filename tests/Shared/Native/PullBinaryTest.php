@@ -25,7 +25,7 @@ class PullBinaryTest extends TestCase
     {
         parent::setUp();
 
-        $this->root = sys_get_temp_dir().'/qrcode-pull-'.bin2hex(random_bytes(8));
+        $this->root = sys_get_temp_dir().'/qrcode-pull-'.bin2hex((string) random_bytes(8));
         $this->binary = new class($this->root) extends PullBinary
         {
             protected function url(): string
