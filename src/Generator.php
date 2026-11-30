@@ -62,7 +62,7 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
  * @method HtmlString|string|null email(?string $address = null, int|float|string|null $subject = null, int|float|string|null $body = null)
  * @method HtmlString|string|null phoneNumber(int|string $number)
  * @method HtmlString|string|null SMS(int|string|null $phoneNumber = null, int|float|string|null $message = null)
- * @method HtmlString|string|null geo(int|float|string $latitude, int|float|string $longitude)
+ * @method HtmlString|string|null geo(int|float|string $latitude, int|float|string $longitude, int|float|string|null $altitude = null, int|float|string|null $uncertainty = null)
  * @method HtmlString|string|null wiFi(array{ssid?: int|string|null, encryption?: int|string|null, password?: int|string|null, hidden?: bool|int|string|null, eap?: ?string, anonymousIdentity?: int|string|null, identity?: int|string|null, phase2?: ?string, transitionDisable?: int|string|null} $config = [])
  * @method HtmlString|string|null lightning(string $invoice, ?string $fallback = null)
  * @method HtmlString|string|null oneTimePassword(string $secret, string $account, ?string $issuer = null, string $algorithm = 'SHA1', int $digits = 6, int $period = 30, ?int $counter = null)

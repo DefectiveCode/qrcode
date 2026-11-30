@@ -61,7 +61,8 @@ class CryptoTest extends TestCase
     {
         $this->assertThrows(fn () => Crypto::bitcoin(substr(self::SEGWIT, 0, -1).'5'), InvalidPayload::class, 'The Bitcoin address "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T5" is malformed or fails its checksum.');
         $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount('0.000000001'), InvalidPayload::class, 'The amount "0.000000001" is out of range or has more than 8 decimals.');
-        $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(1.0E-7), InvalidPayload::class);
+        $this->assertStringEndsWith('?amount=0.0000001', (string) Crypto::bitcoin(self::SEGWIT)->amount(1.0E-7));
+        $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(1.0E-9), InvalidPayload::class);
         $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(0), InvalidPayload::class);
         $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(str_repeat('9', 21)), InvalidPayload::class);
         $this->assertThrows(fn () => Crypto::ethereum(self::EIP55)->amount('1.5')->label('x'), InvalidPayload::class, 'Ethereum payments have no label.');
