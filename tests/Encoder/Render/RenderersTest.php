@@ -23,6 +23,7 @@ use DefectiveCode\QrCode\Encoder\Render\Formats\Bmp;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Eps;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Gif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
+use DefectiveCode\QrCode\Encoder\Render\Signature;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Svg;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Avif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
@@ -114,7 +115,7 @@ class RenderersTest extends TestCase
             }
         };
 
-        $this->assertSame('imagick', $renderers::for('png')->render($this->matrix(), new Style));
+        $this->assertSame(Signature::stamp('imagick', new Png), $renderers::for('png')->render($this->matrix(), new Style));
     }
 
     public function testItWritesEpsWithTheVectorBackend(): void

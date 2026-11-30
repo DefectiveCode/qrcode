@@ -1,6 +1,5 @@
 use std::io::Cursor;
 
-use image::error::UnsupportedErrorKind;
 use image::{DynamicImage, GrayImage, ImageDecoder, ImageError, ImageReader, Limits, Luma};
 use zxingcpp::{Barcode, BarcodeFormat, ImageFormat, ImageView, TextMode};
 
@@ -74,11 +73,7 @@ impl From<Failure> for QrDecodeResult {
 impl From<ImageError> for Failure {
     fn from(error: ImageError) -> Self {
         match error {
-            ImageError::Unsupported(error)
-                if matches!(error.kind(), UnsupportedErrorKind::Format(_)) =>
-            {
-                Failure::Unsupported
-            }
+            ImageError::Unsupported(_) => Failure::Unsupported,
             _ => Failure::InvalidImage,
         }
     }
@@ -476,7 +471,7 @@ mod tests {
     }
 
     #[test]
-    fn it_never_reports_an_unsupported_feature_of_a_known_format_as_unsupported() {
+    fn it_hands_an_unsupported_feature_of_a_known_format_to_the_php_loaders() {
         let mut encoded = Vec::new();
 
         DynamicImage::ImageLuma8(GrayImage::new(16, 16))
@@ -504,7 +499,7 @@ mod tests {
             .unwrap();
         bitmap[30] = 4;
 
-        assert_eq!(status(&bitmap).status, 1);
+        assert_eq!(status(&bitmap).status, 3);
     }
 
     #[test]

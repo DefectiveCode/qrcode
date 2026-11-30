@@ -17,6 +17,7 @@ use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
 use DefectiveCode\QrCode\Encoder\Render\Composer;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Gif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
+use DefectiveCode\QrCode\Encoder\Render\Signature;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
 use DefectiveCode\QrCode\Encoder\Render\ImageRenderer;
 use DefectiveCode\QrCode\Encoder\Render\Backend\Backend;
@@ -26,12 +27,12 @@ class ImageRendererTest extends TestCase
 {
     public function testItFlattensTheBackgroundForAFormatWithoutAlpha(): void
     {
-        $this->assertSame('250 240 230 255', $this->background(new Jpeg));
+        $this->assertSame(Signature::stamp('250 240 230 255', new Jpeg), $this->background(new Jpeg));
     }
 
     public function testItKeepsTheBackgroundAlphaForAFormatWithAlpha(): void
     {
-        $this->assertSame('250 240 230 0', $this->background(new Png));
+        $this->assertSame(Signature::stamp('250 240 230 0', new Png), $this->background(new Png));
     }
 
     #[Group('imagick')]
