@@ -8,10 +8,12 @@ use Closure;
 use ReflectionProperty;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use DefectiveCode\QrCode\Config;
 use Illuminate\Support\HtmlString;
 use DefectiveCode\QrCode\Generator;
 use DefectiveCode\QrCode\Shared\Mode;
 use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\Encoder\Encoders;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
@@ -22,6 +24,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Render\EyeFill;
+use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
@@ -37,7 +40,6 @@ use DefectiveCode\QrCode\Encoder\Render\RoundedFrame;
 use DefectiveCode\QrCode\Encoder\Render\SquareModule;
 use DefectiveCode\QrCode\Encoder\Render\RoundedModule;
 use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
@@ -134,6 +136,52 @@ class GeneratorTest extends TestCase
         $this->assertSame($this->render($this->encode($data, $options), $this->style()), (string) $chain(new Generator)->generate($text));
     }
 
+    /**
+     * @param  Closure(Generator): Generator  $chain
+     */
+    #[DataProvider('roundTrips')]
+    public function testTheCodeDecodesToTheBytesItWasGiven(Closure $chain, string $text, string $bytes): void
+    {
+        $code = Decoders::make()->read((string) $chain((new Generator)->format('png')->size(300)->margin(4))->generate($text));
+
+        $this->assertSame(bin2hex($bytes), bin2hex($code->bytes));
+    }
+
+    /**
+     * @return array<string, array{Closure(Generator): Generator, string, string}>
+     */
+    public static function roundTrips(): array
+    {
+        $default = fn (Generator $generator) => $generator;
+
+        return [
+            'Latin-1 bytes that look like UTF-8' => [$default, 'æ¼¢', "\xE6\xBC\xA2"],
+            'Latin-1 bytes that look like UTF-8 with Kanji on' => [fn (Generator $generator) => $generator->kanji(), 'æ¼¢', "\xE6\xBC\xA2"],
+            'Shift JIS half-width kana' => [fn (Generator $generator) => $generator->encoding('shift-jis')->kanji(), 'ﾂｱﾂｱﾂｱﾂｱ', "\xC2\xB1\xC2\xB1\xC2\xB1\xC2\xB1"],
+        ];
+    }
+
+    public function testItSearchesForKanjiOnlyWhenAsked(): void
+    {
+        Config::use(Config::current()->with(kanji: true));
+        $kanji = $this->render($this->encode('漢字テスト', new EncodeOptions(ErrorCorrection::Low, kanji: true)), $this->style());
+
+        $this->assertSame($kanji, (string) (new Generator)->generate('漢字テスト'));
+        $this->assertSame($kanji, (string) (new Generator)->encoding('utf-8')->generate('漢字テスト'));
+        $this->assertSame(
+            $this->render($this->encode('漢字テスト', new EncodeOptions(ErrorCorrection::Low, eci: 26)), $this->style()),
+            (string) (new Generator)->encoding('utf-8')->kanji(false)->generate('漢字テスト'),
+        );
+    }
+
+    public function testItPointsToKanjiModeWhenAScanLimitStopsJapaneseText(): void
+    {
+        $this->expectException(ScanLimitExceeded::class);
+        $this->expectExceptionMessage(DataTooLong::KANJI);
+
+        (new Generator)->encoding('utf-8')->style('dot')->generate(str_repeat('漢', 400));
+    }
+
     public function testItRefusesTextOutsideTheEncoding(): void
     {
         $this->expectException(InvalidData::class);
@@ -193,7 +241,6 @@ class GeneratorTest extends TestCase
      * @param  int<1, max>  $height
      */
     #[DataProvider('aspects')]
-    #[RunInSeparateProcess]
     public function testItSizesTheMergedLogoFromTheOutputWidth(int $width, int $height): void
     {
         $file = tempnam(sys_get_temp_dir(), 'qr');
@@ -297,6 +344,8 @@ class GeneratorTest extends TestCase
             'UTF-8 with its ECI' => [fn (Generator $generator) => $generator->encoding('utf-8'), '✓', '✓', new EncodeOptions(ErrorCorrection::Low, eci: 26)],
             'Shift JIS Kanji' => [fn (Generator $generator) => $generator->encoding('shift-jis'), '漢字', '漢字', new EncodeOptions(ErrorCorrection::Low, Mode::Kanji)],
             'Shift JIS bytes for text Kanji mode cannot hold' => [fn (Generator $generator) => $generator->encoding('shift-jis'), '漢字〜', "\x8A\xBF\x8E\x9A\x81\x60", new EncodeOptions(ErrorCorrection::Low)],
+            'GBK with its own ECI' => [fn (Generator $generator) => $generator->encoding('gbk'), '中', "\xD6\xD0", new EncodeOptions(ErrorCorrection::Low, eci: 31)],
+            'GB18030 with its own ECI' => [fn (Generator $generator) => $generator->encoding('gb18030'), '中', "\xD6\xD0", new EncodeOptions(ErrorCorrection::Low, eci: 32)],
             'Shift JIS bytes with its ECI' => [fn (Generator $generator) => $generator->encoding('shift_jis'), '漢字', "\x8A\xBF\x8E\x9A", new EncodeOptions(ErrorCorrection::Low, eci: 20)],
         ];
     }

@@ -53,10 +53,10 @@ readonly class SvgPath
     /**
      * @param  Collection<int, self>  $paths
      */
-    public static function rasterize(Collection $paths, int $margin, int $size): string
+    public static function rasterize(Collection $paths, int $margin, int $size, bool $evenOdd = false): string
     {
         return collect(range(0, $size - 1))
-            ->map(fn (int $y) => self::row($paths->map(fn (self $path) => $path->crossing($y + $margin + 0.5)), $y + $margin + 0.5, $margin, $size))
+            ->map(fn (int $y) => self::row($paths->map(fn (self $path) => $path->crossing($y + $margin + 0.5)), $y + $margin + 0.5, $margin, $size, $evenOdd))
             ->implode("\n");
     }
 
@@ -65,20 +65,22 @@ readonly class SvgPath
         return new self(array_values(array_filter($this->edges, fn (array $edge) => ($edge[1] <= $y) !== ($edge[3] <= $y))));
     }
 
-    public function contains(float $x, float $y): bool
+    public function contains(float $x, float $y, bool $evenOdd = false): bool
     {
-        return collect($this->crossing($y)->edges)
+        $winding = collect($this->crossing($y)->edges)
             ->filter(fn (array $edge) => $x < $edge[0] + ($y - $edge[1]) * ($edge[2] - $edge[0]) / ($edge[3] - $edge[1]))
-            ->reduce(fn (int $winding, array $edge) => $winding + ($edge[3] > $edge[1] ? 1 : -1), 0) !== 0;
+            ->reduce(fn (int $winding, array $edge) => $winding + ($edge[3] > $edge[1] ? 1 : -1), 0);
+
+        return $evenOdd ? $winding % 2 !== 0 : $winding !== 0;
     }
 
     /**
      * @param  Collection<int, self>  $paths
      */
-    protected static function row(Collection $paths, float $centreY, int $margin, int $size): string
+    protected static function row(Collection $paths, float $centreY, int $margin, int $size, bool $evenOdd): string
     {
         return collect(range(0, $size - 1))
-            ->map(fn (int $x) => $paths->contains(fn (self $path) => $path->contains($x + $margin + 0.5, $centreY)) ? '#' : '.')
+            ->map(fn (int $x) => $paths->contains(fn (self $path) => $path->contains($x + $margin + 0.5, $centreY, $evenOdd)) ? '#' : '.')
             ->implode('');
     }
 

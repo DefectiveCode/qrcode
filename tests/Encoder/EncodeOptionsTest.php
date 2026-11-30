@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Encoder;
 
 use DefectiveCode\QrCode\Config;
+use DefectiveCode\QrCode\Shared\Mode;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Optimize;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -29,16 +30,19 @@ class EncodeOptionsTest extends TestCase
         $this->assertSame([$version, $eci], [$options->version, $options->eci]);
     }
 
-    public function testItEnablesKanjiAndFollowsTheConfiguredOptimizationByDefault(): void
+    public function testItLeavesKanjiOffAndTheOptimizationToTheEncoder(): void
     {
-        $default = new EncodeOptions;
+        Config::use(Config::current()->with(kanji: true, optimizeFor: Optimize::Speed));
 
-        Config::use(Config::current()->with(optimizeFor: Optimize::Speed));
+        $this->assertSame([false, null], [(new EncodeOptions)->kanji, (new EncodeOptions)->optimizeFor]);
+    }
 
-        $this->assertTrue($default->kanji);
-        $this->assertSame(Optimize::Size, $default->optimizeFor);
-        $this->assertSame(Optimize::Speed, (new EncodeOptions)->optimizeFor);
-        $this->assertSame(Optimize::Size, (new EncodeOptions(optimizeFor: Optimize::Size))->optimizeFor);
+    public function testItRejectsKanjiModeWithAnEci(): void
+    {
+        $this->expectException(InvalidOptions::class);
+        $this->expectExceptionMessage('Kanji mode cannot be used with an ECI (26)');
+
+        new EncodeOptions(mode: Mode::Kanji, eci: 26);
     }
 
     /**

@@ -60,7 +60,8 @@ impl TryFrom<&QrEncodeOptions> for Options {
         let in_range = (1..=40).contains(&options.min_version)
             && (options.min_version..=40).contains(&options.max_version)
             && (-1..=7).contains(&options.mask)
-            && options.eci < 1_000_000;
+            && options.eci < 1_000_000
+            && (options.mode != Mode::Kanji as u8 || options.eci == 0);
 
         if !in_range {
             return Err(Status::InvalidOptions);
@@ -283,6 +284,19 @@ mod tests {
         assert_eq!(
             options(4, 0).segments(b"A", Version::new(1)).err(),
             Some(Status::InvalidData)
+        );
+    }
+
+    #[test]
+    fn it_rejects_kanji_mode_with_an_eci() {
+        assert_eq!(
+            Options::try_from(&QrEncodeOptions {
+                mode: 4,
+                eci: 26,
+                ..AUTO
+            })
+            .err(),
+            Some(Status::InvalidOptions)
         );
     }
 

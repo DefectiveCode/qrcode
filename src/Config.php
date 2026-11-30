@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
+use BackedEnum;
 use ValueError;
+use ReflectionClass;
 use DefectiveCode\QrCode\Encoder\Optimize;
+use DefectiveCode\QrCode\DataTypes\Currency;
 use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
@@ -31,16 +34,17 @@ class Config
         public readonly bool $typeLogos = true,
         public readonly array $typeLogoOverrides = [],
         public readonly Optimize $optimizeFor = Optimize::Size,
+        public readonly bool $kanji = false,
         public readonly EncoderDriver $encoder = EncoderDriver::Auto,
         public readonly DecoderDriver $decoder = DecoderDriver::Auto,
         public readonly array $modules = Modules::BUILT_IN,
         public readonly array $eyes = Eyes::BUILT_IN,
-        public readonly bool $metadata = true,
         public readonly ?string $library = null,
     ) {
-        $type = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class));
+        $type = collect($dataTypes)->search(fn (string $class, string $name) => preg_match('/^[a-z][a-z0-9]*$/D', $name) !== 1 || ! is_subclass_of($class, DataType::class) || (new ReflectionClass($class))->isAbstract());
+        $keys = [...array_keys($dataTypes), ...array_map(fn (Currency $currency) => "crypto.{$currency->value}", Currency::cases())];
         /** @phpstan-ignore instanceof.alwaysTrue, booleanOr.alwaysTrue */
-        $logo = collect($typeLogoOverrides)->search(fn (mixed $value, int|string $key) => preg_match('/^[a-z][a-z0-9]*(\.[a-z0-9]+)?$/D', (string) $key) !== 1 || ! ($value === false || is_string($value) || $value instanceof Logo));
+        $logo = collect($typeLogoOverrides)->search(fn (mixed $value, int|string $key) => ! in_array($key, $keys, true) || ! ($value === false || is_string($value) || $value instanceof Logo));
         $method = collect(array_keys($dataTypes))->intersect(array_map(strtolower(...), get_class_methods(Generator::class)))->first();
         $name = collect([...array_keys($modules), ...array_keys($eyes)])->first(fn (string $name) => $name !== strtolower($name));
         $module = collect($modules)->search(fn (string|ModuleShape $shape) => ! ($shape instanceof ModuleShape || is_subclass_of($shape, ModuleShape::class)));
@@ -62,18 +66,33 @@ class Config
 
     public static function fromEnvironment(): self
     {
-        $optimizeFor = getenv('QRCODE_OPTIMIZE_FOR');
-        $encoder = getenv('QRCODE_ENCODER');
-        $decoder = getenv('QRCODE_DECODER');
-        $metadata = getenv('QRCODE_METADATA');
+        $kanji = getenv('QRCODE_KANJI');
 
         return new self(
-            optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
-            encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from(strtolower($encoder)),
-            decoder: in_array($decoder, [false, ''], true) ? DecoderDriver::Auto : DecoderDriver::from(strtolower($decoder)),
-            metadata: in_array($metadata, [false, ''], true) || (filter_var($metadata, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new ValueError(sprintf('"%s" is not a valid QRCODE_METADATA value.', $metadata))),
+            optimizeFor: self::choice('QRCODE_OPTIMIZE_FOR', Optimize::Size),
+            kanji: ! in_array($kanji, [false, ''], true) && (filter_var($kanji, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw self::unknown('QRCODE_KANJI', $kanji)),
+            encoder: self::choice('QRCODE_ENCODER', EncoderDriver::Auto),
+            decoder: self::choice('QRCODE_DECODER', DecoderDriver::Auto),
             library: getenv('QRCODE_NATIVE_LIBRARY') ?: null,
         );
+    }
+
+    /**
+     * @template TChoice of BackedEnum
+     *
+     * @param  TChoice  $default
+     * @return TChoice
+     */
+    protected static function choice(string $variable, BackedEnum $default): BackedEnum
+    {
+        $value = getenv($variable);
+
+        return in_array($value, [false, ''], true) ? $default : $default::tryFrom(strtolower($value)) ?? throw self::unknown($variable, $value);
+    }
+
+    protected static function unknown(string $variable, string $value): ValueError
+    {
+        return new ValueError(sprintf('"%s" is not a valid %s value.', $value, $variable));
     }
 
     public static function current(): self

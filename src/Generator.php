@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
+use Throwable;
 use DateTimeInterface;
 use BadMethodCallException;
 use Illuminate\Support\HtmlString;
+use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mode;
+use DefectiveCode\QrCode\Shared\Kanji;
 use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Encoder\Encoders;
+use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\DataTypes\Address;
 use DefectiveCode\QrCode\DataTypes\Currency;
 use DefectiveCode\QrCode\DataTypes\DataType;
-use DefectiveCode\QrCode\Encoder\Php\Segment;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
@@ -71,48 +74,6 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
  */
 class Generator
 {
-    public const array ECI = [
-        'ISO-8859-2' => 4,
-        'ISO-8859-3' => 5,
-        'ISO-8859-4' => 6,
-        'ISO-8859-5' => 7,
-        'ISO-8859-6' => 8,
-        'ISO-8859-7' => 9,
-        'ISO-8859-8' => 10,
-        'ISO-8859-9' => 11,
-        'ISO-8859-10' => 12,
-        'ISO-8859-11' => 13,
-        'ISO-8859-12' => 14,
-        'ISO-8859-13' => 15,
-        'ISO-8859-14' => 16,
-        'ISO-8859-15' => 17,
-        'ISO-8859-16' => 18,
-        'SJIS' => 20,
-        'SHIFT_JIS' => 20,
-        'CP1250' => 21,
-        'WINDOWS-1250' => 21,
-        'CP1251' => 22,
-        'WINDOWS-1251' => 22,
-        'CP1252' => 23,
-        'WINDOWS-1252' => 23,
-        'CP1256' => 24,
-        'WINDOWS-1256' => 24,
-        'UNICODE_BIG_UNMARKED' => 25,
-        'UTF-16BE' => 25,
-        'UNICODEBIG' => 25,
-        'UTF8' => 26,
-        'UTF-8' => 26,
-        'ASCII' => 27,
-        'US-ASCII' => 27,
-        'BIG5' => 28,
-        'GB18030' => 29,
-        'GB2312' => 29,
-        'EUC_CN' => 29,
-        'GBK' => 29,
-        'EUC_KR' => 30,
-        'EUC-KR' => 30,
-    ];
-
     protected string $format = 'svg';
 
     protected int $pixels = 100;
@@ -146,6 +107,8 @@ class Generator
 
     protected ?int $version = null;
 
+    protected ?bool $kanji = null;
+
     /**
      * @param  array<array-key, mixed>  $arguments
      */
@@ -160,12 +123,12 @@ class Generator
 
         $payload = new $type(...$arguments);
 
-        return $this->render((string) $payload, $type::encoding() ?? $this->encoding, $type::errorCorrection(), $overlay ?? $this->brand($payload), $overlay !== null, null);
+        return $this->render((string) $payload, $type::encoding(), $type::errorCorrection(), $overlay ?? $this->brand($payload), $overlay !== null, null);
     }
 
     public function generate(string $text, ?string $filename = null): HtmlString|string|null
     {
-        return $this->render($text, $this->encoding, null, null, false, $filename);
+        return $this->render($text, null, null, null, false, $filename);
     }
 
     public function merge(string $filepath, float $percentage = .2, bool $absolute = false): self
@@ -268,6 +231,13 @@ class Generator
         return $this;
     }
 
+    public function kanji(bool $enabled = true): self
+    {
+        $this->kanji = $enabled;
+
+        return $this;
+    }
+
     public function errorCorrection(string $errorCorrection): self
     {
         $this->errorCorrection = match (strtoupper($errorCorrection)) {
@@ -295,29 +265,32 @@ class Generator
         return $this;
     }
 
-    protected function render(string $text, string $encoding, ?ErrorCorrection $preferred, ?Logo $typeLogo, bool $mandated, ?string $filename): HtmlString|string|null
+    protected function render(string $text, ?string $declared, ?ErrorCorrection $preferred, ?Logo $typeLogo, bool $mandated, ?string $filename): HtmlString|string|null
     {
-        $bytes = @iconv('UTF-8', $encoding, $text);
-
-        if ($bytes === false) {
-            throw InvalidData::encoding($encoding);
-        }
+        $encoding = $declared ?? $this->encoding;
+        $searchable = $declared === null && $this->searchable($text, $encoding);
+        $searched = $searchable && ($this->kanji ?? Config::current()->kanji);
+        $forced = ! $searched && $encoding === 'SHIFT-JIS' && Kanji::covers($text);
+        $data = $searched || $forced ? $text : $this->transcoded($text, $encoding);
 
         if ($this->logo !== null && $this->logoPercentage > 1) {
             throw InvalidLogo::percentage();
         }
 
-        $kanji = $encoding === 'SHIFT-JIS' && $this->kanji($text);
-        $data = $kanji ? $text : $bytes;
         $options = [
             'errorCorrection' => ($mandated ? $preferred : $this->errorCorrection) ?? ($this->logo === null && $typeLogo === null ? $preferred ?? ErrorCorrection::Low : ErrorCorrection::High),
             'boostErrorCorrection' => ! $mandated,
-            'mode' => $kanji ? Mode::Kanji : Mode::Auto,
-            'eci' => $encoding === $this->encoding ? self::ECI[$encoding] ?? null : null,
+            'mode' => $forced ? Mode::Kanji : Mode::Auto,
+            'kanji' => $searched,
+            'eci' => ! $searched && $encoding === $this->encoding ? Eci::number($encoding) : null,
             'version' => $this->version,
         ];
         $matrix = $this->grown($data, $options, $typeLogo, $mandated, Encoders::make()->encode($data, new EncodeOptions(...$options)));
-        $output = Renderers::for($this->format)->render($matrix, $this->styleFor($matrix, $typeLogo, $mandated));
+        $output = Rescue::from(
+            ScanLimitExceeded::class,
+            fn () => Renderers::for($this->format)->render($matrix, $this->styleFor($matrix, $typeLogo, $mandated)),
+            fn (Throwable $exceeded) => throw $searchable && ! $searched && $exceeded instanceof ScanLimitExceeded ? ScanLimitExceeded::kanji($exceeded) : $exceeded,
+        );
 
         if ($filename !== null) {
             file_put_contents($filename, $output);
@@ -328,8 +301,22 @@ class Generator
         return class_exists(HtmlString::class) ? new HtmlString($output) : $output;
     }
 
+    protected function searchable(string $text, string $encoding): bool
+    {
+        return ($encoding === 'ISO-8859-1' || Eci::number($encoding) === 26)
+            && Config::current()->optimizeFor === Optimize::Size
+            && Kanji::eligible($text);
+    }
+
+    protected function transcoded(string $text, string $encoding): string
+    {
+        $bytes = @iconv('UTF-8', $encoding, $text);
+
+        return $bytes === false ? throw InvalidData::encoding($encoding) : $bytes;
+    }
+
     /**
-     * @param  array{errorCorrection: ErrorCorrection, boostErrorCorrection: bool, mode: Mode, eci: ?int, version: ?int}  $options
+     * @param  array{errorCorrection: ErrorCorrection, boostErrorCorrection: bool, mode: Mode, kanji: bool, eci: ?int, version: ?int}  $options
      */
     protected function grown(string $data, array $options, ?Logo $typeLogo, bool $mandated, Matrix $matrix): Matrix
     {
@@ -411,10 +398,5 @@ class Generator
         }
 
         return new Color($red, $green, $blue, $alpha === null ? 255 : (int) round($alpha * 255 / 100));
-    }
-
-    protected function kanji(string $text): bool
-    {
-        return $text !== '' && collect(mb_str_split($text, 1, 'UTF-8'))->every(fn (string $character) => Segment::cost(Mode::Kanji, $character) !== null);
     }
 }

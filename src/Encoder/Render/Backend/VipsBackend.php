@@ -46,19 +46,18 @@ class VipsBackend implements Backend
 
     protected function signed(Image $image, Format $format): Image
     {
-        $tag = Signature::tag();
         $field = match (true) {
             $format instanceof WebP, $format instanceof Avif => 'exif-ifd0-Software',
             $format instanceof Tiff => 'image-description',
             default => null,
         };
 
-        if ($tag === null || $field === null) {
+        if ($field === null) {
             return $image;
         }
 
         $copy = $image->copy();
-        $copy->set($field, $tag);
+        $copy->set($field, Signature::TAG);
 
         return $copy;
     }

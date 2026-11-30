@@ -1,5 +1,5 @@
 @if ($format === 'svg')
-{!! $svg($attributes) !!}
+{!! $svg($attributes->merge(['role' => 'img', 'aria-label' => 'QR code'])) !!}
 @else
-<img src="{{ $source() }}" {{ $attributes }}>
+<img src="{{ $source() }}" {{ $attributes->merge(['alt' => 'QR code']) }}>
 @endif

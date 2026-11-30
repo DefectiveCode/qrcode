@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Laravel;
 
+use ReflectionMethod;
+use ReflectionParameter;
 use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Generator;
 use Illuminate\Support\Facades\Blade;
@@ -18,10 +20,11 @@ class QrCodeServiceProvider extends ServiceProvider
 
         /** @var array<string, mixed> $settings */
         $settings = config('qrcode');
+        $known = array_map(fn (ReflectionParameter $parameter) => $parameter->name, (new ReflectionMethod(Config::class, '__construct'))->getParameters());
 
         /** @phpstan-ignore argument.type */
-        Config::use(new Config(...$settings));
-        $this->app->bind(Generator::class);
+        Config::use(new Config(...array_intersect_key($settings, array_flip($known))));
+        $this->app->bind('qrcode', Generator::class);
     }
 
     public function boot(): void

@@ -32,7 +32,15 @@ class QrCodeServiceProviderTest extends TestCase
         $this->assertInstanceOf(HtmlString::class, $code);
         $this->assertStringContainsString('width="200"', (string) $code);
         $this->assertStringContainsString('width="100"', (string) QrCode::generate('x'));
-        $this->assertNotSame(app(Generator::class), app(Generator::class));
+        $this->assertNotSame(app('qrcode'), app('qrcode'));
+        $this->assertInstanceOf(Generator::class, app('qrcode'));
+    }
+
+    #[WithConfig('qrcode.metadata', false, defer: false)]
+    #[WithConfig('qrcode.kanji', true, defer: false)]
+    public function testItBootsPastAnUnknownKeyInAPublishedConfig(): void
+    {
+        $this->assertTrue(Config::current()->kanji);
     }
 
     public function testTheDefaultConfigMatchesTheEnvironment(): void

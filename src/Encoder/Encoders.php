@@ -16,8 +16,8 @@ class Encoders
     {
         return match (Config::current()->encoder) {
             EncoderDriver::Php => new PhpEncoder,
-            EncoderDriver::Native => new NativeEncoder(Library::scoped() ?? Library::open()),
-            EncoderDriver::Auto => self::native(Library::load()) ?? new PhpEncoder,
+            EncoderDriver::Native => new NativeEncoder(Library::scoped() ?? Library::open(Config::current()->library)),
+            EncoderDriver::Auto => self::native(Library::load(Config::current()->library)) ?? new PhpEncoder,
         };
     }
 

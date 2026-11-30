@@ -12,6 +12,19 @@ enum Mode: int
     case Byte = 3;
     case Kanji = 4;
 
+    public const string ALPHANUMERIC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+
+    public function indicator(): int
+    {
+        return match ($this) {
+            self::Auto => 0x0,
+            self::Numeric => 0x1,
+            self::Alphanumeric => 0x2,
+            self::Byte => 0x4,
+            self::Kanji => 0x8,
+        };
+    }
+
     public function countBits(int $version): int
     {
         return (match ($this) {

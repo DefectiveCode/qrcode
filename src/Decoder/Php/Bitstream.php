@@ -4,29 +4,16 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Decoder\Php;
 
+use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mode;
+use DefectiveCode\QrCode\Shared\Kanji;
 use DefectiveCode\QrCode\Decoder\StructuredAppend;
 
 class Bitstream
 {
-    protected const array MODES = [0x1 => Mode::Numeric, 0x2 => Mode::Alphanumeric, 0x4 => Mode::Byte, 0x8 => Mode::Kanji];
-
-    protected const string ALPHANUMERIC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
-
-    protected const array CHARSETS = [
-        0 => 'CP437', 1 => 'ISO-8859-1', 2 => 'CP437', 3 => 'ISO-8859-1', 4 => 'ISO-8859-2', 5 => 'ISO-8859-3', 6 => 'ISO-8859-4',
-        7 => 'ISO-8859-5', 8 => 'ISO-8859-6', 9 => 'ISO-8859-7', 10 => 'ISO-8859-8', 11 => 'ISO-8859-9', 12 => 'ISO-8859-10',
-        13 => 'ISO-8859-11', 15 => 'ISO-8859-13', 16 => 'ISO-8859-14', 17 => 'ISO-8859-15', 18 => 'ISO-8859-16', 20 => 'SJIS',
-        21 => 'CP1250', 22 => 'Windows-1251', 23 => 'Windows-1252', 24 => 'CP1256', 25 => 'UTF-16BE', 26 => 'UTF-8',
-        27 => 'ASCII', 28 => 'BIG-5', 29 => 'GB18030', 30 => 'EUC-KR', 31 => 'CP936', 32 => 'GB18030', 33 => 'UTF-16LE',
-        34 => 'UTF-32BE', 35 => 'UTF-32LE', 899 => 'ISO-8859-1',
-    ];
-
     protected const array ICONV = ['CP437', 'ISO-8859-11', 'CP1250', 'CP1256'];
 
     protected const array INDICATORS = [[0, 99], [165, 190], [197, 222]];
-
-    protected const array UNTRAILED = [0x3F, 0xBD, 0xBE, 0xBF];
 
     /** @var array<string, array<string, string>> */
     protected static array $tables = [];
@@ -44,12 +31,13 @@ class Bitstream
         $fnc1 = false;
 
         while (strlen($bits) - $offset >= 4 && ($mode = (int) bindec(substr($bits, $offset, 4))) !== 0) {
+            $data = array_find(Mode::cases(), fn (Mode $case) => $case->indicator() === $mode);
             $segment = match (true) {
                 $mode === 0x7 => self::designated($bits, $offset + 4),
                 $mode === 0x3 => self::appended($bits, $offset + 4),
                 $mode === 0x5 => [new Piece(gs1: true), $offset + 4],
                 $mode === 0x9 => array_any($pieces, fn (Piece $piece) => $piece->bytes !== '') ? null : self::indicated($bits, $offset + 4),
-                isset(self::MODES[$mode]) => self::data($bits, $offset + 4, self::MODES[$mode], $version, $eci, $fnc1),
+                $data !== null => self::data($bits, $offset + 4, $data, $version, $eci, $fnc1),
                 default => null,
             };
 
@@ -68,7 +56,7 @@ class Bitstream
 
     public static function supports(int $eci): bool
     {
-        return isset(self::CHARSETS[$eci]);
+        return Eci::charset($eci) !== null;
     }
 
     /**
@@ -111,7 +99,7 @@ class Bitstream
             $blocks[] = ['key' => $key, 'charset' => match ($key) {
                 'kanji' => 'SJIS',
                 'latin' => 'ISO-8859-1',
-                default => self::CHARSETS[$key] ?? null,
+                default => is_int($key) ? Eci::charset($key) : null,
             }, 'eci' => $piece->eci, 'bytes' => $piece->bytes];
         }
 
@@ -213,25 +201,16 @@ class Bitstream
             return null;
         }
 
-        $text = implode(array_map(fn (int $pair) => self::ALPHANUMERIC[intdiv($pair, 45)].self::ALPHANUMERIC[$pair % 45], $pairs)).($single === null ? '' : self::ALPHANUMERIC[$single]);
+        $text = implode(array_map(fn (int $pair) => Mode::ALPHANUMERIC[intdiv($pair, 45)].Mode::ALPHANUMERIC[$pair % 45], $pairs)).($single === null ? '' : Mode::ALPHANUMERIC[$single]);
 
         return $fnc1 ? strtr($text, ['%%' => '%', '%' => "\x1D"]) : $text;
     }
 
     protected static function kanji(string $payload): ?string
     {
-        $values = array_map(fn (string $character) => (int) bindec($character), str_split($payload, 13));
+        $characters = array_map(fn (string $value) => Kanji::shiftJis((int) bindec($value)), str_split($payload, 13));
 
-        if (array_any($values, fn (int $value) => in_array($value % 0xC0, self::UNTRAILED, true))) {
-            return null;
-        }
-
-        return implode(array_map(function (int $value): string {
-            $packed = intdiv($value, 0xC0) << 8 | $value % 0xC0;
-            $code = $packed + ($packed < 0x1F00 ? 0x8140 : 0xC140);
-
-            return chr($code >> 8 & 0xFF).chr($code & 0xFF);
-        }, $values));
+        return in_array(null, $characters, true) ? null : implode($characters);
     }
 
     protected static function converted(string $bytes, string $charset): string

@@ -13,14 +13,13 @@ class MaskPenalty
 {
     /**
      * @param  int<1, 40>  $version
+     * @return array{Mask, string}
      */
-    public static function best(string $placed, int $version, ErrorCorrection $errorCorrection): Mask
+    public static function best(string $placed, int $version, ErrorCorrection $errorCorrection): array
     {
         return collect(Mask::cases())
-            ->mapWithKeys(fn (Mask $mask) => [$mask->value => self::score(Placement::draw($placed, $version, $errorCorrection, $mask), FunctionMap::for($version)->size)])
-            ->sort()
-            ->keys()
-            ->map(fn (int $value) => Mask::from($value))
+            ->map(fn (Mask $mask) => [$mask, Placement::draw($placed, $version, $errorCorrection, $mask)])
+            ->sortBy(fn (array $candidate) => self::score($candidate[1], FunctionMap::for($version)->size))
             ->firstOrFail();
     }
 

@@ -26,6 +26,7 @@ use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
  * @method static Generator eye(string|EyeShape $style)
  * @method static Generator style(string|ModuleShape $style, float $size = 0.5)
  * @method static Generator encoding(string $encoding)
+ * @method static Generator kanji(bool $enabled = true)
  * @method static Generator errorCorrection(string $errorCorrection)
  * @method static Generator margin(int $margin)
  * @method static Generator version(int $version)
@@ -56,6 +57,6 @@ class QrCode extends Facade
 
     protected static function getFacadeAccessor(): string
     {
-        return Generator::class;
+        return 'qrcode';
     }
 }

@@ -17,8 +17,8 @@ class Decoders
     {
         return match (Config::current()->decoder) {
             DecoderDriver::Php => new PhpDecoder,
-            DecoderDriver::Native => new NativeDecoder(Library::load() ?? throw NativeLibraryUnavailable::at(Library::path())),
-            DecoderDriver::Auto => self::native(Library::load()) ?? new PhpDecoder,
+            DecoderDriver::Native => new NativeDecoder(Library::load(Config::current()->library) ?? throw NativeLibraryUnavailable::at(Library::path(Config::current()->library))),
+            DecoderDriver::Auto => self::native(Library::load(Config::current()->library)) ?? new PhpDecoder,
         };
     }
 

@@ -162,13 +162,11 @@ class ImagickBackend implements Backend
 
     protected function signed(Imagick $image, Format $format): Imagick
     {
-        $tag = Signature::tag();
-
-        if ($tag === null || ! $format instanceof Tiff) {
+        if (! $format instanceof Tiff) {
             return $image;
         }
 
-        $image->setImageProperty('comment', $tag);
+        $image->setImageProperty('comment', Signature::TAG);
 
         return $image;
     }

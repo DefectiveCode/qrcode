@@ -10,6 +10,11 @@ use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
 
 class ScanLimitExceeded extends UnsupportedShape
 {
+    public static function kanji(self $exceeded): self
+    {
+        return new self($exceeded->getMessage().' '.DataTooLong::KANJI, previous: $exceeded);
+    }
+
     public static function shape(ModuleShape $shape, int $version, int $limit): self
     {
         $name = (new ReflectionClass($shape))->getShortName();

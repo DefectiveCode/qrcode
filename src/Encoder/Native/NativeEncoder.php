@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Encoder\Native;
 
 use FFI;
 use FFI\CData;
+use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Encoder\Encoder;
@@ -69,7 +70,7 @@ class NativeEncoder implements Encoder
             'mask' => $options->mask->value ?? -1,
             'boost_error_correction' => $options->boostErrorCorrection,
             'kanji' => $options->kanji,
-            'optimize_for' => match ($options->optimizeFor) {
+            'optimize_for' => match ($options->optimizeFor ?? Config::current()->optimizeFor) {
                 Optimize::Size => 0,
                 Optimize::Speed => 1,
             },

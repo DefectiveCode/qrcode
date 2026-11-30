@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Shared\Native;
 
 use FFI;
-use DefectiveCode\QrCode\Config;
 use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 use PHPUnit\Framework\Attributes\Group;
@@ -56,11 +55,9 @@ class LibraryTest extends TestCase
         parent::tearDown();
     }
 
-    public function testTheConfiguredLibraryWins(): void
+    public function testTheGivenLibraryWins(): void
     {
-        Config::use(Config::current()->with(library: '/custom/libqrcode.so'));
-
-        $this->assertSame('/custom/libqrcode.so', Library::path());
+        $this->assertSame('/custom/libqrcode.so', Library::path('/custom/libqrcode.so'));
     }
 
     #[Group('native')]
@@ -92,14 +89,13 @@ class LibraryTest extends TestCase
         $built = self::version(Library::open());
         copy(Library::path(), $path);
         file_put_contents($this->root.'/VERSION', "1.0.0\n");
-        Config::use(Config::current()->with(library: $path));
         file_put_contents($this->root.'/INSTALLED', $installed);
 
-        $this->assertNull($this->library::load());
+        $this->assertNull($this->library::load($path));
         $this->expectException(NativeLibraryUnavailable::class);
         $this->expectExceptionMessage(sprintf('The native QR code library at [%s] is version [%s], not [%s].', $path, $built, $expected ?? 'dev-stale'));
 
-        $this->library::open();
+        $this->library::open($path);
     }
 
     /**
@@ -116,12 +112,11 @@ class LibraryTest extends TestCase
     public function testItRemembersALibraryItCouldNotLoad(): void
     {
         $path = $this->root.'/libqrcode';
-        Config::use(Config::current()->with(library: $path));
-        $missing = Library::load();
+        $missing = Library::load($path);
         file_put_contents($path, 'not a library');
         unlink($path);
 
-        $this->assertSame([null, null], [$missing, Library::load()]);
+        $this->assertSame([null, null], [$missing, Library::load($path)]);
     }
 
     public function testPreloadingSkipsALibraryThatCannotLoad(): void

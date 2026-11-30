@@ -30,9 +30,11 @@ class PhpEncoder implements Encoder
             ?? throw DataTooLong::for($data, $options);
         $errorCorrection = Capacity::boosted($segments, $version, $options);
         $placed = Placement::place(Codestream::for($segments, $version, $errorCorrection), $version);
-        $mask = $options->mask ?? MaskPenalty::best($placed, $version, $errorCorrection);
+        [$mask, $modules] = $options->mask === null
+            ? MaskPenalty::best($placed, $version, $errorCorrection)
+            : [$options->mask, Placement::draw($placed, $version, $errorCorrection, $options->mask)];
 
-        return new Matrix($version, $errorCorrection, $mask, Placement::draw($placed, $version, $errorCorrection, $mask));
+        return new Matrix($version, $errorCorrection, $mask, $modules);
     }
 
     /**

@@ -22,7 +22,7 @@ class Version
 
     public static function dataCodewords(int $version, ErrorCorrection $errorCorrection): int
     {
-        return intdiv(self::rawDataModules($version), 8) - self::eccCodewordsPerBlock($version, $errorCorrection) * self::errorCorrectionBlocks($version, $errorCorrection);
+        return Codewords::total($version) - self::eccCodewordsPerBlock($version, $errorCorrection) * self::errorCorrectionBlocks($version, $errorCorrection);
     }
 
     public static function rawDataModules(int $version): int

@@ -89,7 +89,7 @@ readonly class EncoderFixture
             'eci' => (int) $eci ?: null,
             'boostErrorCorrection' => $boost === '1',
             'kanji' => $kanji === '1',
-            'optimizeFor' => Optimize::cases()[(int) $optimizeFor],
+            'optimizeFor' => [Optimize::Size, Optimize::Speed][(int) $optimizeFor],
         ];
         $status = EncodeStatus::from((int) $status);
 

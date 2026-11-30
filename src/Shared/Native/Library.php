@@ -7,7 +7,6 @@ namespace DefectiveCode\QrCode\Shared\Native;
 use FFI;
 use FFI\Exception;
 use Composer\InstalledVersions;
-use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Exceptions\NativeLibraryUnavailable;
 
@@ -21,29 +20,32 @@ class Library
     /** @var array<string, FFI|null> */
     protected static array $loaded = [];
 
-    public static function open(): FFI
+    public static function open(?string $library = null): FFI
     {
-        return self::$opened[static::path()] ??= static::define();
+        $path = static::path($library);
+
+        return self::$opened[$path] ??= static::define($path);
     }
 
-    public static function load(): ?FFI
+    public static function load(?string $library = null): ?FFI
     {
-        $path = static::path();
+        $path = static::path($library);
 
         if (! array_key_exists($path, self::$loaded)) {
-            self::$loaded[$path] = static::scoped() ?? static::attempt();
+            self::$loaded[$path] = static::scoped() ?? static::attempt($path);
         }
 
         return self::$loaded[$path];
     }
 
-    public static function preload(): FFI
+    public static function preload(?string $library = null): FFI
     {
+        $path = static::path($library);
         $header = (string) tempnam(sys_get_temp_dir(), 'qrcode');
-        file_put_contents($header, sprintf("#define FFI_SCOPE \"%s\"\n#define FFI_LIB \"%s\"\n%s", self::SCOPE, static::path(), static::header()));
+        file_put_contents($header, sprintf("#define FFI_SCOPE \"%s\"\n#define FFI_LIB \"%s\"\n%s", self::SCOPE, $path, static::header()));
 
         try {
-            return FFI::load($header) ?? throw NativeLibraryUnavailable::at(static::path());
+            return FFI::load($header) ?? throw NativeLibraryUnavailable::at($path);
         } finally {
             unlink($header);
         }
@@ -56,28 +58,28 @@ class Library
         return $ffi !== null && static::current($ffi) ? $ffi : null;
     }
 
-    public static function path(): string
+    public static function path(?string $library = null): string
     {
         $platform = Platform::current();
 
-        return Config::current()->library ?? match (true) {
+        return $library ?? match (true) {
             $platform === null, is_file(static::built()) => static::built(),
             default => static::binary()->path($platform),
         };
     }
 
-    protected static function define(): FFI
+    protected static function define(string $path): FFI
     {
-        $ffi = static::loadable()
-            ? FFI::cdef(static::header(), static::path())
-            : throw NativeLibraryUnavailable::at(static::path());
+        $ffi = static::loadable($path)
+            ? FFI::cdef(static::header(), $path)
+            : throw NativeLibraryUnavailable::at($path);
 
-        return static::current($ffi) ? $ffi : throw NativeLibraryUnavailable::version(static::path(), $ffi->qr_version(), static::release() ?? static::development());
+        return static::current($ffi) ? $ffi : throw NativeLibraryUnavailable::version($path, $ffi->qr_version(), static::release() ?? static::development());
     }
 
-    protected static function attempt(): ?FFI
+    protected static function attempt(string $path): ?FFI
     {
-        return Rescue::from([NativeLibraryUnavailable::class, Exception::class], static::open(...));
+        return Rescue::from([NativeLibraryUnavailable::class, Exception::class], fn () => static::open($path));
     }
 
     protected static function current(FFI $ffi): bool
@@ -121,9 +123,9 @@ class Library
         return (string) file_get_contents(dirname(__DIR__, 3).'/native/qrcode.h');
     }
 
-    protected static function loadable(): bool
+    protected static function loadable(string $path): bool
     {
-        return static::enabled() && is_file(static::path());
+        return static::enabled() && is_file($path);
     }
 
     protected static function enabled(): bool

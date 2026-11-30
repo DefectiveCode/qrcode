@@ -16,6 +16,8 @@ return [
 
     'optimizeFor' => $environment->optimizeFor,
 
+    'kanji' => $environment->kanji,
+
     'typeLogos' => true,
 
     'typeLogoOverrides' => [],
@@ -25,8 +27,6 @@ return [
     'modules' => Modules::BUILT_IN,
 
     'eyes' => Eyes::BUILT_IN,
-
-    'metadata' => $environment->metadata,
 
     'library' => $environment->library,
 ];
