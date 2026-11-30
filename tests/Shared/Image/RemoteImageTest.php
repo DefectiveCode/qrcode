@@ -109,7 +109,7 @@ class RemoteImageTest extends TestCase
 
             protected static function transport(): HttpClientInterface
             {
-                return self::$client?->__invoke() ?? parent::transport();
+                return self::$client !== null ? (self::$client)() : parent::transport();
             }
         };
         $remote::$client = fn () => $client;

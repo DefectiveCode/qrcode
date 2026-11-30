@@ -163,16 +163,18 @@ class SegmentTest extends TestCase
         $best = [0];
 
         foreach (range(1, count($characters)) as $end) {
-            $best[$end] = collect(range(0, $end - 1))
+            /** @var int $cheapest */
+            $cheapest = collect(range(0, $end - 1))
                 ->flatMap(function (int $start) use ($characters, $end, $version, $kanji, $best): array {
                     $run = array_slice($characters, $start, $end - $start);
 
                     return array_map(fn (int $bits, Mode $mode) => $best[$start] + 4 + $mode->countBits($version) + $bits, self::payloads($run, $kanji), self::modes($run, $kanji));
                 })
                 ->min();
+            $best[$end] = $cheapest;
         }
 
-        return (int) $best[count($characters)];
+        return $best[count($characters)];
     }
 
     /**
