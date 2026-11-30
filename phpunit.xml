@@ -19,7 +19,7 @@
     </source>
     <php>
         <ini name="date.timezone" value="UTC" />
-        <ini name="memory_limit" value="256M" />
+        <ini name="memory_limit" value="512M" />
         <env name="APP_ENV" value="testing" force="true" />
         <env name="CACHE_STORE" value="array" force="true" />
         <env name="SESSION_DRIVER" value="array" force="true" />
