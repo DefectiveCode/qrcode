@@ -25,7 +25,7 @@ class BinaryTest extends TestCase
     {
         parent::setUp();
 
-        $this->root = sys_get_temp_dir().'/qrcode-binary-'.bin2hex((string) random_bytes(8));
+        $this->root = sys_get_temp_dir().'/qrcode-binary-'.uniqid('', true);
         $this->binary = new Binary($this->root, 'file://'.$this->root.'/cdn/');
         $this->release('1.0.0', self::BYTES);
     }
