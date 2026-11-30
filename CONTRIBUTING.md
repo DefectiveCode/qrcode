@@ -52,21 +52,15 @@ docker run --rm -v "$PWD":/app -w /app python:3.13-slim sh -c 'pip install --no-
 
 ## Test groups
 
-The Docker `dev` image and CI provide GD, Imagick, libvips and Ghostscript, so the `imagick`, `vips`, `eps` and `docs` test groups run only there:
+The Docker `dev` image and CI provide GD, Imagick, libvips and Ghostscript, so the `imagick`, `vips` and `eps` test groups run only there:
 
 ```sh
-docker compose run --rm dev composer test -- --group imagick --group vips --group eps --group docs
+docker compose run --rm dev composer test -- --group imagick --group vips --group eps
 ```
 
-The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native --exclude-group docs`.
+The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native`.
 
 Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5, with randomized test order.
-
-## Documentation
-
-`tests/DocsTest.php` runs every `php` block in `docs/en.md`, `README.md` and `UPGRADE.md` in its own process, and renders every `blade` block, inside a temporary directory seeded with `logo.png`, `logo.svg`, `photo.png`, `qrcode.png`, `codes.png` and `public/logo.png`. Keep every sample complete: its own `use` imports, no variables from another block, no `echo`, no `try`/`catch`, and no network. Shell, ini and JSON go in `sh`, `ini` and `json` blocks, and 4.x code only in `diff` blocks, since neither runs.
-
-`tests/DocsStructureTest.php` checks what the website's renderer needs: H1 and H2 headings only for anything linked, in-page links that match those headings, absolute links everywhere else, a language on every fence, and no support or license sections, which the site appends itself.
 
 ## Tools
 

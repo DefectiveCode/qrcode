@@ -34,8 +34,7 @@
     "phpunit/phpunit": "^13.3.6",
     "laravel/pint": "^1.32.1",
     "phpstan/phpstan": "^2.2.16",
-    "jcupitt/vips": "^2.6",
-    "league/commonmark": "^2.10.3"
+    "jcupitt/vips": "^2.6"
   },
   "suggest": {
     "ext-ffi": "Uses the native Rust encoder and the native zxing-cpp reader when FFI can load them; without it, reading falls back to the slower, less accurate PHP reader.",
