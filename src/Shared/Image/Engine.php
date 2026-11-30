@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Shared\Image;
 
 use Throwable;
+use DefectiveCode\QrCode\Shared\Memory;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 
 abstract class Engine
@@ -81,8 +82,7 @@ abstract class Engine
      */
     protected function budget(array $size, int $needed): void
     {
-        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
-        $free = $limit < 0 ? PHP_INT_MAX : $limit - memory_get_usage(true);
+        $free = Memory::free();
 
         if ($needed > $free) {
             throw InvalidImage::memory($size[0], $size[1], $needed, $free);

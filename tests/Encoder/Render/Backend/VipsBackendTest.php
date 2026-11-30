@@ -40,6 +40,7 @@ use PHPUnit\Framework\Attributes\DataProviderExternal;
 use DefectiveCode\QrCode\Encoder\Render\Backend\GdBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\ImagickBackend;
+use DefectiveCode\QrCode\Encoder\Render\Formats\TiffCompression;
 
 class VipsBackendTest extends TestCase
 {
@@ -131,7 +132,7 @@ class VipsBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions);
 
         if (! (new VipsBackend)->supports($format)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("libvips can't write {$format->name()} here.");
         }
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: 300), $format));
@@ -147,6 +148,40 @@ class VipsBackendTest extends TestCase
     public function testItWritesSmallerJpegsAtLowerQuality(): void
     {
         $this->assertLessThan(strlen((new VipsBackend)->draw(Raster::circle(), new Jpeg(quality: 95))), strlen((new VipsBackend)->draw(Raster::circle(), new Jpeg(quality: 20))));
+    }
+
+    /**
+     * @param  array<string, bool|float|int|string>  $expected
+     */
+    #[Group('vips')]
+    #[DataProvider('saverOptions')]
+    public function testItPassesTheSettingsToTheSaver(Format $format, array $expected): void
+    {
+        $backend = new class extends VipsBackend
+        {
+            /**
+             * @return array<string, bool|float|int|string>
+             */
+            public function saver(Format $format): array
+            {
+                return $this->options($format);
+            }
+        };
+
+        $this->assertSame($expected, $backend->saver($format));
+    }
+
+    /**
+     * @return array<string, array{Format, array<string, bool|float|int|string>}>
+     */
+    public static function saverOptions(): array
+    {
+        return [
+            'webp quality' => [new WebP(quality: 33), ['Q' => 33]],
+            'avif quality and effort' => [new Avif(quality: 33, effort: 2), ['compression' => 'av1', 'Q' => 33, 'effort' => 2]],
+            'gif dithering' => [new Gif(dither: true), ['dither' => 1.0]],
+            'tiff LZW' => [new Tiff(TiffCompression::Lzw), ['compression' => 'lzw']],
+        ];
     }
 
     #[Group('imagick')]

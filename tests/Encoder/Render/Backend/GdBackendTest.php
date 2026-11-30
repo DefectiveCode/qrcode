@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder\Render\Backend;
 
+use Closure;
+use GdImage;
+use Throwable;
 use DefectiveCode\QrCode\Shared\Matrix;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
@@ -42,6 +45,7 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
+use DefectiveCode\QrCode\Encoder\Render\TriangleModule;
 use DefectiveCode\QrCode\Encoder\Render\Backend\GdBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
 
@@ -69,7 +73,7 @@ class GdBackendTest extends TestCase
     {
         $vips = Raster::meanInk(new VipsBackend, Raster::crop($shape, '#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '#')), 0.06 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '#')), 0.045 * $vips);
     }
 
     #[Group('vips')]
@@ -78,7 +82,7 @@ class GdBackendTest extends TestCase
     {
         $vips = Raster::meanInk(new VipsBackend, Raster::crop($shape, '##.', '#.#', '..#'));
 
-        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '##.', '#.#', '..#')), 0.06 * $vips);
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, Raster::crop($shape, '##.', '#.#', '..#')), 0.045 * $vips);
     }
 
     /**
@@ -91,6 +95,82 @@ class GdBackendTest extends TestCase
         $image = Raster::image((new GdBackend)->draw(new Canvas($size, $extent, Color::white(), [new Layer((new Path)->rectangle(2, 2, 1, 1), Color::black())]), new Png));
 
         $this->assertEqualsWithDelta(($size / $extent) ** 2, Raster::ink($image), 0.03 * ($size / $extent) ** 2);
+    }
+
+    #[Group('vips')]
+    public function testItInksATriangleToItsApexAndBaseAtTenPixelsPerModule(): void
+    {
+        $crop = Raster::crop(new TriangleModule, '#');
+        $canvas = new Canvas(24, $crop->extent, $crop->background, $crop->layers);
+        $vips = Raster::meanInk(new VipsBackend, $canvas);
+
+        $this->assertEqualsWithDelta($vips, Raster::meanInk(new GdBackend, $canvas), 0.05 * $vips);
+    }
+
+    /**
+     * @param  class-string<Throwable>  $exception
+     */
+    #[DataProvider('oversized')]
+    public function testItRefusesARenderThatCannotFit(Canvas $canvas, Format $format, string $exception): void
+    {
+        $this->skipUnlessSupported($format);
+        $limit = (string) ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
+
+        try {
+            $this->expectException($exception);
+
+            (new GdBackend)->draw($canvas, $format);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
+    /**
+     * @return array<string, array{Canvas, Format, class-string<Throwable>}>
+     */
+    public static function oversized(): array
+    {
+        return [
+            'WebP past 16383 pixels' => [new Canvas(16384, 21, Color::white(), []), new WebP, UnsupportedFormat::class],
+            'more memory than memory_limit leaves' => [new Canvas(12000, 21, Color::white(), []), new Png, UnsupportedFormat::class],
+        ];
+    }
+
+    #[DataProvider('settings')]
+    public function testItPassesTheSettingToTheEncoder(Format $format, Closure $encode): void
+    {
+        $this->skipUnlessSupported($format);
+        $backend = new class extends GdBackend
+        {
+            public function raster(Canvas $canvas): GdImage
+            {
+                return $this->downscale($canvas);
+            }
+        };
+        $canvas = (new Composer)->compose(self::matrix(), new Style(size: 120, fill: new Fill(Gradients::cases()['linear 45°, Symbol space'][0], checkContrast: false)));
+
+        ob_start();
+        $encode($backend->raster($canvas));
+
+        $this->assertSame((string) ob_get_clean(), $backend->draw($canvas, $format));
+    }
+
+    /**
+     * @return array<string, array{Format, Closure(GdImage): mixed}>
+     */
+    public static function settings(): array
+    {
+        return [
+            'webp quality' => [new WebP(quality: 33), fn (GdImage $image) => imagewebp($image, null, 33)],
+            'avif quality and effort' => [new Avif(quality: 33, effort: 2), fn (GdImage $image) => imageavif($image, null, 33, 7)],
+        ];
+    }
+
+    public function testItDithersAGifOnlyWhenAsked(): void
+    {
+        $canvas = (new Composer)->compose(self::matrix(), new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo')))));
+
+        $this->assertNotSame($this->draw($canvas, new Gif), $this->draw($canvas, new Gif(dither: true)));
     }
 
     public function testItDrawsTheCurveOfACircle(): void
@@ -169,9 +249,7 @@ class GdBackendTest extends TestCase
     {
         $matrix = self::matrix();
 
-        if (! (new GdBackend)->supports($format)) {
-            $this->expectException(UnsupportedFormat::class);
-        }
+        $this->skipUnlessSupported($format);
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: 301), $format));
     }
@@ -298,11 +376,16 @@ class GdBackendTest extends TestCase
         return (new Composer)->compose(self::matrix(), new Style(size: $size));
     }
 
-    protected function draw(Canvas $canvas, Format $format): string
+    protected function skipUnlessSupported(Format $format): void
     {
         if (! (new GdBackend)->supports($format)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("GD can't write {$format->name()} here.");
         }
+    }
+
+    protected function draw(Canvas $canvas, Format $format): string
+    {
+        $this->skipUnlessSupported($format);
 
         return (new GdBackend)->draw($canvas, $format);
     }

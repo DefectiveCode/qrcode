@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
+use Throwable;
 use Jcupitt\Vips\Image;
 use DefectiveCode\QrCode\Shared\Rescue;
+use DefectiveCode\QrCode\Shared\Image\Vips;
 use Jcupitt\Vips\Exception as VipsException;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Canvas;
@@ -25,14 +27,15 @@ class VipsBackend implements Backend
 {
     public function supports(Format $format): bool
     {
-        return Rescue::from(UnsupportedFormat::class, fn () => $this->draw(new Canvas(1, 1, Color::white(), []), $format) !== '', false);
+        return Vips::available()
+            && Rescue::from(UnsupportedFormat::class, fn () => $this->draw(new Canvas(1, 1, Color::white(), []), $format) !== '', false);
     }
 
     public function draw(Canvas $canvas, Format $format): string
     {
         $image = $this->signed($this->resolution(Image::newFromBuffer((new SvgBackend)->draw($canvas, new Svg)), $format), $format);
 
-        return Rescue::from(VipsException::class, fn () => $image->writeToBuffer('.'.$format->name(), $this->options($format)), fn () => throw UnsupportedFormat::on($this, $format));
+        return Rescue::from(VipsException::class, fn () => $image->writeToBuffer('.'.$format->name(), $this->options($format)), fn (Throwable $thrown) => throw UnsupportedFormat::on($this, $format, $thrown));
     }
 
     protected function resolution(Image $image, Format $format): Image

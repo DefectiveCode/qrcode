@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
 use GdImage;
+use UnhandledMatchError;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
+use DefectiveCode\QrCode\Shared\Memory;
 use DefectiveCode\QrCode\Encoder\Render\Line;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Move;
 use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Encoder\Render\Close;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Curve;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
@@ -37,6 +40,12 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
 class GdBackend implements Backend
 {
+    use Boxes;
+
+    protected const int WEBP_SIDE = 16383;
+
+    protected const int PIXEL_BYTES = 4;
+
     protected const int SEGMENTS = 16;
 
     protected const int TRANSPARENT = 0x7F000000;
@@ -49,7 +58,11 @@ class GdBackend implements Backend
 
     public function supports(Format $format): bool
     {
-        return (imagetypes() & match (true) {
+        if (! extension_loaded('gd')) {
+            return false;
+        }
+
+        $type = match (true) {
             $format instanceof Png => IMG_PNG,
             $format instanceof Jpeg => IMG_JPG,
             $format instanceof WebP => IMG_WEBP,
@@ -57,7 +70,10 @@ class GdBackend implements Backend
             $format instanceof Gif => IMG_GIF,
             $format instanceof Bmp => IMG_BMP,
             default => 0,
-        }) !== 0;
+        };
+
+        return (imagetypes() & $type) !== 0
+            && (! ($format instanceof WebP || $format instanceof Avif) || @$this->bytes($this->image(1, 1, self::TRANSPARENT), $format) !== '');
     }
 
     public function draw(Canvas $canvas, Format $format): string
@@ -66,7 +82,29 @@ class GdBackend implements Backend
             throw UnsupportedFormat::on($this, $format);
         }
 
-        return $this->encode($this->downscale($canvas), $format);
+        if ($format instanceof WebP && $canvas->size > self::WEBP_SIDE) {
+            throw UnsupportedFormat::dimensions($format, $canvas->size, self::WEBP_SIDE);
+        }
+
+        $this->reserve($canvas, $format);
+
+        $bytes = $this->bytes($this->downscale($canvas), $format);
+
+        return $bytes !== '' ? $bytes : throw UnsupportedFormat::on($this, $format);
+    }
+
+    protected function reserve(Canvas $canvas, Format $format): void
+    {
+        $pixels = $canvas->extent * $canvas->supersample();
+        $buffers = 2 + (collect($canvas->layers)->contains(fn (Layer $layer) => $layer->paint instanceof ImagePaint || ($layer->paint instanceof Gradient && $layer->paint->space === Space::Symbol)) ? 1 : 0)
+            + (collect($canvas->layers)->contains(fn (Layer $layer) => $layer->paint instanceof Gradient && $layer->paint->space === Space::Shape) ? 2 : 0);
+        $outputs = $format instanceof Gif ? 2 : 1;
+
+        $needed = self::PIXEL_BYTES * ($buffers * $pixels ** 2 + $outputs * $canvas->size ** 2);
+
+        if ($needed > $free = Memory::free()) {
+            throw UnsupportedFormat::memory($format, $canvas->size, $needed, $free);
+        }
     }
 
     protected function downscale(Canvas $canvas): GdImage
@@ -81,25 +119,25 @@ class GdBackend implements Backend
         return $output;
     }
 
-    protected function encode(GdImage $image, Format $format): string
+    protected function bytes(GdImage $image, Format $format): string
     {
         ob_start();
 
         try {
-            $written = match (true) {
+            match (true) {
                 $format instanceof Png => imagepng($this->resolution($image, $format), null, $format->compression),
                 $format instanceof Jpeg => imagejpeg($this->interlace($this->resolution($image, $format), $format), null, $format->quality),
                 $format instanceof WebP => imagewebp($image, null, $format->quality ?? IMG_WEBP_LOSSLESS),
-                $format instanceof Avif => imageavif($image, null, $format->quality, 10 - $format->effort),
+                $format instanceof Avif => imageavif($image, null, $format->quality, 9 - $format->effort),
                 $format instanceof Gif => imagegif($this->palette($image, $format)),
                 $format instanceof Bmp => imagebmp($image, null, true),
-                default => false,
+                default => throw UnsupportedFormat::on($this, $format),
             };
         } finally {
             $bytes = (string) ob_get_clean();
         }
 
-        return $written ? $bytes : throw UnsupportedFormat::on($this, $format);
+        return $bytes;
     }
 
     protected function resolution(GdImage $image, Format $format): GdImage
@@ -154,17 +192,22 @@ class GdBackend implements Backend
         $image = $this->image($pixels, $pixels, $this->color($canvas->background));
         $scratch = $this->image($pixels, $pixels, self::TRANSPARENT);
         [$x, $y, $size] = $canvas->symbol($scale);
-        $textures = $canvas->images()->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $pixels, $scale));
 
         imagealphablending($image, true);
 
         collect($canvas->layers)
-            ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => serialize($run->last()?->paint) === serialize($layer->paint))
-            ->each(function (Collection $run) use ($image, $scratch, $textures, $pixels, $scale, $x, $y, $size): void {
+            ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => $run->last()?->paint == $layer->paint)
+            ->each(function (Collection $run) use ($canvas, $image, $scratch, $pixels, $scale, $x, $y, $size): void {
                 $paint = $run->firstOrFail()->paint;
+
+                if ($paint instanceof Logo) {
+                    $this->logo($image, $paint, $run, $scale);
+
+                    return;
+                }
+
                 $tile = match (true) {
-                    $paint instanceof ImagePaint => $textures[serialize($paint)],
-                    $paint instanceof Logo => $this->logo($paint, $run, $pixels, $scale),
+                    $paint instanceof ImagePaint => $this->texture($paint, $canvas, $pixels, $scale),
                     $paint instanceof Gradient && $paint->space === Space::Symbol => $this->gradient($paint, $pixels, $pixels, [$x, $y, $size, $size], $this->clip($run, $pixels, $scale)),
                     default => null,
                 };
@@ -184,59 +227,90 @@ class GdBackend implements Backend
     protected function layer(GdImage $scratch, Layer $layer, ?GdImage $tile, int $pixels, int $scale): void
     {
         $paint = $layer->paint;
+        $drawn = collect();
 
-        $this->guard($layer->path);
         imagefilledrectangle($scratch, 0, 0, $pixels - 1, $pixels - 1, self::TRANSPARENT);
 
         if ($tile !== null) {
             imagesettile($scratch, $tile);
-            $this->fill($scratch, $layer->path, $scale, IMG_COLOR_TILED);
+            $this->fill($scratch, $layer->path, $scale, IMG_COLOR_TILED, $drawn);
             imagesettile($scratch, $scratch);
 
             return;
         }
 
         if (! $paint instanceof Gradient) {
-            $this->fill($scratch, $layer->path, $scale, $this->color($paint));
+            $this->fill($scratch, $layer->path, $scale, $this->color($paint), $drawn);
 
             return;
         }
 
-        $this->shapes($scratch, $layer->path, $paint, $pixels, $scale);
+        $this->shapes($scratch, $layer->path, $paint, $pixels, $scale, $drawn);
     }
 
-    protected function fill(GdImage $scratch, Path $path, int $scale, int $color): void
+    /**
+     * @param  Collection<int, array{area: float, bounds: array{float, float, float, float}}>  $drawn
+     */
+    protected function fill(GdImage $scratch, Path $path, int $scale, int $color, Collection $drawn): void
     {
-        $this->subpaths($path)->each(function (array $subpath) use ($scratch, $color, $scale): void {
+        $this->subpaths($path)->each(function (array $subpath) use ($scratch, $color, $scale, $drawn): void {
+            $this->guard($subpath, $drawn);
             imagefilledpolygon($scratch, $this->pixels($subpath['points'], $subpath['area'], $scale), $subpath['area'] > 0 ? $color : self::TRANSPARENT);
+            $drawn->push(['area' => $subpath['area'], 'bounds' => $subpath['bounds']]);
         });
     }
 
     /**
      * @param  int<1, max>  $pixels
+     * @param  Collection<int, array{area: float, bounds: array{float, float, float, float}}>  $drawn
      */
-    protected function shapes(GdImage $scratch, Path $path, Gradient $paint, int $pixels, int $scale): void
+    protected function shapes(GdImage $scratch, Path $path, Gradient $paint, int $pixels, int $scale, Collection $drawn): void
     {
         $source = $this->image($pixels, $pixels, self::TRANSPARENT);
         $shapes = $path->shapes()->map(fn (Path $shape) => [$shape, $shape->box($scale)])->collect();
-        $tiles = $shapes
-            ->keyBy(fn (array $shape) => "{$shape[1][2]}x{$shape[1][3]}")
-            ->map(function (array $shape) use ($paint, $scale): GdImage {
-                [, , $width, $height] = $shape[0]->box($scale);
-
-                return $this->gradient($paint, $width, $height, [0, 0, $width, $height], [0, 0, $width, $height]);
-            });
+        /** @var Collection<int, array{int, int, int<1, max>, int<1, max>}> $boxes */
+        $boxes = $shapes->map(fn (array $shape) => $shape[1]);
+        $tiles = $this->cached($boxes, $pixels ** 2)
+            ->map(fn (array $box) => $this->tile($paint, $box));
 
         imagesettile($scratch, $source);
 
-        $shapes->each(function (array $shape) use ($scratch, $source, $tiles, $scale): void {
-            [$outline, [$left, $top, $width, $height]] = $shape;
+        $shapes->each(function (array $shape) use ($scratch, $source, $paint, $tiles, $scale, $drawn): void {
+            /** @var array{int, int, int<1, max>, int<1, max>} $box */
+            [$outline, $box] = $shape;
+            [$left, $top, $width, $height] = $box;
 
-            imagecopy($source, $tiles["{$width}x{$height}"], $left, $top, 0, 0, $width, $height);
-            $this->fill($scratch, $outline, $scale, IMG_COLOR_TILED);
+            imagecopy($source, $tiles["{$width}x{$height}"] ?? $this->tile($paint, $box), $left, $top, 0, 0, $width, $height);
+            $this->fill($scratch, $outline, $scale, IMG_COLOR_TILED, $drawn);
         });
 
         imagesettile($scratch, $scratch);
+    }
+
+    /**
+     * @param  Collection<int, array{int, int, int<1, max>, int<1, max>}>  $boxes
+     * @return Collection<non-falsy-string&lowercase-string, array{int, int, int<1, max>, int<1, max>}>
+     */
+    protected function cached(Collection $boxes, int $budget): Collection
+    {
+        return $boxes
+            ->keyBy(fn (array $box) => "{$box[2]}x{$box[3]}")
+            ->sortBy(fn (array $box) => $box[2] * $box[3])
+            ->takeWhile(function (array $box) use (&$budget): bool {
+                $budget -= $box[2] * $box[3];
+
+                return $budget >= 0;
+            });
+    }
+
+    /**
+     * @param  array{int, int, int<1, max>, int<1, max>}  $box
+     */
+    protected function tile(Gradient $paint, array $box): GdImage
+    {
+        [, , $width, $height] = $box;
+
+        return $this->gradient($paint, $width, $height, [0, 0, $width, $height], [0, 0, $width, $height]);
     }
 
     /**
@@ -256,20 +330,16 @@ class GdBackend implements Backend
 
     /**
      * @param  Collection<int, Layer>  $run
-     * @param  int<1, max>  $pixels
      */
-    protected function logo(Logo $logo, Collection $run, int $pixels, int $scale): GdImage
+    protected function logo(GdImage $image, Logo $logo, Collection $run, int $scale): void
     {
         $raster = $logo->raster();
-        $image = $this->image($pixels, $pixels, self::TRANSPARENT);
 
         $run->each(function (Layer $layer) use ($image, $raster, $scale): void {
             [$left, $top, $width, $height] = $layer->path->box($scale);
 
             imagecopyresampled($image, $raster, $left, $top, 0, 0, $width, $height, imagesx($raster), imagesy($raster));
         });
-
-        return $image;
     }
 
     /**
@@ -368,13 +438,13 @@ class GdBackend implements Backend
         return [min($pixels - 1, ...array_column($edges, 0)), min($pixels - 1, ...array_column($edges, 1)), max(0, ...array_column($edges, 2)) + 1, max(0, ...array_column($edges, 3)) + 1];
     }
 
-    protected function guard(Path $path): void
+    /**
+     * @param  array{points: list<array{float, float}>, area: float, bounds: array{float, float, float, float}}  $subpath
+     * @param  Collection<int, array{area: float, bounds: array{float, float, float, float}}>  $drawn
+     */
+    protected function guard(array $subpath, Collection $drawn): void
     {
-        $outlines = $this->subpaths($path)
-            ->map(fn (array $subpath) => ['count' => count($subpath['points']), 'area' => $subpath['area'], 'bounds' => $subpath['bounds']])
-            ->collect();
-
-        if (! $outlines->every(fn (array $outline, int $index) => $outline['count'] >= 3 && ($outline['area'] > 0 || $this->fits($outlines->take($index), $outline)))) {
+        if (count($subpath['points']) < 3 || ($subpath['area'] <= 0 && ! $this->fits($drawn, $subpath['bounds']))) {
             throw UnsupportedShape::for();
         }
     }
@@ -390,16 +460,16 @@ class GdBackend implements Backend
     }
 
     /**
-     * @param  Collection<int, array{count: int, area: float, bounds: array{float, float, float, float}}>  $earlier
-     * @param  array{count: int, area: float, bounds: array{float, float, float, float}}  $hole
+     * @param  Collection<int, array{area: float, bounds: array{float, float, float, float}}>  $earlier
+     * @param  array{float, float, float, float}  $hole
      */
     protected function fits(Collection $earlier, array $hole): bool
     {
         $parent = $earlier->filter(fn (array $subpath) => $subpath['area'] > 0)->keys()->last();
 
         return $parent !== null
-            && $this->within($hole['bounds'], $earlier[$parent]['bounds'])
-            && $earlier->except([$parent])->every(fn (array $subpath) => ! $this->overlaps($hole['bounds'], $subpath['bounds']));
+            && $this->within($hole, $earlier[$parent]['bounds'])
+            && $earlier->except([$parent])->every(fn (array $subpath) => ! $this->overlaps($hole, $subpath['bounds']));
     }
 
     /**
@@ -409,15 +479,6 @@ class GdBackend implements Backend
     protected function within(array $inner, array $outer): bool
     {
         return $outer[0] <= $inner[0] && $outer[1] <= $inner[1] && $inner[2] <= $outer[2] && $inner[3] <= $outer[3];
-    }
-
-    /**
-     * @param  array{float, float, float, float}  $first
-     * @param  array{float, float, float, float}  $second
-     */
-    protected function overlaps(array $first, array $second): bool
-    {
-        return $first[0] < $second[2] && $second[0] < $first[2] && $first[1] < $second[3] && $second[1] < $first[3];
     }
 
     /**
@@ -438,7 +499,8 @@ class GdBackend implements Backend
         return match (true) {
             $operation instanceof Move, $operation instanceof Line => [...$points, [$operation->x, $operation->y]],
             $operation instanceof Curve => [...$points, ...$this->flatten(array_last($points) ?? throw UnsupportedShape::for(), $operation)],
-            default => $points,
+            $operation instanceof Close => $points,
+            default => throw new UnhandledMatchError,
         };
     }
 
@@ -475,20 +537,30 @@ class GdBackend implements Backend
         $bottom = max(PHP_INT_MIN, ...array_column($scaled, 1));
         $count = count($scaled);
 
-        return collect($scaled)->flatMap(fn (array $point, int $index) => [
-            $this->onRightEdge($area, $scaled[($index + $count - 1) % $count], $point, $scaled[($index + 1) % $count]) ? $point[0] - 1 : $point[0],
-            $point[1] === $bottom ? $point[1] - 1 : $point[1],
-        ])->all();
+        return collect($scaled)->flatMap(fn (array $point, int $index) => $this->vertex(
+            $area,
+            $scaled[($index + $count - 1) % $count],
+            $point[1] === $bottom ? [$point[0], $point[1] - 1] : $point,
+            $point,
+            $scaled[($index + 1) % $count],
+        ))->all();
     }
 
     /**
      * @param  array{int, int}  $previous
+     * @param  array{int, int}  $placed
      * @param  array{int, int}  $point
      * @param  array{int, int}  $next
+     * @return list<int>
      */
-    protected function onRightEdge(float $area, array $previous, array $point, array $next): bool
+    protected function vertex(float $area, array $previous, array $placed, array $point, array $next): array
     {
-        return $area * ($point[1] - $previous[1]) > 0 || $area * ($next[1] - $point[1]) > 0;
+        $arriving = $area * ($point[1] - $previous[1]) > 0;
+        $leaving = $area * ($next[1] - $point[1]) > 0;
+
+        return $arriving !== $leaving && $previous[1] !== $point[1] && $next[1] !== $point[1]
+            ? [$placed[0] - (int) $arriving, $placed[1], $placed[0] - (int) $leaving, $placed[1]]
+            : [$placed[0] - (int) ($arriving || $leaving), $placed[1]];
     }
 
     protected function color(Paint $paint): int

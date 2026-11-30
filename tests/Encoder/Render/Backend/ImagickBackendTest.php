@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder\Render\Backend;
 
+use Imagick;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
@@ -19,6 +20,7 @@ use DefectiveCode\QrCode\Encoder\Render\Canvas;
 use DefectiveCode\QrCode\Encoder\Render\Format;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
+use DefectiveCode\QrCode\Encoder\Render\Composer;
 use DefectiveCode\QrCode\Encoder\Render\Gradient;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
@@ -169,7 +171,7 @@ class ImagickBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 2));
 
         if (! (new ImagickBackend)->supports($format)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("Imagick can't write {$format->name()} here.");
         }
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new ImagickBackend, $matrix, new Style, $format));
@@ -233,7 +235,7 @@ class ImagickBackendTest extends TestCase
     public function testItShrinksAvifAtLowerQuality(): void
     {
         if (! (new ImagickBackend)->supports(new Avif)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("Imagick can't write avif here.");
         }
 
         $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new Avif(95))), strlen((new ImagickBackend)->draw(Raster::circle(), new Avif(20))));
@@ -245,12 +247,61 @@ class ImagickBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 2));
 
         if (! (new ImagickBackend)->supports(new Avif)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("Imagick can't write avif here.");
         }
 
         $image = Raster::image((new ImageRenderer(new ImagickBackend, new Avif))->render($matrix, new Style(fill: new Fill(background: Color::hex('#ffffff00')))));
 
         $this->assertSame(127, imagecolorat($image, 0, 0) >> 24 & 0x7F);
+    }
+
+    #[Group('imagick')]
+    #[DataProvider('tiffCompressions')]
+    public function testItWritesTheTiffCompression(TiffCompression $compression, int $expected): void
+    {
+        $image = new Imagick;
+        $image->readImageBlob((new ImagickBackend)->draw(Raster::circle(), new Tiff($compression)));
+
+        $this->assertSame($expected, $image->getImageCompression());
+    }
+
+    /**
+     * @return array<string, array{TiffCompression, int}>
+     */
+    public static function tiffCompressions(): array
+    {
+        return ['deflate' => [TiffCompression::Deflate, Imagick::COMPRESSION_ZIP], 'lzw' => [TiffCompression::Lzw, Imagick::COMPRESSION_LZW], 'none' => [TiffCompression::None, Imagick::COMPRESSION_NO]];
+    }
+
+    #[Group('imagick')]
+    public function testItPassesTheAvifEffortAsItsSpeed(): void
+    {
+        $backend = new class extends ImagickBackend
+        {
+            /**
+             * @return array<string, string>
+             */
+            public function speed(Format $format): array
+            {
+                return $this->defines($format);
+            }
+        };
+
+        $this->assertSame(['heic:speed' => '7'], $backend->speed(new Avif(effort: 2)));
+    }
+
+    #[Group('imagick')]
+    public function testItDithersAGifOnlyWhenAsked(): void
+    {
+        $canvas = (new Composer)->compose((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7)), new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo')))));
+
+        $this->assertNotSame((new ImagickBackend)->draw($canvas, new Gif), (new ImagickBackend)->draw($canvas, new Gif(dither: true)));
+    }
+
+    #[Group('imagick')]
+    public function testItWritesNoDateChunksIntoAPng(): void
+    {
+        $this->assertStringNotContainsString('date:', (new ImagickBackend)->draw(Raster::circle(), new Png));
     }
 
     #[Group('imagick')]

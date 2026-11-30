@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 
+use Closure;
 use ReflectionProperty;
 use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Shared\Rescue;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Style;
@@ -34,6 +36,7 @@ use DefectiveCode\QrCode\Encoder\Render\Backend\EpsBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\SvgBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\ImagickBackend;
+use DefectiveCode\QrCode\Encoder\Render\Formats\TiffCompression;
 
 class RenderersTest extends TestCase
 {
@@ -41,12 +44,12 @@ class RenderersTest extends TestCase
     {
         parent::setUp();
 
-        $this->reset();
+        Renderers::flush();
     }
 
     protected function tearDown(): void
     {
-        $this->reset();
+        Renderers::flush();
 
         parent::tearDown();
     }
@@ -234,6 +237,65 @@ class RenderersTest extends TestCase
         $this->assertSame($backend, $this->backend(Renderers::for(new Jpeg)));
     }
 
+    public function testItServesARegisteredRendererForAliasesAndFormatObjects(): void
+    {
+        $renderer = new ImageRenderer(new SvgBackend, new Svg);
+
+        Renderers::register('jpg', $renderer);
+
+        $this->assertSame([$renderer, $renderer], [Renderers::for('jpeg'), Renderers::for(new Jpeg(quality: 40))]);
+    }
+
+    public function testItRefusesAPinnedEngineThatCannotWriteTheFormat(): void
+    {
+        Renderers::engine(new Tiff, new GdBackend);
+
+        $this->expectExceptionObject(UnsupportedFormat::on(new GdBackend, new Tiff));
+
+        Renderers::for('tiff');
+    }
+
+    public function testItSelectsAnEnginePerFormatSettingsAndRemembersEach(): void
+    {
+        $renderers = new class extends Renderers
+        {
+            /** @var list<string> */
+            public static array $asked = [];
+
+            public static function record(string $name): void
+            {
+                self::$asked[] = $name;
+            }
+
+            public static function engines(): array
+            {
+                return [new class(self::record(...)) implements Backend
+                {
+                    public function __construct(protected Closure $record) {}
+
+                    public function supports(Format $format): bool
+                    {
+                        ($this->record)($format instanceof Tiff ? $format->compression->value : $format->name());
+
+                        return ! $format instanceof Tiff || $format->compression !== TiffCompression::Lzw;
+                    }
+
+                    public function draw(Canvas $canvas, Format $format): string
+                    {
+                        return '';
+                    }
+                }];
+            }
+        };
+
+        $renderers::for(new Tiff);
+        $renderers::for(new Tiff);
+        $refused = collect(range(1, 2))->map(fn () => Rescue::from(UnsupportedFormat::class, fn () => $renderers::for(new Tiff(TiffCompression::Lzw)), 'refused'));
+
+        $this->assertSame(['refused', 'refused'], $refused->all());
+        $this->assertSame(['deflate', 'lzw'], $renderers::$asked);
+    }
+
     public function testItRegistersAThirdPartyRenderer(): void
     {
         Renderers::register('text', new class implements Renderer
@@ -256,12 +318,6 @@ class RenderersTest extends TestCase
             'libvips loads' => [true, [VipsBackend::class, ImagickBackend::class, GdBackend::class]],
             'libvips does not load' => [false, [ImagickBackend::class, GdBackend::class]],
         ];
-    }
-
-    protected function reset(): void
-    {
-        (new ReflectionProperty(Renderers::class, 'renderers'))->setValue(null, []);
-        (new ReflectionProperty(Renderers::class, 'backends'))->setValue(null, []);
     }
 
     protected function backend(Renderer $renderer): mixed
