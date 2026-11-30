@@ -290,6 +290,7 @@ class ImagesTest extends TestCase
         collect($frames)->each(function (array $frame) use ($image, $format): void {
             $image->newImage($frame[0], $frame[1], new ImagickPixel($frame[2]), $format);
         });
+        $image->setCompression(Imagick::COMPRESSION_LZW);
 
         return $image->getImagesBlob();
     }
