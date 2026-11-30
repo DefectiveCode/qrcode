@@ -45,6 +45,7 @@ class RoundTripTest extends TestCase
             'kanji' => ['漢字', Mode::Kanji, null],
         ];
 
+        /** @var array<string, array{string, Mode, ?int, ErrorCorrection, int, Mask}> */
         return collect($payloads)
             ->flatMap(fn (array $payload, string $name) => collect(ErrorCorrection::cases())
                 ->flatMap(fn (ErrorCorrection $errorCorrection) => collect([1, 7, 20, 40])
