@@ -18,8 +18,7 @@ class Binarizer
     public static function bits(Luma $luma): BitImage
     {
         $rows = str_split($luma->pixels, $luma->width);
-        $blocks = array_map(fn (array $band) => array_map(fn (string ...$segments) => self::block(implode($segments)), ...array_map(fn (string $row) => str_split($row, 8), $band)), array_chunk($rows, 8));
-        $thresholds = self::smooth(array_reduce($blocks, self::band(...), []));
+        $thresholds = self::smooth(array_reduce(array_chunk($rows, 8), self::band(...), []));
         $bytes = self::$bytes = self::$bytes ?: implode(range("\x00", "\xFF"));
 
         return new BitImage($luma->width, $luma->height, implode(array_map(
@@ -41,59 +40,58 @@ class Binarizer
     }
 
     /**
-     * @param  list<list<array{int, bool}>>  $points
-     * @param  list<array{int, int, int, int}>  $row
-     * @return list<list<array{int, bool}>>
+     * @param  list<string>  $points
+     * @param  list<string>  $band
+     * @return list<string>
      */
-    protected static function band(array $points, array $row): array
+    protected static function band(array $points, array $band): array
     {
-        return [...$points, self::points($row, $points === [] ? null : $points[count($points) - 1])];
+        $blocks = array_map(fn (string ...$segments) => self::block(implode($segments)), ...array_map(fn (string $row) => str_split($row, 8), $band));
+        $points[] = self::points($blocks, $points === [] ? null : $points[count($points) - 1]);
+
+        return $points;
     }
 
     /**
      * @param  list<array{int, int, int, int}>  $row
-     * @param  list<array{int, bool}>|null  $above
-     * @return list<array{int, bool}>
      */
-    protected static function points(array $row, ?array $above): array
+    protected static function points(array $row, ?string $above): string
     {
-        return array_reduce(array_keys($row), fn (array $points, int $x) => self::point($row[$x], $points, $above, $x), []);
+        return array_reduce(array_keys($row), fn (string $points, int $x) => $points.self::point($row[$x], $points, $above, $x), '');
     }
 
     /**
      * @param  array{int, int, int, int}  $block
-     * @param  list<array{int, bool}>  $points
-     * @param  list<array{int, bool}>|null  $above
-     * @return list<array{int, bool}>
      */
-    protected static function point(array $block, array $points, ?array $above, int $x): array
+    protected static function point(array $block, string $points, ?string $above, int $x): string
     {
         [$min, $max, $sum, $count] = $block;
-        $neighbours = $above !== null && $x > 0 ? intdiv($above[$x][0] + 2 * $points[$x - 1][0] + $above[$x - 1][0], 4) : null;
+        $neighbours = $above !== null && $x > 0 ? intdiv(ord($above[2 * $x]) + 2 * ord($points[2 * $x - 2]) + ord($above[2 * $x - 2]), 4) : null;
 
-        return [...$points, match (true) {
-            $max - $min > self::RANGE => [intdiv($sum, $count), true],
-            $neighbours !== null && $min < $neighbours => [$neighbours, false],
-            default => [intdiv($min, 2), false],
-        }];
+        return match (true) {
+            $max - $min > self::RANGE => pack('C2', intdiv($sum, $count), 1),
+            $neighbours !== null && $min < $neighbours => pack('C2', $neighbours, 0),
+            default => pack('C2', intdiv($min, 2), 0),
+        };
     }
 
     /**
-     * @param  list<list<array{int, bool}>>  $points
+     * @param  list<string>  $points
      * @return list<list<int>>
      */
     protected static function smooth(array $points): array
     {
         $rows = count($points);
-        $columns = count($points[0]);
+        $columns = intdiv(strlen($points[0]), 2);
 
         return array_map(fn (int $y) => array_map(function (int $x) use ($points, $y, $rows, $columns): int {
-            $window = array_merge(...array_map(fn (array $row) => array_slice($row, self::window($x, $columns), 5), array_slice($points, self::window($y, $rows), 5)));
-            $known = array_filter($window, fn (array $point) => $point[1]);
+            /** @var list<array{int, int}> $window */
+            $window = array_chunk((array) unpack('C*', implode(array_map(fn (string $band) => substr($band, 2 * self::window($x, $columns), 10), array_slice($points, self::window($y, $rows), 5)))), 2);
+            $known = array_filter($window, fn (array $point) => $point[1] === 1);
             $values = array_column($known === [] ? $window : $known, 0);
 
             return intdiv(array_sum($values), count($values));
-        }, array_keys($points[0])), array_keys($points));
+        }, range(0, $columns - 1)), range(0, $rows - 1));
     }
 
     protected static function window(int $index, int $count): int

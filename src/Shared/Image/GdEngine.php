@@ -71,7 +71,11 @@ class GdEngine extends Engine
         imagecopyresampled($image, $this->image($bytes), 0, 0, 0, 0, $width, $height, $size[0], $size[1]);
         imagefilter($image, IMG_FILTER_GRAYSCALE);
 
-        return new Luma($width, $height, (string) preg_replace('/\A.{11}|...(.)/s', '$1', Bitmap::gd($image)), $size[0] / $width);
+        /** @var int<1, max> $stride */
+        $stride = (3 * $width + 3) & ~3;
+        $rows = str_split(substr(Bitmap::bmp($image), 54), $stride);
+
+        return new Luma($width, $height, implode(array_reverse(array_map(fn (string $row) => (string) preg_replace('/(.)../s', '$1', substr($row, 0, 3 * $width)), $rows))), $size[0] / $width);
     }
 
     protected function image(string $bytes): GdImage
