@@ -16,6 +16,11 @@ class Images
         return (self::engines()->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->png($bytes, $limit);
     }
 
+    public static function luma(string $bytes, int $limit, int $longSide): Luma
+    {
+        return (self::engines()->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->luma($bytes, $limit, $longSide);
+    }
+
     /**
      * @return Collection<int, Engine>
      */

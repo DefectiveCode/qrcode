@@ -115,7 +115,7 @@ Publish the config file to change the package settings:
 php artisan vendor:publish --tag=qrcode-config
 ```
 
-Its keys are `Config`'s parameter names: `encoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules`, `eyes`, `metadata`, `library`, `download`, `downloadUrl` and `downloadTimeout`. `encoder`, `optimizeFor`, `metadata`, `library` and `download` come from `QRCODE_ENCODER`, `QRCODE_OPTIMIZE_FOR`, `QRCODE_METADATA`, `QRCODE_NATIVE_LIBRARY` and `QRCODE_DOWNLOAD` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` when it registers, so `DataTypes::register()`, `Modules::register()` and `Eyes::register()` calls in your own providers are kept, and every value survives `config:cache`.
+Its keys are `Config`'s parameter names: `encoder`, `decoder`, `optimizeFor`, `typeLogos`, `typeLogoOverrides`, `dataTypes`, `modules`, `eyes`, `metadata`, `library`, `download`, `downloadUrl` and `downloadTimeout`. `encoder`, `decoder`, `optimizeFor`, `metadata`, `library` and `download` come from `QRCODE_ENCODER`, `QRCODE_DECODER`, `QRCODE_OPTIMIZE_FOR`, `QRCODE_METADATA`, `QRCODE_NATIVE_LIBRARY` and `QRCODE_DOWNLOAD` through `Config::fromEnvironment()`. The provider loads the file into `Config::current()` when it registers, so `DataTypes::register()`, `Modules::register()` and `Eyes::register()` calls in your own providers are kept, and every value survives `config:cache`.
 
 ## Native library
 
@@ -493,7 +493,7 @@ Every engine stretches the logo into its box. GD, Imagick and libvips blend its 
 
 ## Reading
 
-`Decoders::make()` reads QR codes from image bytes through the native library, which wraps [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp):
+`Decoders::make()` reads QR codes from image bytes through the native library, which wraps [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp), or through the [PHP reader](#php-reader) when FFI is unavailable:
 
 ```php
 use DefectiveCode\QrCode\Decoder\Decoders;
@@ -526,7 +526,7 @@ $codes = Decoders::make()->readAll(file_get_contents('poster.png'));
 
 Only QR Model 2 is read: not Micro QR, rMQR or Model 1.
 
-Reading needs FFI and the [native library](#native-library); without them `Decoders::make()` throws `NativeLibraryUnavailable`. A library without `qr_decode` counts as unavailable and is downloaded again, and a development checkout has to rebuild `native/`, which needs CMake 3.16 or newer and a C++20 compiler.
+`QRCODE_DECODER`, read into `Config::current()->decoder`, selects the reader: `auto` (default) uses the [native library](#native-library) when FFI can load it and falls back to the [PHP reader](#php-reader), `php` forces the PHP reader, and `native` throws `NativeLibraryUnavailable` when the library can't load. A library without `qr_decode` counts as unavailable and is downloaded again, and a development checkout has to rebuild `native/`, which needs CMake 3.16 or newer and a C++20 compiler.
 
 Input is untrusted by default:
 
@@ -551,6 +551,47 @@ Measured with `composer test -- --group native` and `composer decoder-bench`:
 | damaged      | 43    | 27.9% | perspective  | 35    | 62.9% |
 | glare        | 53    | 39.6% | rotations    | 133   | 99.2% |
 | high_version | 37    | 89.2% | shadows      | 20    | 95.0% |
+
+### PHP reader
+
+Without FFI, `read()` and `readAll()` use a reader written in PHP. It returns the same `DecodedCode`, finds every code in the frame, and reads inverted, mirrored, rotated and perspective-distorted codes, but it reads fewer photos than the native library and is about ten times slower. Install FFI for best results.
+
+| Limit      | PHP reader                                                                                                                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Input      | The same formats, byte and side limits as above, through the image loader. Without Imagick or FFI, GD decodes the whole image inside `memory_limit`, about 8 bytes a pixel or 5 for a JPEG, and throws `InvalidImage` when that does not fit in what is left. |
+| Resolution | The image is read at 1,280 px on its long side, then at 640 px and at 2,560 px when nothing was found.                                                                                                                                                        |
+| Memory     | With GD, a 12-megapixel JPEG peaks at 62 MB and a 12-megapixel PNG at 104 MB. Imagick and vips decode outside `memory_limit`, so the same JPEG peaks at 19 MB in PHP. A frame that reaches the 2,560 px pass adds about 65 MB.                                |
+| Text       | Kanji decodes as Shift_JIS and byte segments without an ECI are guessed as UTF-8, Shift_JIS or ISO-8859-1, as zxing-cpp does. ECIs map to the same character sets through mbstring and iconv.                                                                 |
+| Correction | Version 1 at Low and Medium and version 2 at Low keep ISO 18004's misdecode protection, so they correct one codeword error fewer than the native reader.                                                                                                      |
+| Parity     | Hanzi mode is not read. A character split across two byte segments is joined, text keeps NUL bytes, and an empty symbol reads as empty text; the native reader decodes per segment, stops at a NUL and finds no code.                                         |
+
+Measured with `composer test` and `composer decoder-bench -- --driver=php`:
+
+- Every round-trip, module shape, colour, logo, gradient, image-paint and transparent-background render above reads back with the encoded text.
+- The zxing-cpp samples read with no misread: 101 of 137 images and the structured-append set. `qrcode-2/16.webp` holds two codes; the PHP reader returns the outer one, the sample text names the inner one.
+- 102 of 124 codes in the Wikimedia Commons photos (82.3%) read with no misread.
+- On BoofCV, 692 of 1,232 codes (56.2%) with no decode outside a labelled code, in 140 s for 536 images:
+
+| Category     | Codes | PHP   | Native | Category     | Codes | PHP   | Native |
+| ------------ | ----- | ----- | ------ | ------------ | ----- | ----- | ------ |
+| blurred      | 65    | 47.7% | 58.5%  | lots         | 420   | 60.0% | 99.8%  |
+| bright_spots | 97    | 25.8% | 27.8%  | monitor      | 17    | 88.2% | 100%   |
+| brightness   | 85    | 50.6% | 83.5%  | nominal      | 78    | 75.6% | 93.6%  |
+| close        | 40    | 57.5% | 100%   | noncompliant | 26    | 69.2% | 80.8%  |
+| curved       | 60    | 46.7% | 53.3%  | pathological | 23    | 34.8% | 43.5%  |
+| damaged      | 43    | 25.6% | 27.9%  | perspective  | 35    | 51.4% | 62.9%  |
+| glare        | 53    | 34.0% | 39.6%  | rotations    | 133   | 80.5% | 99.2%  |
+| high_version | 37    | 48.6% | 89.2%  | shadows      | 20    | 90.0% | 95.0%  |
+
+With vips decoding the image:
+
+| Image                                              | Median time | Peak memory |
+| -------------------------------------------------- | ----------- | ----------- |
+| 600 px render, version 1–10                        | 54 ms       | 3.6 MB      |
+| 1,024 px photo, one code                           | 70 ms       | 7.7 MB      |
+| 12-megapixel JPEG, one code                        | 490 ms      | 39 MB       |
+| 1,024 px BoofCV `lots` frame                       | 443 ms      | 7.5 MB      |
+| 2,560 px frame tiled with finder patterns, no code | 1,734 ms    | 69 MB       |
 
 zxing-cpp (Apache-2.0), the zint and libzueci libraries it bundles (BSD-3-Clause), and the Rust image decoders and their dependencies are linked into the native library. Their notices are in [NOTICE](NOTICE).
 
@@ -617,7 +658,7 @@ docker compose run --rm dev composer test -- --group imagick --group vips --grou
 
 The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native`.
 
-`QRCODE_ENCODER`, read into `Config::current()->encoder`, selects the encoder: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY`, read into `Config::current()->library`, overrides the library path. Without it, a build in `native/target/release/` wins over a downloaded library in `bin/`, and the first-use download is skipped.
+`QRCODE_ENCODER` and `QRCODE_DECODER`, read into `Config::current()->encoder` and `->decoder`, select the encoder and the reader: `auto` (default) uses the native library when FFI can load it and falls back to PHP, `php` forces PHP, and `native` throws when the library can't load. `QRCODE_NATIVE_LIBRARY`, read into `Config::current()->library`, overrides the library path. Without it, a build in `native/target/release/` wins over a downloaded library in `bin/`, and the first-use download is skipped.
 
 Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5, with randomized test order.
 

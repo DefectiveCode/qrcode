@@ -7,13 +7,13 @@ namespace DefectiveCode\QrCode\Tests\Decoder;
 use Closure;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
-use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
 use DefectiveCode\QrCode\Tests\Fixtures\Corpus;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
@@ -26,7 +26,6 @@ use DefectiveCode\QrCode\Encoder\Render\RoundedModule;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
-#[Group('native')]
 class StyledCorpusTest extends TestCase
 {
     protected const string TEXT = 'https://defectivecode.com/qr';
@@ -34,10 +33,20 @@ class StyledCorpusTest extends TestCase
     /**
      * @param  Closure(string): string  $damage
      */
+    #[Group('native')]
     #[DataProvider('shapes')]
-    public function testItReadsEveryModuleShapeCleanAndDamaged(ModuleShape $module, Closure $damage): void
+    public function testTheNativeReaderReadsEveryModuleShapeCleanAndDamaged(ModuleShape $module, Closure $damage): void
     {
-        $this->assertSame(self::TEXT, Decoders::make()->read($damage(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, module: $module))))->text);
+        $this->assertSame(self::TEXT, Corpus::decoder(DecoderDriver::Native)->read($damage(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, module: $module))))->text);
+    }
+
+    /**
+     * @param  Closure(string): string  $damage
+     */
+    #[DataProvider('shapes')]
+    public function testThePhpReaderReadsEveryModuleShapeCleanAndDamaged(ModuleShape $module, Closure $damage): void
+    {
+        $this->assertSame(self::TEXT, Corpus::decoder(DecoderDriver::Php)->read($damage(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, module: $module))))->text);
     }
 
     /**
@@ -60,10 +69,22 @@ class StyledCorpusTest extends TestCase
     /**
      * @param  Closure(string): string  $damage
      */
+    #[Group('native')]
     #[DataProvider('colours')]
-    public function testItReadsInvertedLowContrastAndRotatedCodes(ModuleShape $module, Fill $fill, Closure $damage, bool $inverted): void
+    public function testTheNativeReaderReadsInvertedLowContrastAndRotatedCodes(ModuleShape $module, Fill $fill, Closure $damage, bool $inverted): void
     {
-        $code = Decoders::make()->read($damage(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, module: $module, fill: $fill))));
+        $code = Corpus::decoder(DecoderDriver::Native)->read($damage(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, module: $module, fill: $fill))));
+
+        $this->assertSame([self::TEXT, $inverted], [$code->text, $code->inverted]);
+    }
+
+    /**
+     * @param  Closure(string): string  $damage
+     */
+    #[DataProvider('colours')]
+    public function testThePhpReaderReadsInvertedLowContrastAndRotatedCodes(ModuleShape $module, Fill $fill, Closure $damage, bool $inverted): void
+    {
+        $code = Corpus::decoder(DecoderDriver::Php)->read($damage(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, module: $module, fill: $fill))));
 
         $this->assertSame([self::TEXT, $inverted], [$code->text, $code->inverted]);
     }
@@ -85,10 +106,17 @@ class StyledCorpusTest extends TestCase
             ->all();
     }
 
+    #[Group('native')]
     #[DataProvider('paints')]
-    public function testItReadsLogosGradientsAndImagePaint(Style $style, ErrorCorrection $errorCorrection): void
+    public function testTheNativeReaderReadsLogosGradientsAndImagePaint(Style $style, ErrorCorrection $errorCorrection): void
     {
-        $this->assertSame(self::TEXT, Decoders::make()->read(Corpus::render(Corpus::matrix(self::TEXT, $errorCorrection), $style))->text);
+        $this->assertSame(self::TEXT, Corpus::decoder(DecoderDriver::Native)->read(Corpus::render(Corpus::matrix(self::TEXT, $errorCorrection), $style))->text);
+    }
+
+    #[DataProvider('paints')]
+    public function testThePhpReaderReadsLogosGradientsAndImagePaint(Style $style, ErrorCorrection $errorCorrection): void
+    {
+        $this->assertSame(self::TEXT, Corpus::decoder(DecoderDriver::Php)->read(Corpus::render(Corpus::matrix(self::TEXT, $errorCorrection), $style))->text);
     }
 
     /**
@@ -110,8 +138,14 @@ class StyledCorpusTest extends TestCase
         ];
     }
 
-    public function testItReadsACodeOnATransparentBackground(): void
+    #[Group('native')]
+    public function testTheNativeReaderReadsACodeOnATransparentBackground(): void
     {
-        $this->assertSame(self::TEXT, Decoders::make()->read(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, fill: new Fill(background: new Color(255, 255, 255, 0)))))->text);
+        $this->assertSame(self::TEXT, Corpus::decoder(DecoderDriver::Native)->read(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, fill: new Fill(background: new Color(255, 255, 255, 0)))))->text);
+    }
+
+    public function testThePhpReaderReadsACodeOnATransparentBackground(): void
+    {
+        $this->assertSame(self::TEXT, Corpus::decoder(DecoderDriver::Php)->read(Corpus::render(Corpus::matrix(self::TEXT), new Style(400, fill: new Fill(background: new Color(255, 255, 255, 0)))))->text);
     }
 }

@@ -12,6 +12,7 @@ use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Shared\Native\Binary;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
 use DefectiveCode\QrCode\Encoder\EncoderDriver;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
@@ -24,6 +25,7 @@ class ConfigTest extends TestCase
     {
         putenv('QRCODE_OPTIMIZE_FOR');
         putenv('QRCODE_ENCODER');
+        putenv('QRCODE_DECODER');
         putenv('QRCODE_METADATA=0');
         putenv('QRCODE_DOWNLOAD=0');
         putenv('QRCODE_NATIVE_LIBRARY');
@@ -48,6 +50,35 @@ class ConfigTest extends TestCase
         putenv("QRCODE_ENCODER={$value}");
 
         $this->assertSame(EncoderDriver::Php, Config::fromEnvironment()->encoder);
+    }
+
+    #[DataProvider('decoders')]
+    public function testItReadsTheDecoderFromTheEnvironment(?string $value, DecoderDriver $expected): void
+    {
+        putenv($value === null ? 'QRCODE_DECODER' : "QRCODE_DECODER={$value}");
+
+        $this->assertSame($expected, Config::fromEnvironment()->decoder);
+    }
+
+    /**
+     * @return array<string, array{?string, DecoderDriver}>
+     */
+    public static function decoders(): array
+    {
+        return [
+            'unset' => [null, DecoderDriver::Auto],
+            'php' => ['php', DecoderDriver::Php],
+            'NATIVE' => ['NATIVE', DecoderDriver::Native],
+        ];
+    }
+
+    public function testItRejectsAnUnknownDecoder(): void
+    {
+        putenv('QRCODE_DECODER=zxing');
+
+        $this->expectException(ValueError::class);
+
+        Config::fromEnvironment();
     }
 
     public function testItStampsMetadataUnlessTheEnvironmentTurnsItOff(): void

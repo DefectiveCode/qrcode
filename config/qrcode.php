@@ -13,6 +13,8 @@ $environment = Config::fromEnvironment();
 return [
     'encoder' => $environment->encoder,
 
+    'decoder' => $environment->decoder,
+
     'optimizeFor' => $environment->optimizeFor,
 
     'typeLogos' => true,

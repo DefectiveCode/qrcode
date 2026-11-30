@@ -10,6 +10,7 @@ use DefectiveCode\QrCode\DataTypes\DataType;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Shared\Native\Binary;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
 use DefectiveCode\QrCode\Encoder\EncoderDriver;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
 use DefectiveCode\QrCode\Encoder\Render\EyeShape;
@@ -32,6 +33,7 @@ class Config
         public readonly array $typeLogoOverrides = [],
         public readonly Optimize $optimizeFor = Optimize::Size,
         public readonly EncoderDriver $encoder = EncoderDriver::Auto,
+        public readonly DecoderDriver $decoder = DecoderDriver::Auto,
         public readonly array $modules = Modules::BUILT_IN,
         public readonly array $eyes = Eyes::BUILT_IN,
         public readonly bool $metadata = true,
@@ -66,12 +68,14 @@ class Config
     {
         $optimizeFor = getenv('QRCODE_OPTIMIZE_FOR');
         $encoder = getenv('QRCODE_ENCODER');
+        $decoder = getenv('QRCODE_DECODER');
         $metadata = getenv('QRCODE_METADATA');
         $download = getenv('QRCODE_DOWNLOAD');
 
         return new self(
             optimizeFor: in_array($optimizeFor, [false, ''], true) ? Optimize::Size : Optimize::from(strtolower($optimizeFor)),
             encoder: in_array($encoder, [false, ''], true) ? EncoderDriver::Auto : EncoderDriver::from(strtolower($encoder)),
+            decoder: in_array($decoder, [false, ''], true) ? DecoderDriver::Auto : DecoderDriver::from(strtolower($decoder)),
             metadata: in_array($metadata, [false, ''], true) || (filter_var($metadata, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new ValueError(sprintf('"%s" is not a valid QRCODE_METADATA value.', $metadata))),
             library: getenv('QRCODE_NATIVE_LIBRARY') ?: null,
             download: (in_array($download, [false, ''], true) || (filter_var($download, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? throw new ValueError(sprintf('"%s" is not a valid QRCODE_DOWNLOAD value.', $download)))) && getenv('COMPOSER_DEV_MODE') === false,

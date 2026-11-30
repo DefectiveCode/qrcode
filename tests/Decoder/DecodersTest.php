@@ -10,6 +10,8 @@ use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\Encoder\Encoders;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
+use DefectiveCode\QrCode\Decoder\Php\PhpDecoder;
 use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
 use DefectiveCode\QrCode\Decoder\Native\NativeDecoder;
 use DefectiveCode\QrCode\Exceptions\NativeLibraryUnavailable;
@@ -17,9 +19,9 @@ use DefectiveCode\QrCode\Exceptions\NativeLibraryUnavailable;
 class DecodersTest extends TestCase
 {
     #[DataProvider('unavailable')]
-    public function testItThrowsWhenTheNativeLibraryCannotBeUsed(string $library): void
+    public function testItThrowsWhenTheNativeDecoderIsForcedAndTheLibraryCannotBeUsed(string $library): void
     {
-        Config::use(Config::current()->with(library: $library, download: false));
+        Config::use(Config::current()->with(decoder: DecoderDriver::Native, library: $library, download: false));
 
         $this->expectException(NativeLibraryUnavailable::class);
         $this->expectExceptionMessage("The native QR code library at [{$library}] cannot be loaded over FFI.");
@@ -36,6 +38,21 @@ class DecodersTest extends TestCase
             'missing' => ['/missing/libqrcode.so'],
             'not a library' => [__FILE__],
         ];
+    }
+
+    #[DataProvider('unavailable')]
+    public function testItFallsBackToThePhpReaderWhenTheLibraryCannotBeUsed(string $library): void
+    {
+        Config::use(Config::current()->with(library: $library, download: false));
+
+        $this->assertInstanceOf(PhpDecoder::class, Decoders::make());
+    }
+
+    public function testItMakesThePhpReaderWhenForced(): void
+    {
+        Config::use(Config::current()->with(decoder: DecoderDriver::Php));
+
+        $this->assertInstanceOf(PhpDecoder::class, Decoders::make());
     }
 
     public function testItLeavesTheEncoderOnItsPhpFallbackWhenTheLibraryCannotLoad(): void
