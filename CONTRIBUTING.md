@@ -45,10 +45,10 @@ docker compose run --rm dev cargo run --release --manifest-path native/Cargo.tom
 The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`, which both encoders must match, and `tests/Fixtures/kanji.tsv`, the Kanji value of every character the native encoder accepts. After it, regenerate `tests/Fixtures/reference.tsv`:
 
 ```sh
-docker run --rm -v "$PWD":/app -w /app python:3.13-slim sh -c 'pip install --no-cache-dir segno==1.6.6 qrcode==8.2 && python tools/reference.py'
+docker run --rm -v "$PWD":/app -w /app python:3.13-slim sh -c 'pip install --no-cache-dir segno==1.6.6 qrcode==8.2 && python tests/Fixtures/reference.py'
 ```
 
-`tools/reference.py` checks every mode and error correction level at all 40 versions, and every encoded fixture row except those under an ECI other than 26, ECI 26 rows with more than one data segment or a non-Byte one, and rows with no data or an empty forced-mode segment, which stay covered by encoder parity only. Each row runs through segno 1.6.6 with its padding fix, and through python-qrcode 8.2 too when it has no Kanji or ECI, and the script stops on any disagreement. Both encoders must match the version, error correction, mask and module hash of every row.
+`tests/Fixtures/reference.py` checks every mode and error correction level at all 40 versions, and every encoded fixture row except those under an ECI other than 26, ECI 26 rows with more than one data segment or a non-Byte one, and rows with no data or an empty forced-mode segment, which stay covered by encoder parity only. Each row runs through segno 1.6.6 with its padding fix, and through python-qrcode 8.2 too when it has no Kanji or ECI, and the script stops on any disagreement. Both encoders must match the version, error correction, mask and module hash of every row.
 
 ## Test groups
 
@@ -61,9 +61,3 @@ docker compose run --rm dev composer test -- --group imagick --group vips --grou
 The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native`.
 
 Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5 against Laravel 12 and 13, with randomized test order.
-
-## Tools
-
-- `composer capabilities` prints which engine writes each format on the current system.
-- `composer gallery` renders every module shape with every eye, the scan, image and logo probes, and the encoding examples as SVG and PNG on each engine, each with a description of what it shows.
-- `composer logos` regenerates the bundled logos' PNG fallbacks from their SVGs.

@@ -22,7 +22,7 @@ def write_padding_bits(buff, version, length):
 
 encoder.write_padding_bits = write_padding_bits
 
-FIXTURES = Path(__file__).resolve().parent.parent / 'tests' / 'Fixtures'
+FIXTURES = Path(__file__).resolve().parent
 HEADER = 'data_hex\tmode\tkanji\toptimize_for\tsegments\tecl\tversion\tmask\teci\treferences\tmodules_sha256'
 LEVELS = 'LMQH'
 SEGNO_MODES = {'N': consts.MODE_NUMERIC, 'A': consts.MODE_ALPHANUMERIC, 'B': consts.MODE_BYTE, 'K': consts.MODE_KANJI}

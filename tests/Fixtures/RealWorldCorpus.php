@@ -57,6 +57,5 @@ class RealWorldCorpus
     public static function report(string $driver, string $report): void
     {
         file_put_contents(self::CACHE."report-{$driver}.md", $report);
-        fwrite(STDERR, "\n{$driver}:{$report}");
     }
 }

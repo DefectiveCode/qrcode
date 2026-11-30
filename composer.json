@@ -68,16 +68,6 @@
     ],
     "test": "vendor/bin/phpunit",
     "lint": "vendor/bin/pint",
-    "analyse": "vendor/bin/phpstan analyse --memory-limit=1G",
-    "gallery": [
-      "Composer\\Config::disableProcessTimeout",
-      "@php tools/gallery.php"
-    ],
-    "decoder-bench": [
-      "Composer\\Config::disableProcessTimeout",
-      "@php tools/decoder-bench.php"
-    ],
-    "capabilities": "@php tools/capabilities.php",
-    "logos": "@php tools/logos.php"
+    "analyse": "vendor/bin/phpstan analyse --memory-limit=1G"
   }
 }
