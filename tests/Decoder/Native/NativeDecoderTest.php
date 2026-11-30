@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Decoder\Native;
 
 use Closure;
+use GdImage;
 use Imagick;
 use DefectiveCode\QrCode\DataTypes;
 use DefectiveCode\QrCode\Generator;
@@ -170,6 +171,46 @@ class NativeDecoderTest extends TestCase
         return [
             'EPC with a bad IBAN' => [str_replace('DE71110220330123456789', 'DE00110220330123456789', (string) new EPC('Franz Mustermann', 'DE71110220330123456789'))],
             'plain text' => ['just some words'],
+        ];
+    }
+
+    public function testItLeavesBinaryPayloadsUntypedWhenTheTextStopsAtANulByte(): void
+    {
+        $code = Decoders::make()->read(self::render("https://defectivecode.com/a\0b"));
+
+        $this->assertSame(["https://defectivecode.com/a\0b", null], [$code->bytes, $code->type]);
+    }
+
+    /**
+     * @param  Closure(GdImage): GdImage  $turn
+     */
+    #[DataProvider('turns')]
+    public function testItReportsCornersInSymbolOrderWhenRotatedOrMirrored(Closure $turn, bool $mirrored): void
+    {
+        $image = imagecreatefromstring(self::render('turned')) ?: self::fail('The render does not decode.');
+        $image = $turn($image);
+        ob_start();
+        imagepng($image);
+
+        $code = Decoders::make()->read((string) ob_get_clean());
+
+        $this->assertSame($mirrored, $code->mirrored);
+        $this->assertGreaterThan($code->corners->bottomRight->x, $code->corners->topLeft->x);
+        $this->assertLessThan($code->corners->bottomRight->y, $code->corners->topLeft->y);
+    }
+
+    /**
+     * @return array<string, array{Closure(GdImage): GdImage, bool}>
+     */
+    public static function turns(): array
+    {
+        return [
+            'rotated a quarter clockwise' => [fn (GdImage $image): GdImage => imagerotate($image, -90, 0xFFFFFF) ?: self::fail('The render does not rotate.'), false],
+            'mirrored' => [function (GdImage $image): GdImage {
+                imageflip($image, IMG_FLIP_HORIZONTAL);
+
+                return $image;
+            }, true],
         ];
     }
 

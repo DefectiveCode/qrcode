@@ -128,6 +128,14 @@ class PullBinaryTest extends TestCase
         $this->assertSame(BinaryUnavailable::unwritable($this->root.'/bin')->getMessage(), $this->failure(fn () => $this->binary->pull(Platform::LinuxX64Musl)));
     }
 
+    public function testItRejectsAnUnknownComposerScript(): void
+    {
+        $this->expectException(BinaryUnavailable::class);
+        $this->expectExceptionMessage('No native QR code library is built for [sparc].');
+
+        PullBinary::__callStatic('sparc', []);
+    }
+
     protected function release(string $version, string $bytes): void
     {
         (new Filesystem)->ensureDirectoryExists($this->root.'/bin');

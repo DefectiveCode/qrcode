@@ -6,6 +6,7 @@ namespace DefectiveCode\QrCode\Shared\Native;
 
 use FFI;
 use FFI\Exception;
+use Composer\InstalledVersions;
 use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Exceptions\NativeLibraryUnavailable;
@@ -17,6 +18,9 @@ class Library
     /** @var array<string, FFI> */
     protected static array $opened = [];
 
+    /** @var array<string, FFI|null> */
+    protected static array $loaded = [];
+
     public static function open(): FFI
     {
         return self::$opened[static::path()] ??= static::define();
@@ -24,7 +28,13 @@ class Library
 
     public static function load(): ?FFI
     {
-        return static::scoped() ?? static::attempt();
+        $path = static::path();
+
+        if (! array_key_exists($path, self::$loaded)) {
+            self::$loaded[$path] = static::scoped() ?? static::attempt();
+        }
+
+        return self::$loaded[$path];
     }
 
     public static function preload(): FFI
@@ -41,7 +51,9 @@ class Library
 
     public static function scoped(): ?FFI
     {
-        return extension_loaded('ffi') ? Rescue::from(Exception::class, fn () => FFI::scope(self::SCOPE)) : null;
+        $ffi = extension_loaded('ffi') ? Rescue::from(Exception::class, fn () => FFI::scope(self::SCOPE)) : null;
+
+        return $ffi !== null && static::current($ffi) ? $ffi : null;
     }
 
     public static function path(): string
@@ -60,7 +72,7 @@ class Library
             ? FFI::cdef(static::header(), static::path())
             : throw NativeLibraryUnavailable::at(static::path());
 
-        return static::current($ffi) ? $ffi : throw NativeLibraryUnavailable::version(static::path(), $ffi->qr_version(), static::binary()->version());
+        return static::current($ffi) ? $ffi : throw NativeLibraryUnavailable::version(static::path(), $ffi->qr_version(), static::release() ?? static::development());
     }
 
     protected static function attempt(): ?FFI
@@ -70,9 +82,24 @@ class Library
 
     protected static function current(FFI $ffi): bool
     {
-        $platform = Platform::current();
+        return in_array($ffi->qr_version(), [static::release(), static::development()], true);
+    }
 
-        return $platform === null || static::path() !== static::binary()->path($platform) || $ffi->qr_version() === static::binary()->version();
+    protected static function release(): ?string
+    {
+        $version = static::binary()->version();
+
+        return $version === ltrim(static::installed(), 'v') ? $version : null;
+    }
+
+    protected static function installed(): string
+    {
+        return (string) InstalledVersions::getPrettyVersion('defectivecode/qrcode');
+    }
+
+    protected static function development(): string
+    {
+        return 'dev-'.hash('fnv1a64', static::header());
     }
 
     protected static function binary(): PullBinary

@@ -60,7 +60,7 @@ class NativeDecoder implements Decoder
             DecodeStatus::Ok => $this->codes($symbols, FFI::string($payload, $result->payload_length), $result->count),
             DecodeStatus::Unsupported => $this->decode(Images::png($image, self::LIMIT), $max),
             DecodeStatus::TooLarge => throw InvalidImage::size($result->width, $result->height, self::LIMIT),
-            DecodeStatus::InvalidImage => throw InvalidImage::unreadable(),
+            DecodeStatus::InvalidImage, DecodeStatus::BufferTooSmall => throw InvalidImage::unreadable(),
         };
     }
 
@@ -75,11 +75,12 @@ class NativeDecoder implements Decoder
     protected function code(CData $symbol, string $arena): DecodedCode
     {
         $text = substr($arena, $symbol->text_offset, $symbol->text_length);
+        $bytes = substr($arena, $symbol->bytes_offset, $symbol->bytes_length);
 
         return new DecodedCode(
             text: $text,
-            bytes: substr($arena, $symbol->bytes_offset, $symbol->bytes_length),
-            type: DataTypes::detect($text),
+            bytes: $bytes,
+            type: str_contains($bytes, "\0") ? null : DataTypes::detect($text),
             contentType: ContentType::from($symbol->content_type),
             hasEci: $symbol->has_eci,
             corners: new Corners(...collect(range(0, 3))->map(fn (int $corner) => new Point($symbol->corners[$corner]->x, $symbol->corners[$corner]->y))),

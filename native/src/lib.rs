@@ -4,9 +4,10 @@ mod options;
 mod segmentation;
 
 use std::ffi::c_char;
+use std::panic::{self, AssertUnwindSafe};
 use std::slice;
 
-use decode::{QrDecodeResult, QrDecodeSymbol};
+use decode::{Failure, QrDecodeResult, QrDecodeSymbol};
 use options::Options;
 use qrcodegen::{QrCode, QrSegment, QrSegmentMode, Version};
 
@@ -76,7 +77,7 @@ pub unsafe extern "C" fn qr_encode(
     let options = unsafe { &*options };
     let modules = unsafe { slice::from_raw_parts_mut(modules, modules_capacity) };
 
-    encode(data, options, modules)
+    shielded(|| encode(data, options, modules), Status::InvalidData)
 }
 
 /// # Safety
@@ -100,12 +101,19 @@ pub unsafe extern "C" fn qr_decode(
     let symbols = unsafe { slice::from_raw_parts_mut(symbols, usize::from(max_symbols)) };
     let payload = unsafe { slice::from_raw_parts_mut(payload, payload_capacity) };
 
-    decode::decode(image, limit, symbols, payload)
+    shielded(
+        || decode::decode(image, limit, symbols, payload),
+        Failure::InvalidImage,
+    )
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn qr_version() -> *const c_char {
     concat!(env!("QRCODE_VERSION"), "\0").as_ptr().cast()
+}
+
+fn shielded<T>(work: impl FnOnce() -> T, fallback: impl Into<T>) -> T {
+    panic::catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| fallback.into())
 }
 
 pub fn encode(data: &[u8], options: &QrEncodeOptions, modules: &mut [u8]) -> QrEncodeResult {
@@ -243,6 +251,18 @@ mod tests {
     fn it_rejects_a_buffer_smaller_than_the_symbol() {
         assert_eq!(status(VALID, 21 * 21 - 1), Status::InvalidOptions as i32);
         assert_eq!(status(VALID, 21 * 21), Status::Ok as i32);
+    }
+
+    #[test]
+    fn it_turns_a_panic_into_an_error_status() {
+        assert_eq!(
+            shielded::<QrDecodeResult>(|| panic!("decoder"), Failure::InvalidImage),
+            QrDecodeResult::from(Failure::InvalidImage)
+        );
+        assert_eq!(
+            shielded::<QrEncodeResult>(|| panic!("encoder"), Status::InvalidData),
+            QrEncodeResult::from(Status::InvalidData)
+        );
     }
 
     #[test]
