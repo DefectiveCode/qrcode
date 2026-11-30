@@ -38,7 +38,9 @@ docker compose run --rm -w /app/native dev sh -c 'cargo test && cargo clippy --a
 docker compose run --rm dev cargo run --release --manifest-path native/Cargo.toml --bin fixtures
 ```
 
-`QRCODE_NATIVE_LIBRARY` overrides the library path. Without it, a build in `native/target/release/` wins over a pulled library in `bin/`. A development checkout has to rebuild `native/` after every change to the reader or the encoder.
+`QRCODE_NATIVE_LIBRARY` overrides the library path. Without it, a build in `native/target/release/` wins over a pulled library in `bin/`. A development checkout has to rebuild `native/` after every change to the reader or the encoder. A local build reports the hash of `native/qrcode.h`, and the package ignores a library built from a different header.
+
+Releases are built with `build/build.sh`, which refuses a dirty tree or an already published version, then commits `VERSION` and `SHA256SUMS`.
 
 ## Fixtures
 
@@ -59,5 +61,9 @@ docker compose run --rm dev composer test -- --group imagick --group vips --grou
 ```
 
 The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native`.
+
+The `scan-limits` group renders every module shape, paint and engine at its scan limit and decodes it, and checks that one version higher throws unless limits are ignored. It runs with `composer test`, and its decoding half needs the native library and the optional engines. `tests/CapabilitiesTest.php` checks which engine writes each format.
+
+The reader's real-world photo test downloads its corpus into `.cache/corpus` the first time it runs.
 
 Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5 against Laravel 12 and 13, with randomized test order.

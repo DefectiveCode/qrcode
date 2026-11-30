@@ -21,8 +21,8 @@
   ],
   "require": {
     "php": ">=8.5",
+    "php-64bit": ">=8.5",
     "composer-runtime-api": "^2.0",
-    "ext-curl": "*",
     "ext-iconv": "*",
     "ext-mbstring": "*",
     "illuminate/collections": "^12.0|^13.0"
