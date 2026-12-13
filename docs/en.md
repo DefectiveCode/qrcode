@@ -17,6 +17,18 @@ $svg = QrCode::size(300)->margin(4)->generate('https://defectivecode.com');
 $png = (new Generator)->format('png')->size(300)->margin(4)->generate('https://defectivecode.com');
 ```
 
+The PNG on the left and the two styled versions all scan to `https://defectivecode.com`.
+
+|               Plain               |            [Styled](#styling)            |         [With a logo](#logo)         |
+| :-------------------------------: | :--------------------------------------: | :----------------------------------: |
+| ![Black and white QR code][plain] | ![Blue leaves with a red corner][styled] | ![QR code with a centred logo][logo] |
+
+Compare the [module shapes](#module-shapes) or see what a scan returns for [messages and links](#contacts-messages-and-links) and [Wi-Fi](#wi-fi).
+
+[plain]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/plain.png
+[styled]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/styled.png
+[logo]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/with-logo.png
+
 # Migration from simple-qrcode
 
 The [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) lists every changed default, payload fix and removed method.
@@ -306,6 +318,14 @@ $email = Email::to('ada@example.com')->subject('Hello')->body('See you at 6.');
 $svg = QrCode::size(300)->margin(4)->generate((string) $email);
 ```
 
+![Email to Ada with the subject Hello](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/email.png)
+
+A mail app can open a draft with the subject **Hello** and the message **See you at 6.** The [reader](#reading-codes) returns the exact text:
+
+```text
+mailto:ada@example.com?subject=Hello&body=See%20you%20at%206.
+```
+
 A type's own rules apply only when you call it by name: the charset it requires, the error correction it asks for, whether that level may be raised, its [brand logo](#brand-logos), any overlay its spec mandates and any scan limit exemption. Its charset wins over `encoding()`, and `errorCorrection()` wins over its level, except on `SwissQrBill`. `generate()` with a cast payload treats it as plain text in the builder's charset and level, so render `EPC` and `SwissQrBill` by name: from a cast payload they can break their specs.
 
 | Name              | Class             | Fluent entry point                                                | Payload                                  |
@@ -365,6 +385,16 @@ $totp = (string) OneTimePassword::totp('JBSWY3DPEHPK3PXP', 'ada@example.com')->i
 $hotp = (string) OneTimePassword::hotp('JBSWY3DPEHPK3PXP', 'ada@example.com', 1);
 ```
 
+Pass one of the strings above to `generate()`, for example `QrCode::size(300)->margin(4)->generate($sms)`. The last column shows what the [reader](#reading-codes) returns.
+
+| Input     |                                            QR&nbsp;code&nbsp;preview                                            | Decoded text                                         |
+| --------- | :-------------------------------------------------------------------------------------------------------------: | ---------------------------------------------------- |
+| `$phone`  |            ![Phone number](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/phone.png)            | `tel:+1-555-0100`                                    |
+| `$sms`    |   ![Text message asking for a table](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/sms.png)    | `sms:+1-555-0100?body=Table%20for%20two%20at%207%3F` |
+| `$place`  | ![Location on the Golden Gate Bridge](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/place.png) | `geo:37.822214,-122.481769`                          |
+| `$link`   |   ![Link with a campaign parameter](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/link.png)    | `https://defectivecode.com?utm_source=poster`        |
+| `$mecard` |  ![Ada Lovelace's contact details](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/mecard.png)   | `MECARD:N:Lovelace,Ada;TEL:+44 20 7946 0000;;`       |
+
 What each one writes and checks:
 
 - `Email` rejects an invalid address, percent-encodes the address, subject and body, and writes body line breaks as CRLF.
@@ -384,10 +414,14 @@ What each one writes and checks:
 use DefectiveCode\QrCode\DataTypes\WiFi;
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
 
-$cafe = QrCode::wiFi(['ssid' => 'Cafe', 'encryption' => 'WPA', 'password' => 'secret', 'hidden' => true]);
+$cafe = QrCode::size(300)->margin(4)->wiFi(['ssid' => 'Cafe', 'encryption' => 'WPA', 'password' => 'secret', 'hidden' => true]);
 $office = (string) WiFi::network('Corp')->password('secret')->enterprise('PEAP', 'ada', 'anonymous', 'MSCHAPV2');
 $home = (string) WiFi::network('Home')->encryption('SAE')->password('secret')->transitionDisable(1);
 ```
+
+![Wi-Fi code for the hidden Cafe network](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/wifi.png)
+
+`$cafe` reads back as `WIFI:T:WPA;S:Cafe;P:secret;H:true;;`. The `H:true` field marks the network as hidden.
 
 ## Payments
 
@@ -600,9 +634,13 @@ class ChamferedModule implements ModuleShape
 
 Modules::register('chamfered', ChamferedModule::class);
 
-$svg = QrCode::style('chamfered')->margin(4)->generate('https://defectivecode.com');
-$png = QrCode::format('png')->style(new ChamferedModule)->margin(4)->generate('https://defectivecode.com');
+$svg = QrCode::size(300)->style('chamfered')->eye('square')->margin(4)->generate('https://defectivecode.com');
+$png = QrCode::format('png')->size(300)->style(new ChamferedModule)->eye('square')->margin(4)->generate('https://defectivecode.com');
 ```
+
+![QR code with clipped corners on the modules and square eyes](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/chamfered.png)
+
+Both calls cut the corners off each module. `eye('square')` keeps the three finder patterns intact. The code reads `https://defectivecode.com`.
 
 Custom shapes have no [scan limit](#scan-limits), so test them with the scanners your users have.
 
@@ -642,8 +680,10 @@ class ChamferedEye implements EyeShape
 Eyes::register('chamfered', ChamferedEye::class);
 Eyes::register('rounded-square', new Eye(new RoundedFrame, new SquareBall));
 
-$svg = QrCode::eye('chamfered')->margin(4)->generate('https://defectivecode.com');
+$svg = QrCode::size(300)->eye('chamfered')->margin(4)->generate('https://defectivecode.com');
 ```
+
+![QR code with chamfered frames and rounded centres](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/chamfered-eye.png)
 
 `Eye` combines any `EyeFrame` (`SquareFrame`, `RoundedFrame`, `CircleFrame`) with any `EyeBall` (`SquareBall`, `RoundedBall`, `CircleBall`).
 
@@ -681,9 +721,13 @@ $style = new Style(
 $svg = Renderers::for('svg')->render($matrix, $style);
 ```
 
+![Leaf modules with rounded frames, circular centres and a red top-left frame][styled]
+
+The red frame comes from `topLeft`. The other two frames use the blue foreground. This code and the style comparisons below all encode `https://defectivecode.com`.
+
 ## Module shapes
 
-`Style`'s `module` draws the data modules. Every shape renders on SVG, libvips, Imagick, GD and EPS:
+`Style`'s `module` controls how each dark cell is drawn. Some shapes, like dots, stand alone. Others, like bars, join neighbouring cells. Every shape renders on SVG, libvips, Imagick, GD and EPS:
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Style;
@@ -692,30 +736,70 @@ use DefectiveCode\QrCode\Encoder\Render\BarsModule;
 use DefectiveCode\QrCode\Encoder\Render\StarModule;
 
 $bars = new Style(size: 600, module: new BarsModule(Direction::Vertical));
-$stars = new Style(size: 600, module: new StarModule(inner: 0.8));
+$stars = new Style(size: 600, module: new StarModule(inner: 0.7));
 ```
 
-A parameter outside its range throws `InvalidShape`. The lower ends of the ranges are the smallest sizes that still scanned. "Above 0" and "below 1" are exclusive bounds.
+Each close-up shows the same five-by-five patch of the code beside it. The previews use square eyes and the class defaults, with a second row for vertical bars. Scan any row to get `https://defectivecode.com`.
 
-| Class                 | Name               | Parameters (default)                                                            |
-| --------------------- | ------------------ | ------------------------------------------------------------------------------- |
-| `SquareModule`        | `square`           | none                                                                            |
-| `DotModule`           | `dot`              | `size` above 0 to 1 (0.84)                                                      |
-| `RoundedModule`       | `round`, `rounded` | `radius` above 0 to 0.5 (0.5)                                                   |
-| `LeafModule`          | `leaf`             | `radius` 0.5–1 (1.0); a larger radius rounds more and scans less easily         |
-| `ClassyModule`        | `classy`           | `radius` above 0 to 0.5 (0.5)                                                   |
-| `ClassyRoundedModule` | `classy-rounded`   | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)                              |
-| `BarsModule`          | `bars`             | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9)                     |
-| `ConnectedDotsModule` | `connected-dots`   | `size` 0.7–1 (0.8), `bridge` 0.2 to `size` (0.3)                                |
-| `DiamondModule`       | `diamond`          | `size` above 0 to 1 (0.9)                                                       |
-| `GappedSquareModule`  | `gapped-square`    | `size` 0.7–1 (0.8)                                                              |
-| `HeartModule`         | `heart`            | `size` 0.9–1 (0.95)                                                             |
-| `HexagonModule`       | `hexagon`          | `size` 0.9–1 (0.95)                                                             |
-| `PlusModule`          | `plus`             | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)                                  |
-| `SquircleModule`      | `squircle`         | `size` 0.8–1 (0.9)                                                              |
-| `StarModule`          | `star`             | `inner` 0.7 to below 1 (0.7); above about 0.81 the star loses its notches       |
-| `TriangleModule`      | `triangle`         | `size` 0.9–1 (1.0)                                                              |
-| `VariedDotsModule`    | `varied-dots`      | `seed` (0), `min` 0.6–1 (0.6), `max` `min`–1 (1.0); their average at least 0.75 |
+| Name               |                           Close-up                           |      QR&nbsp;code&nbsp;preview       | Class                 | Parameters (default)                                                            |
+| ------------------ | :----------------------------------------------------------: | :----------------------------------: | --------------------- | ------------------------------------------------------------------------------- |
+| `square`           |               ![Solid squares][square-detail]                |         ![Square QR][square]         | `SquareModule`        | none                                                                            |
+| `dot`              |               ![Separate circles][dot-detail]                |            ![Dot QR][dot]            | `DotModule`           | `size` above 0 to 1 (0.84)                                                      |
+| `round`, `rounded` |     ![Joined cells with rounded corners][rounded-detail]     |        ![Rounded QR][rounded]        | `RoundedModule`       | `radius` above 0 to 0.5 (0.5)                                                   |
+| `leaf`             |               ![Leaf-shaped ends][leaf-detail]               |           ![Leaf QR][leaf]           | `LeafModule`          | `radius` 0.5–1 (1.0); a larger radius rounds more and scans less easily         |
+| `classy`           |          ![Opposite corners rounded][classy-detail]          |         ![Classy QR][classy]         | `ClassyModule`        | `radius` above 0 to 0.5 (0.5)                                                   |
+| `classy-rounded`   | ![Softer corners on the classy shape][classy-rounded-detail] | ![Classy rounded QR][classy-rounded] | `ClassyRoundedModule` | `radius` above 0 to 0.5 (0.5), `soft` 0–0.5 (0.15)                              |
+| `bars`             |               ![Horizontal bars][bars-detail]                |      ![Horizontal bar QR][bars]      | `BarsModule`          | `direction` (`Direction::Horizontal`), `width` 0.84–1 (0.9)                     |
+| `bars`             |              ![Vertical bars][vertical-detail]               |     ![Vertical bar QR][vertical]     | `BarsModule`          | `Direction::Vertical` as in `$bars` above, same `width` range                   |
+| `connected-dots`   |   ![Circles linked by thin bridges][connected-dots-detail]   | ![Connected dot QR][connected-dots]  | `ConnectedDotsModule` | `size` 0.7–1 (0.8), `bridge` 0.2 to `size` (0.3)                                |
+| `diamond`          |                 ![Diamonds][diamond-detail]                  |        ![Diamond QR][diamond]        | `DiamondModule`       | `size` above 0 to 1 (0.9)                                                       |
+| `gapped-square`    |   ![Squares with space between them][gapped-square-detail]   |  ![Gapped square QR][gapped-square]  | `GappedSquareModule`  | `size` 0.7–1 (0.8)                                                              |
+| `heart`            |                   ![Hearts][heart-detail]                    |          ![Heart QR][heart]          | `HeartModule`         | `size` 0.9–1 (0.95)                                                             |
+| `hexagon`          |                 ![Hexagons][hexagon-detail]                  |        ![Hexagon QR][hexagon]        | `HexagonModule`       | `size` 0.9–1 (0.95)                                                             |
+| `plus`             |                  ![Plus signs][plus-detail]                  |           ![Plus QR][plus]           | `PlusModule`          | `size` 0.9–1 (1.0), `arm` 1/3 to below 1 (1/3)                                  |
+| `squircle`         |    ![Separate squares with curved sides][squircle-detail]    |       ![Squircle QR][squircle]       | `SquircleModule`      | `size` 0.8–1 (0.9)                                                              |
+| `star`             |                    ![Stars][star-detail]                     |           ![Star QR][star]           | `StarModule`          | `inner` 0.7 to below 1 (0.7); above about 0.81 the star loses its notches       |
+| `triangle`         |                ![Triangles][triangle-detail]                 |       ![Triangle QR][triangle]       | `TriangleModule`      | `size` 0.9–1 (1.0)                                                              |
+| `varied-dots`      |      ![Circles of different sizes][varied-dots-detail]       |    ![Varied dot QR][varied-dots]     | `VariedDotsModule`    | `seed` (0), `min` 0.6–1 (0.6), `max` `min`–1 (1.0); their average at least 0.75 |
+
+[square]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/square.png
+[square-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/square-detail.png
+[dot]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/dot.png
+[dot-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/dot-detail.png
+[rounded]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/rounded.png
+[rounded-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/rounded-detail.png
+[leaf]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/leaf.png
+[leaf-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/leaf-detail.png
+[classy]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/classy.png
+[classy-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/classy-detail.png
+[classy-rounded]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/classy-rounded.png
+[classy-rounded-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/classy-rounded-detail.png
+[bars]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/bars.png
+[bars-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/bars-detail.png
+[vertical]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/vertical.png
+[vertical-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/vertical-detail.png
+[connected-dots]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/connected-dots.png
+[connected-dots-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/connected-dots-detail.png
+[diamond]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/diamond.png
+[diamond-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/diamond-detail.png
+[gapped-square]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/gapped-square.png
+[gapped-square-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/gapped-square-detail.png
+[heart]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/heart.png
+[heart-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/heart-detail.png
+[hexagon]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/hexagon.png
+[hexagon-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/hexagon-detail.png
+[plus]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/plus.png
+[plus-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/plus-detail.png
+[squircle]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/squircle.png
+[squircle-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/squircle-detail.png
+[star]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/star.png
+[star-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/star-detail.png
+[triangle]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/triangle.png
+[triangle-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/triangle-detail.png
+[varied-dots]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/varied-dots.png
+[varied-dots-detail]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/varied-dots-detail.png
+
+A parameter outside its range throws `InvalidShape`. The lower ends of the ranges are the smallest sizes that still scanned. "Above 0" and "below 1" are exclusive bounds.
 
 On the builder, `style('dot')`, `style('round')` and `style('rounded')` use their `$size` argument, 0.5 unless you pass one, in place of the class default: a dot of that size, or a corner radius of half of it. Every other name uses its defaults, and a shape object uses its own parameters.
 
@@ -724,6 +808,12 @@ Check a styled code with the scanners your users have. Shapes built from separat
 ## Eyes
 
 `Style`'s `eye` draws the three finder patterns. `Eye` combines a frame and a ball, `CircleEye` is a square frame with a round ball, and `ModuleEye` draws the eyes in the module shape, which is what the builder does unless you call `eye()`. See [Writing an eye shape](#writing-an-eye-shape) for your own.
+
+With `style('leaf')`, look at the three corners:
+
+|          `eye('square')`           |                                                  `eye('circle')`                                                   |                                                    No&nbsp;`eye()`&nbsp;call                                                    |
+| :--------------------------------: | :----------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------: |
+| ![Square frames and centres][leaf] | ![Square frames with round centres](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/circle-eye.png) | ![Leaf-shaped corners on the frames and centres](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/module-eye.png) |
 
 ## Colours
 
@@ -751,6 +841,10 @@ $diagonal = new Style(size: 600, fill: new Fill(new LinearGradient($stops, 45)))
 $radial = new Style(size: 600, fill: new Fill(new RadialGradient($stops, radius: 0.7)));
 $perBar = new Style(size: 600, module: new BarsModule, fill: new Fill(new LinearGradient($stops, 90, Space::Shape)));
 ```
+
+|                                                    `$diagonal`                                                     |                                                           `$radial`                                                            |                                                     `$perBar`                                                      |
+| :----------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------: |
+| ![Blue to violet across the diagonal](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/diagonal.png) | ![Blue at the centre fading to violet at the edges](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/radial.png) | ![Blue to violet repeated on each bar](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/per-bar.png) |
 
 `Space::Symbol`, the default, stretches the gradient across the whole symbol. `Space::Shape` paints each connected piece of ink with its own gradient: a run of joined squares or rounded modules, a whole bar, or a single dot. EPS draws a radial gradient only up to a radius of 10000.
 
@@ -810,9 +904,19 @@ $bytes = file_get_contents('logo.png');
 
 $texture = new Style(size: 600, module: new DotModule, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true)));
 $mosaic = new Style(size: 600, fill: new Fill(ImagePaint::fromBytes($bytes, ImageStyle::Mosaic, Fit::Contain, contrast: 7)));
-$halftone = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('photo.png', ImageStyle::Halftone)));
+$halftone = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('logo.png', ImageStyle::Halftone)));
 $corner = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true, scale: 0.4, x: 0.7, y: 0.3)));
 ```
+
+These four codes use the same [source image][source] and encode `https://defectivecode.com`.
+
+[source]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/logo.png
+
+|                                                           `$texture`                                                            |                                                         `$mosaic`                                                          |
+| :-----------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------: |
+|  ![Image tinting dots and the spaces between them](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/texture.png)  |         ![One colour per square module](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/mosaic.png)         |
+|                                                         **`$halftone`**                                                         |                                                       **`$corner`**                                                        |
+| ![Image visible around the centres of the modules](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/halftone.png) | ![Image scaled down and moved to the top right](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/corner.png) |
 
 `fromPath()` and `fromBytes()` take the same settings:
 
@@ -881,6 +985,12 @@ $vector = new Style(size: 600, logo: Logo::fromSvg($svg, fallback: $bytes));
 
 $png = Renderers::for('png')->render($matrix, $raster);
 ```
+
+Compare the white space around the [same logo][source]. Both codes read `https://defectivecode.com`.
+
+|        `$raster` (default padding)        |                                             `$tight` (no padding)                                             |
+| :---------------------------------------: | :-----------------------------------------------------------------------------------------------------------: |
+| ![Centred logo with a white border][logo] | ![Larger logo with no extra border](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/tight.png) |
 
 `fromPath()`, `fromBytes()` and `fromSvg()` take the same settings. `fromPath()` reads a path ending in `.svg` as SVG:
 
