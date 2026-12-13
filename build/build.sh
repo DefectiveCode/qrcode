@@ -40,7 +40,12 @@ build_macos() {
     do
         target="${pair%%:*}"
         echo "Building: $target -> qrcode-${pair##*:}.dylib"
-        (cd native && rustup target add "$target" && QRCODE_VERSION="$VERSION" cargo build --release --locked --target "$target")
+        (
+            cd native
+            rustup target add "$target"
+            export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+            QRCODE_VERSION="$VERSION" cargo build --release --locked --target "$target"
+        )
         cp native/target/"$target"/release/libqrcode.dylib bin/qrcode-"${pair##*:}".dylib
     done
 }

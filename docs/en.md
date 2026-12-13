@@ -37,7 +37,7 @@ The [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
-composer require 'defectivecode/qrcode:@beta'
+composer require 'defectivecode/qrcode:^1.0@beta'
 ```
 
 2. Replace the `SimpleSoftwareIO\QrCode` namespace with `DefectiveCode\QrCode`. The facade moved under `Laravel`, and the `QrCode` alias is unchanged:
@@ -78,7 +78,7 @@ The package has no `SimpleSoftwareIO` class aliases, so every import has to chan
 Once the first beta is on Packagist, allow beta releases for this package only:
 
 ```sh
-composer require 'defectivecode/qrcode:@beta'
+composer require 'defectivecode/qrcode:^1.0@beta'
 ```
 
 The package needs 64-bit PHP 8.5 or newer with `ext-iconv` and `ext-mbstring`, and `illuminate/collections` 12 or 13, so a Laravel app needs Laravel 12 or newer. Everything else is optional:

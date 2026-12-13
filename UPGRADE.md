@@ -8,7 +8,7 @@ Wait for the first beta on Packagist before removing `simple-qrcode`. The `@beta
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
-composer require 'defectivecode/qrcode:@beta'
+composer require 'defectivecode/qrcode:^1.0@beta'
 ```
 
 - 64-bit PHP 8.5 or newer (4.x ran on 7.2), with `ext-iconv` and `ext-mbstring`, and Composer 2.

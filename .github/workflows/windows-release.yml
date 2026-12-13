@@ -23,7 +23,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: ffi, mbstring, zip
+          extensions: ffi, fileinfo, mbstring, zip
           ini-values: ffi.enable=1
           coverage: none
           tools: composer:v2
