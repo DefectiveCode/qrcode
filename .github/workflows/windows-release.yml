@@ -1,0 +1,53 @@
+name: Windows release library
+
+on:
+  pull_request:
+    paths:
+      - VERSION
+      - SHA256SUMS
+
+permissions:
+  contents: read
+
+jobs:
+  load-dll:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: ffi, fileinfo, mbstring, zip
+          ini-values: ffi.enable=1
+          coverage: none
+          tools: composer:v2
+
+      - name: Install the release dependencies
+        run: |
+          $env:COMPOSER_ROOT_VERSION = (Get-Content -Raw VERSION).Trim()
+          composer install --no-dev --no-scripts --no-interaction --prefer-dist
+
+      - name: Download and load the pinned DLL
+        shell: bash
+        run: |
+          php <<'PHP'
+          <?php
+
+          use DefectiveCode\QrCode\Shared\Native\Library;
+          use DefectiveCode\QrCode\Shared\Native\Platform;
+          use DefectiveCode\QrCode\Shared\Native\PullBinary;
+
+          require 'vendor/autoload.php';
+
+          $binary = new PullBinary;
+          $path = $binary->pull(Platform::WindowsX64);
+          $version = Library::open($path)->qr_version();
+          echo $version, PHP_EOL;
+          exit($version === $binary->version() ? 0 : 1);
+          PHP
