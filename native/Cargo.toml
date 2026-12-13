@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 qrcodegen = "=1.8.0"
 encoding_rs = "0.8"
-zxing-cpp = { version = "=0.5.3", features = ["bundled"] }
+zxing-cpp = { version = "=0.5.4", features = ["bundled"] }
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "tiff", "bmp"] }
 
 [profile.release]
