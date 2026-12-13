@@ -19,7 +19,10 @@ use DefectiveCode\QrCode\DataTypes\VCard;
 use DefectiveCode\QrCode\DataTypes\Crypto;
 use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\DataTypes\Currency;
+use DefectiveCode\QrCode\Decoder\ContentType;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DefectiveCode\QrCode\Decoder\DecoderDriver;
+use DefectiveCode\QrCode\Tests\Fixtures\Corpus;
 use DefectiveCode\QrCode\Exceptions\CodeNotFound;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\DataTypes\OneTimePassword;
@@ -179,6 +182,31 @@ class NativeDecoderTest extends TestCase
         $code = Decoders::make()->read(self::render("https://defectivecode.com/a\0b"));
 
         $this->assertSame(["https://defectivecode.com/a\0b", null], [$code->bytes, $code->type]);
+    }
+
+    public function testItDetectsTheDataTypeOfWideEciText(): void
+    {
+        $text = 'https://example.org/qr';
+        $image = (string) (new Generator)->encoding('UTF-16BE')->format('png')->size(400)->margin(4)->generate($text);
+        $code = Corpus::decoder(DecoderDriver::Native)->read($image);
+
+        $this->assertSame($text, $code->text);
+        $this->assertTrue($code->hasEci);
+        $this->assertSame(ContentType::Text, $code->contentType);
+        $this->assertInstanceOf(Url::class, $code->type);
+        $this->assertSame($text, $code->type->url);
+    }
+
+    public function testItLeavesWideEciTextWithAnEmbeddedNulUntyped(): void
+    {
+        $text = "https://example.org/qr\0tail";
+        $image = (string) (new Generator)->encoding('UTF-16BE')->format('png')->size(400)->margin(4)->generate($text);
+        $code = Corpus::decoder(DecoderDriver::Native)->read($image);
+
+        $this->assertSame(mb_convert_encoding($text, 'UTF-16BE', 'UTF-8'), $code->bytes);
+        $this->assertTrue($code->hasEci);
+        $this->assertSame(ContentType::Text, $code->contentType);
+        $this->assertNull($code->type);
     }
 
     /**

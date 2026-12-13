@@ -84,8 +84,11 @@ class VendoredCorpusTest extends TestCase
         ]]);
 
         $this->assertCount($images, $results);
-        $this->assertSame([], $results->filter(fn (array $result) => $result['read']->diff([$result['expected'], $result['other']])->isNotEmpty() || $result['read']->duplicates()->isNotEmpty())->keys()->all());
-        $this->assertGreaterThanOrEqual($minimum, $results->filter(fn (array $result) => $result['read']->contains($result['expected']))->count());
+        $this->assertSame([], $results->filter(
+            fn (array $result) => $result['read']->contains(fn (string $text) => $text !== $result['expected'] && $text !== $result['other'])
+                || $result['read']->duplicatesStrict()->isNotEmpty(),
+        )->keys()->all());
+        $this->assertGreaterThanOrEqual($minimum, $results->filter(fn (array $result) => $result['read']->containsStrict($result['expected']))->count());
     }
 
     protected function assertSequence(DecoderDriver $driver): void
