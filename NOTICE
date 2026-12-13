@@ -3,8 +3,8 @@ defectivecode/qrcode
 The native library (bin/qrcode-*) statically links the following third-party
 software.
 
-zxing-cpp 3.1.1 (https://github.com/zxing-cpp/zxing-cpp), through the zxing-cpp
-0.5.3 Rust crate. Licensed under the Apache License, Version 2.0, reproduced in
+zxing-cpp 3.2.0 (https://github.com/zxing-cpp/zxing-cpp), through the zxing-cpp
+0.5.4 Rust crate. Licensed under the Apache License, Version 2.0, reproduced in
 full at the end of this file.
 
 zint (https://github.com/zint/zint), bundled by zxing-cpp:
@@ -41,7 +41,7 @@ libzueci 1.0.1 (https://sourceforge.net/projects/libzueci/), bundled by
 zxing-cpp. Licensed under the BSD 3-Clause License:
 
     libzueci - an open source UTF-8 ECI library adapted from libzint
-    Copyright (C) 2022 gitlost
+    Copyright (C) 2022-2026 gitlost
 
     Redistribution and use in source and binary forms, with or without
     modification, are permitted provided that the following conditions
@@ -109,16 +109,16 @@ License, Version 2.0, reproduced in full at the end of this file:
     quick-error 2.0.1      MIT OR Apache-2.0
     scopeguard 1.2.0       MIT OR Apache-2.0
     simdutf8 0.1.5         MIT OR Apache-2.0
-    thiserror 1.0.69       MIT OR Apache-2.0
+    thiserror 2.0.21       MIT OR Apache-2.0
     weezl 0.1.12           MIT OR Apache-2.0
     zerocopy 0.8.61        BSD-2-Clause OR Apache-2.0 OR MIT
     zune-core 0.5.3        MIT OR Apache-2.0 OR Zlib
     zune-jpeg 0.5.15       MIT OR Apache-2.0 OR Zlib
-    zxing-cpp 0.5.3        Apache-2.0
+    zxing-cpp 0.5.4        Apache-2.0
 
     byteorder-lite 0.1.0 is used under the Unlicense.
 
-encoding_rs 0.8.42 is copyright Mozilla Foundation and used under the Apache
+encoding_rs 0.8.44 is copyright Mozilla Foundation and used under the Apache
 License, Version 2.0. It includes data derived from the WHATWG Encoding
 Standard, licensed under the BSD 3-Clause License:
 

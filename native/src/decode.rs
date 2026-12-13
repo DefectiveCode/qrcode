@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use image::{DynamicImage, GrayImage, ImageDecoder, ImageError, ImageReader, Limits, Luma};
-use zxingcpp::{Barcode, BarcodeFormat, ImageFormat, ImageView, TextMode};
+use zxingcpp::{Barcode, BarcodeFormat, Binarizer, ImageFormat, ImageView, TextMode};
 
 const SCANS: usize = 100;
 
@@ -152,15 +152,19 @@ fn read(luma: &GrayImage, max: usize) -> Result<Vec<Barcode>, Failure> {
     let view = ImageView::from_slice(luma.as_raw(), luma.width(), luma.height(), ImageFormat::Lum)
         .map_err(|_| Failure::InvalidImage)?;
 
-    zxingcpp::read()
+    let reader = zxingcpp::read()
         .formats(BarcodeFormat::QRCodeModel2)
         .try_harder(true)
         .try_invert(true)
         .try_rotate(true)
         .text_mode(TextMode::Plain)
-        .max_number_of_symbols(max as i32)
-        .from(view)
-        .map_err(|_| Failure::InvalidImage)
+        .max_number_of_symbols(max as i32);
+
+    match reader.from(&view) {
+        Ok(codes) if codes.is_empty() => reader.binarizer(Binarizer::FixedThreshold).from(view),
+        result => result,
+    }
+    .map_err(|_| Failure::InvalidImage)
 }
 
 fn described(barcode: &Barcode) -> Option<Decoded> {
@@ -185,7 +189,7 @@ fn described(barcode: &Barcode) -> Option<Decoded> {
                 x: point.x,
                 y: point.y,
             }),
-            rotation: barcode.orientation(),
+            rotation: barcode.rotation(),
             sequence_index: i16::try_from(barcode.sequence_index()).ok()?,
             sequence_size: i16::try_from(barcode.sequence_size()).ok()?,
             sequence_id: barcode.sequence_id().parse().unwrap_or(-1),
