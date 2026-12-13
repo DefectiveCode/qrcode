@@ -29,7 +29,7 @@ class HeartModuleTest extends TestCase
 
     public function testItFitsAModuleInsideItsSize(): void
     {
-        $this->assertEqualsWithDelta([9.025, 9.00125, 9.975, 9.9275], (new HeartModule)->path(ModuleGrid::withoutFinders(Raster::pattern('#')))->bounds(), 1e-9);
+        $this->assertEqualsWithDelta([9.025, 9.109292319179751, 9.975, 9.9275], (new HeartModule)->path(ModuleGrid::withoutFinders(Raster::pattern('#')))->bounds(), 1e-9);
     }
 
     /**

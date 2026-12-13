@@ -31,6 +31,15 @@ class UrlTest extends TestCase
         $this->assertNull(Url::parse('upi://pay?pa=x'));
     }
 
+    public function testItAcceptsInternationalisedHostsAndPathsAndUnderscores(): void
+    {
+        collect(['https://example.com/über', 'https://bücher.example/', 'https://my_host.example.com'])
+            ->each(fn (string $url) => $this->assertSame($url, (string) Url::parse($url)));
+
+        $this->assertNull(Url::parse("https://example.com/a\u{00A0}b"));
+        $this->assertNull(Url::parse('https://exa mple.com'));
+    }
+
     public function testItRejectsANonHttpScheme(): void
     {
         $this->expectException(InvalidPayload::class);

@@ -1,0 +1,15 @@
+language = "C"
+no_includes = true
+style = "type"
+usize_is_size_t = true
+documentation = false
+
+[fn]
+args = "vertical"
+
+[export.rename]
+"QrEncodeOptions" = "qr_encode_options"
+"QrEncodeResult" = "qr_encode_result"
+"QrPoint" = "qr_point"
+"QrDecodeSymbol" = "qr_decode_symbol"
+"QrDecodeResult" = "qr_decode_result"

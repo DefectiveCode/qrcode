@@ -23,12 +23,17 @@ class InvalidLogo extends InvalidArgumentException
 
     public static function svg(): self
     {
-        return new self('The SVG logo must be well-formed XML with an svg root element.');
+        return new self('The SVG logo must be well-formed XML of at most 16 MiB with an svg root element in the http://www.w3.org/2000/svg namespace.');
     }
 
     public static function size(): self
     {
-        return new self('The SVG logo needs a viewBox or a width and height above 0.');
+        return new self('The SVG logo needs a viewBox of four finite numbers, or a width and height in pixels, each above 0.');
+    }
+
+    public static function box(float $width, float $height): self
+    {
+        return new self(sprintf('The logo must be at least 0.01 modules on each side (%g x %g). Use a larger scale or a less extreme aspect ratio.', $width, $height));
     }
 
     public static function overlaps(ModuleType $type): self
@@ -44,8 +49,8 @@ class InvalidLogo extends InvalidArgumentException
     /**
      * @param  class-string<DataType>  $type
      */
-    public static function mandated(string $type): self
+    public static function required(string $type): self
     {
-        return new self(sprintf('The %s data type draws its own mandated overlay, so it cannot be combined with merge() or mergeString().', (new ReflectionClass($type))->getShortName()));
+        return new self(sprintf('The %s data type requires its own logo, so it cannot be combined with merge() or mergeString().', (new ReflectionClass($type))->getShortName()));
     }
 }

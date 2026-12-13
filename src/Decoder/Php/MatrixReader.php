@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Decoder\Php;
 
 use DefectiveCode\QrCode\DataTypes;
+use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Decoder\Corners;
 use DefectiveCode\QrCode\Decoder\ContentType;
@@ -13,8 +14,6 @@ use DefectiveCode\QrCode\Shared\ErrorCorrection;
 
 class MatrixReader
 {
-    protected const array WIDE = [25, 33, 34, 35];
-
     public static function read(Detection $detection, bool $inverted): ?DecodedCode
     {
         return self::decode($detection->grid, $detection->corners, $inverted, false) ?? self::decode($detection->grid->transposed(), $detection->corners, $inverted, true);
@@ -68,10 +67,10 @@ class MatrixReader
     protected static function contentType(array $pieces): ContentType
     {
         $bytes = implode(array_map(fn (Piece $piece) => $piece->bytes, $pieces));
-        $binary = array_map(fn (array $block) => $block['eci'] === 899 || (! in_array($block['eci'], self::WIDE, true) && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $block['bytes']) === 1), Bitstream::blocks($pieces));
+        $binary = array_map(fn (array $block) => $block['eci'] === 899 || (! in_array($block['charset'], Eci::WIDE, true) && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $block['bytes']) === 1), Bitstream::blocks($pieces));
 
         return match (true) {
-            array_any($pieces, fn (Piece $piece) => $piece->eci > 899) => ContentType::UnknownEci,
+            array_any($pieces, fn (Piece $piece) => $piece->eci !== null && ! Bitstream::supports($piece->eci)) => ContentType::UnknownEci,
             array_any($pieces, fn (Piece $piece) => $piece->gs1) => ContentType::Gs1,
             preg_match('/\A\[\)>\x1E\d\d./s', $bytes) === 1 => ContentType::Iso15434,
             ! in_array(true, $binary, true) => ContentType::Text,

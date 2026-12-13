@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Shared\Native;
 
 use FFI;
-use DefectiveCode\QrCode\Config;
 use Illuminate\Filesystem\Filesystem;
+use Symfony\Component\Process\Process;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
-use DefectiveCode\QrCode\Shared\Native\Binary;
+use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Shared\Native\Library;
-use DefectiveCode\QrCode\Shared\Native\Platform;
+use DefectiveCode\QrCode\Shared\Native\PullBinary;
 use DefectiveCode\QrCode\Exceptions\NativeLibraryUnavailable;
 
 class LibraryTest extends TestCase
@@ -20,26 +20,28 @@ class LibraryTest extends TestCase
 
     protected Library $library;
 
-    protected Platform $platform;
-
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->root = sys_get_temp_dir().'/qrcode-library-'.uniqid('', true);
-        $this->platform = Platform::current() ?? $this->markTestSkipped('No binary is built for this host.');
         $this->library = new class extends Library
         {
             public static string $root;
 
-            protected static function binary(): Binary
+            protected static function binary(): PullBinary
             {
-                return new Binary(self::$root, Config::current()->downloadUrl, Config::current()->downloadTimeout);
+                return new PullBinary(self::$root);
             }
 
-            protected static function built(): string
+            protected static function installed(): string
             {
-                return self::$root.'/native/target/release/libqrcode.so';
+                return (string) file_get_contents(self::$root.'/INSTALLED');
+            }
+
+            protected static function development(): string
+            {
+                return 'dev-stale';
             }
         };
         $this->library::$root = $this->root;
@@ -53,11 +55,9 @@ class LibraryTest extends TestCase
         parent::tearDown();
     }
 
-    public function testTheConfiguredLibraryWins(): void
+    public function testTheGivenLibraryWins(): void
     {
-        Config::use(Config::current()->with(library: '/custom/libqrcode.so'));
-
-        $this->assertSame(['/custom/libqrcode.so', '/custom/libqrcode.so'], [Library::path(), $this->library::path()]);
+        $this->assertSame('/custom/libqrcode.so', Library::path('/custom/libqrcode.so'));
     }
 
     #[Group('native')]
@@ -76,47 +76,65 @@ class LibraryTest extends TestCase
     }
 
     #[Group('native')]
-    public function testItReplacesABinaryItCannotLoad(): void
+    public function testItBuildsADevelopmentLibraryThatNamesItsHeader(): void
     {
-        $this->release('dev', (string) file_get_contents(Library::path()));
-        file_put_contents($this->root.'/bin/'.$this->platform->file(), "\x7fELF stale library");
-        Config::use(Config::current()->with(download: true, downloadUrl: 'file://'.$this->root.'/cdn/'));
-
-        $this->assertInstanceOf(FFI::class, $this->library::load());
-        $this->assertFileEquals(Library::path(), $this->root.'/bin/'.$this->platform->file());
+        $this->assertSame('dev-'.hash_file('fnv1a64', dirname(__DIR__, 3).'/native/qrcode.h'), self::version(Library::open()));
     }
 
     #[Group('native')]
-    public function testItDownloadsOnFirstUseOnlyWhenDownloadIsOn(): void
+    #[DataProvider('installs')]
+    public function testItRejectsAStaleLibraryOnAnyPath(string $installed, ?string $expected): void
     {
-        $this->release('dev', (string) file_get_contents(Library::path()));
-        Config::use(Config::current()->with(download: false, downloadUrl: 'file://'.$this->root.'/cdn/'));
-        $off = [$this->library::load(), is_file($this->root.'/bin/'.$this->platform->file())];
-        Config::use(Config::current()->with(download: true));
-
-        $this->assertSame([null, false], $off);
-        $this->assertInstanceOf(FFI::class, $this->library::load());
-        $this->assertFileExists($this->root.'/bin/'.$this->platform->file());
-    }
-
-    #[Group('native')]
-    public function testItRejectsADownloadedBinaryFromAnotherVersion(): void
-    {
-        copy(Library::path(), $this->root.'/bin/'.$this->platform->file());
+        $path = $this->root.'/libqrcode';
+        $built = self::version(Library::open());
+        copy(Library::path(), $path);
         file_put_contents($this->root.'/VERSION', "1.0.0\n");
+        file_put_contents($this->root.'/INSTALLED', $installed);
 
-        $this->assertNull($this->library::load());
+        $this->assertNull($this->library::load($path));
         $this->expectException(NativeLibraryUnavailable::class);
-        $this->expectExceptionMessage(sprintf('The native QR code library at [%s] is version [dev], not [1.0.0].', $this->root.'/bin/'.$this->platform->file()));
+        $this->expectExceptionMessage(sprintf('The native QR code library at [%s] is version [%s], not [%s].', $path, $built, $expected ?? 'dev-stale'));
 
-        $this->library::open();
+        $this->library::open($path);
     }
 
-    protected function release(string $version, string $bytes): void
+    /**
+     * @return array<string, array{string, ?string}>
+     */
+    public static function installs(): array
     {
-        (new Filesystem)->ensureDirectoryExists($this->root.'/cdn/'.$version);
-        file_put_contents($this->root.'/cdn/'.$version.'/'.$this->platform->file(), $bytes);
-        file_put_contents($this->root.'/VERSION', $version."\n");
-        file_put_contents($this->root.'/SHA256SUMS', hash('sha256', $bytes).'  '.$this->platform->file()."\n");
+        return [
+            'the release the package pins' => ['v1.0.0', '1.0.0'],
+            'a branch ignores the last release' => ['dev-main', null],
+        ];
+    }
+
+    public function testItRemembersALibraryItCouldNotLoad(): void
+    {
+        $path = $this->root.'/libqrcode';
+        $missing = Library::load($path);
+        file_put_contents($path, 'not a library');
+        unlink($path);
+
+        $this->assertSame([null, null], [$missing, Library::load($path)]);
+    }
+
+    public function testPreloadingSkipsALibraryThatCannotLoad(): void
+    {
+        $package = $this->root.'/vendor/defectivecode/qrcode';
+        (new Filesystem)->ensureDirectoryExists($package);
+        copy(dirname(__DIR__, 3).'/preload.php', $package.'/preload.php');
+        file_put_contents($this->root.'/vendor/autoload.php', '<?php require '.var_export(dirname(__DIR__, 3).'/vendor/autoload.php', true).';');
+
+        $process = new Process([PHP_BINARY, '-d', 'ffi.enable=1', $package.'/preload.php'], env: ['QRCODE_NATIVE_LIBRARY' => __FILE__]);
+        $process->run();
+
+        $this->assertSame([0, ''], [$process->getExitCode(), $process->getOutput().$process->getErrorOutput()]);
+    }
+
+    protected static function version(FFI $ffi): string
+    {
+        /** @phpstan-ignore method.notFound, return.type */
+        return $ffi->qr_version();
     }
 }

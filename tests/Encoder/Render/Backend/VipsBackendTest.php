@@ -10,9 +10,11 @@ use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
+use DefectiveCode\QrCode\Encoder\Render\Space;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
@@ -20,6 +22,7 @@ use DefectiveCode\QrCode\Encoder\Render\Canvas;
 use DefectiveCode\QrCode\Encoder\Render\Format;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
+use DefectiveCode\QrCode\Encoder\Render\Composer;
 use DefectiveCode\QrCode\Encoder\Render\Gradient;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
@@ -37,9 +40,12 @@ use DefectiveCode\QrCode\Encoder\Render\Formats\Tiff;
 use DefectiveCode\QrCode\Encoder\Render\Formats\WebP;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
+use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\Backend\GdBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
+use DefectiveCode\QrCode\Encoder\Render\ConnectedDotsModule;
 use DefectiveCode\QrCode\Encoder\Render\Backend\ImagickBackend;
+use DefectiveCode\QrCode\Encoder\Render\Formats\TiffCompression;
 
 class VipsBackendTest extends TestCase
 {
@@ -131,13 +137,25 @@ class VipsBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions);
 
         if (! (new VipsBackend)->supports($format)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("libvips can't write {$format->name()} here.");
         }
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new VipsBackend, $matrix, new Style(size: 300), $format));
     }
 
     #[Group('vips')]
+    public function testItCompositesAJointOfConnectedDotsOnceUnderATranslucentShapeGradient(): void
+    {
+        $ink = new Color(0, 0, 0, 128);
+        $fill = new Fill(new LinearGradient([new Stop(0.0, $ink), new Stop(1.0, $ink)], space: Space::Shape), checkContrast: false);
+        $canvas = (new Composer)->compose(Raster::pattern('##'), new Style(size: 420, margin: 0, module: new ConnectedDotsModule, fill: $fill));
+        $image = Raster::image((new VipsBackend)->draw($canvas, new Png));
+        $joint = Raster::rgb($image, 195, 190)[0];
+
+        $this->assertEqualsWithDelta(127, $joint, 2);
+        $this->assertEqualsWithDelta(Raster::rgb($image, 200, 190)[0], $joint, 2);
+    }
+
     public function testItWritesSmallerPngsAtHigherCompression(): void
     {
         $this->assertLessThan(strlen((new VipsBackend)->draw(Raster::circle(), new Png(compression: 0))), strlen((new VipsBackend)->draw(Raster::circle(), new Png(compression: 9))));
@@ -147,6 +165,40 @@ class VipsBackendTest extends TestCase
     public function testItWritesSmallerJpegsAtLowerQuality(): void
     {
         $this->assertLessThan(strlen((new VipsBackend)->draw(Raster::circle(), new Jpeg(quality: 95))), strlen((new VipsBackend)->draw(Raster::circle(), new Jpeg(quality: 20))));
+    }
+
+    /**
+     * @param  array<string, bool|float|int|string>  $expected
+     */
+    #[Group('vips')]
+    #[DataProvider('saverOptions')]
+    public function testItPassesTheSettingsToTheSaver(Format $format, array $expected): void
+    {
+        $backend = new class extends VipsBackend
+        {
+            /**
+             * @return array<string, bool|float|int|string>
+             */
+            public function saver(Format $format): array
+            {
+                return $this->options($format);
+            }
+        };
+
+        $this->assertSame($expected, $backend->saver($format));
+    }
+
+    /**
+     * @return array<string, array{Format, array<string, bool|float|int|string>}>
+     */
+    public static function saverOptions(): array
+    {
+        return [
+            'webp quality' => [new WebP(quality: 33), ['Q' => 33]],
+            'avif quality and effort' => [new Avif(quality: 33, effort: 2), ['compression' => 'av1', 'Q' => 33, 'effort' => 2]],
+            'gif dithering' => [new Gif(dither: true), ['dither' => 1.0]],
+            'tiff LZW' => [new Tiff(TiffCompression::Lzw), ['compression' => 'lzw']],
+        ];
     }
 
     #[Group('imagick')]

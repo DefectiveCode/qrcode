@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
+use DefectiveCode\QrCode\DataTypes\Checksums\Mod11;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 /** @phpstan-consistent-constructor */
 readonly class Pix extends DataType
 {
+    use Amounts;
+
     public const string GUI = 'br.gov.bcb.pix';
 
     public const array LIMITS = ['key' => 77, 'name' => 25, 'city' => 15];
@@ -17,14 +20,14 @@ readonly class Pix extends DataType
 
     public function __construct(public string $key, public string $name, public string $city, int|float|string|null $amount = null, public ?string $txid = null, public ?string $description = null, public bool $singleUse = false)
     {
-        $normalised = is_float($amount) ? number_format($amount, 2, '.', '') : static::string($amount);
+        $normalised = static::plain($amount);
         $violation = static::violation($key, $name, $city, $normalised, $txid, $description);
 
         if ($violation !== null) {
             throw $violation;
         }
 
-        $this->amount = $normalised === null ? null : number_format((float) $normalised, 2, '.', '');
+        $this->amount = static::cents($normalised);
     }
 
     public static function key(string $key, string $name, string $city): static
@@ -52,7 +55,7 @@ readonly class Pix extends DataType
         return $this->with('singleUse', true);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         $tags = Emvco::parse($payload)->tags ?? [];
         $account = is_array($tags[26] ?? null) ? $tags[26] : [];
@@ -94,9 +97,21 @@ readonly class Pix extends DataType
 
         return match (true) {
             $field !== false => InvalidPayload::field($field, $limits[$field]),
-            $amount !== null && (preg_match('/^\d{1,10}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0) => InvalidPayload::amount($amount),
+            ! static::keyed($key) => InvalidPayload::pixKey($key),
+            $amount !== null && ! static::fitsCents($amount, 10) => InvalidPayload::amount($amount),
             $txid !== null && preg_match('/^[A-Za-z0-9]{1,25}$/D', $txid) !== 1 => InvalidPayload::field('txid', 25),
             default => null,
+        };
+    }
+
+    protected static function keyed(string $key): bool
+    {
+        return match (true) {
+            preg_match('/^\+[1-9]\d{7,14}$/D', $key) === 1,
+            preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/D', $key) === 1 => true,
+            preg_match('/^\d{11}$/D', $key) === 1 => Mod11::valid($key, 11),
+            preg_match('/^[0-9A-Z]{12}\d{2}$/D', $key) === 1 => Mod11::valid($key, 9),
+            default => strtolower($key) === $key && filter_var($key, FILTER_VALIDATE_EMAIL) !== false,
         };
     }
 }

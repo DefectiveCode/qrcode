@@ -18,7 +18,15 @@ enum Platform: string
 
     public static function current(): ?self
     {
-        return self::for(PHP_OS_FAMILY, php_uname('m'), PHP_OS_FAMILY === 'Linux' && glob('/lib/ld-musl-*.so.1') !== []);
+        /** @var self|null $current */
+        static $current;
+
+        return $current ??= self::for(PHP_OS_FAMILY, php_uname('m'), PHP_OS_FAMILY === 'Linux' && self::musl());
+    }
+
+    public static function musl(string $maps = '/proc/self/maps'): bool
+    {
+        return str_contains((string) @file_get_contents($maps), '/ld-musl-');
     }
 
     public static function for(string $family, string $machine, bool $musl = false): ?self

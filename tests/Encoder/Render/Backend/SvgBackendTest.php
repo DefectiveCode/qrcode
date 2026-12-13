@@ -161,6 +161,15 @@ class SvgBackendTest extends TestCase
         );
     }
 
+    public function testItNamesDefinitionsByWhatTheyDraw(): void
+    {
+        $gradient = new LinearGradient(self::stops(), 90.0);
+        $this->assertSame(
+            ['gradient-9865ea0a1265d114', 'gradient-9865ea0a1265d114', 'gradient-892b6177cddce3f3', 'gradient-4873c22488b5bd3e'],
+            [$this->gradientId($gradient, 29, 4), $this->gradientId($gradient, 29, 4), $this->gradientId($gradient, 45, 4), $this->gradientId($gradient, 29, 2)],
+        );
+    }
+
     public function testItDefinesEachDistinctImagePaintOnceAsAPatternOfItsTexture(): void
     {
         $texture = ImagePaint::fromBytes(Raster::picture('logo'));
@@ -168,10 +177,25 @@ class SvgBackendTest extends TestCase
         $canvas = new Canvas(300, 12, Color::white(), [
             new Layer((new Path)->rectangle(2, 2, 2, 2), $texture),
             new Layer((new Path)->rectangle(6, 6, 2, 2), $texture),
+            new Layer((new Path)->rectangle(4, 2, 2, 2), clone $texture),
             new Layer((new Path)->rectangle(8, 2, 2, 2), $mosaic),
         ], 1);
-        $document = $this->document((new SvgBackend)->draw($canvas, new Svg));
-        $ids = ['image-'.hash('xxh3', serialize([$texture, Color::white(), 10])), 'image-'.hash('xxh3', serialize([$mosaic, Color::white(), 10]))];
+        $backend = new class extends SvgBackend
+        {
+            public int $patterns = 0;
+
+            protected function pattern(ImagePaint $paint, Canvas $canvas): array
+            {
+                $this->patterns++;
+
+                return parent::pattern($paint, $canvas);
+            }
+        };
+        $document = $this->document($backend->draw($canvas, new Svg));
+        $ids = collect($document->getElementsByTagName('pattern'))->map(fn (DOMElement $pattern) => $pattern->getAttribute('id'))->all();
+        $this->assertSame(3, $backend->patterns);
+        $this->assertCount(2, array_unique($ids));
+        $this->assertSame($ids, preg_grep('/^image-[0-9a-f]{16}$/', $ids));
         $images = collect($document->getElementsByTagName('image'));
         $sources = $images->map(fn (DOMElement $image) => explode(',', $image->getAttribute('href'), 2));
 
@@ -185,7 +209,7 @@ class SvgBackendTest extends TestCase
         );
         $this->assertSame(['data:image/png;base64', 'data:image/png;base64'], $sources->map(fn (array $source) => $source[0])->all());
         $this->assertSame([[256, 256], [80, 80]], $sources->map(fn (array $source) => array_slice((array) getimagesizefromstring(base64_decode($source[1] ?? '')), 0, 2))->all());
-        $this->assertSame(["url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[1]})"], collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('fill'))->all());
+        $this->assertSame(["url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[1]})"], collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('fill'))->all());
     }
 
     /**
@@ -269,6 +293,17 @@ class SvgBackendTest extends TestCase
     protected static function stops(): array
     {
         return [new Stop(0.0, Color::hex('#ff0000')), new Stop(1.0, Color::hex('#0000ff'))];
+    }
+
+    /**
+     * @param  int<1, max>  $extent
+     * @param  int<0, max>  $margin
+     */
+    protected function gradientId(Gradient $gradient, int $extent, int $margin): ?string
+    {
+        $canvas = new Canvas(300, $extent, Color::white(), [new Layer((new Path)->rectangle(1, 1, 2, 2), $gradient)], $margin);
+
+        return $this->document((new SvgBackend)->draw($canvas, new Svg))->getElementsByTagName('linearGradient')->item(0)?->getAttribute('id');
     }
 
     protected function document(string $svg): DOMDocument

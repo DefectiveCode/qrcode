@@ -82,7 +82,7 @@ class Bech32
     /**
      * @param  list<int>  $values
      */
-    protected static function regroup(array $values): ?string
+    public static function regroup(array $values): ?string
     {
         $bits = implode(array_map(fn (int $value) => sprintf('%05b', $value), $values));
         $padding = strlen($bits) % 8;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Encoder\Render\Backend;
 
 use GdImage;
+use Symfony\Component\Process\Process;
 use DefectiveCode\QrCode\Shared\Matrix;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
@@ -52,8 +53,8 @@ class EpsBackendTest extends TestCase
         $eps = (new EpsBackend)->draw(Gradients::canvas(Gradients::cases()['3-stop linear 45°, Shape space'][0]), new Eps);
         $lines = explode("\n", $eps);
 
-        $this->assertSame(['%!PS-Adobe-3.0 EPSF-3.0', '%%BoundingBox: 0 0 360 360', '%%LanguageLevel: 3', '%%EndComments', '0 360 translate 30 -30 scale'], array_slice($lines, 0, 5));
-        $this->assertSame('%%EOF', array_last($lines));
+        $this->assertSame(['%!PS-Adobe-3.0 EPSF-3.0', '%%BoundingBox: 0 0 360 360', '%%LanguageLevel: 3', '%%EndComments', 'gsave', '0 360 translate 360 12 div dup neg scale', '0 0 12 12 rectclip'], array_slice($lines, 0, 7));
+        $this->assertSame(['grestore', 'showpage', '%%EOF'], array_slice($lines, -3));
         $this->assertLessThanOrEqual(255, max(array_map(strlen(...), $lines)));
         $this->assertDoesNotMatchRegularExpression('/\beo(fill|clip)\b/', $eps);
     }
@@ -94,7 +95,7 @@ class EpsBackendTest extends TestCase
         $this->assertSame(1, preg_match('/\n\/I0 \[\n([0-9a-f<>\n]+)\n\] def\n/', $eps, $match));
         $this->assertSame(array_fill(0, 256, 256 * 6), array_map(strlen(...), explode('><', str_replace("\n", '', trim($match[1] ?? '', '<>')))));
         $this->assertSame(1, substr_count($eps, "\n3 dict begin\n/I0 [\n"));
-        $this->assertStringEndsWith("\ngrestore\nend\n%%EOF", $eps);
+        $this->assertStringEndsWith("\ngrestore\nend\ngrestore\nshowpage\n%%EOF", $eps);
         $this->assertSame(2, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n256 256 8 [256 0 0 256 0 0] {I0 R get /R R 1 add def} false 3 colorimage\ngrestore"));
         $this->assertSame(1, substr_count($eps, "clip\n[10 0 0 10 1 1] concat\n/R 0 def\n10 10 8 [10 0 0 10 0 0] {I1 R get /R R 1 add def} false 3 colorimage\ngrestore"));
         $this->assertLessThanOrEqual(255, max(array_map(strlen(...), $lines)));
@@ -133,7 +134,7 @@ class EpsBackendTest extends TestCase
 
         $this->assertSame($eps, (new EpsBackend)->draw($canvas, new Eps));
         $this->assertStringContainsString("\ngsave\n2 dict begin\n/L [\n<", $eps);
-        $this->assertStringContainsString(">\n] def\n[5 0 0 5 8 8] concat\n/R 0 def\n100 100 8 [100 0 0 100 0 0] {L R get /R R 1 add def} false 3 colorimage\nend\ngrestore\n%%EOF", $eps);
+        $this->assertStringContainsString(">\n] def\n[5 0 0 5 8 8] concat\n/R 0 def\n100 100 8 [100 0 0 100 0 0] {L R get /R R 1 add def} false 3 colorimage\nend\ngrestore\ngrestore\nshowpage\n%%EOF", $eps);
         $this->assertStringContainsString("\n[8 0 0 4 6.5 8.5] concat\n/R 0 def\n1024 512 8 [1024 0 0 512 0 0] {L R get /R R 1 add def} false 3 colorimage\n", $capped);
         $this->assertLessThanOrEqual(255, max(array_map(strlen(...), [...explode("\n", $eps), ...explode("\n", $capped)])));
     }
@@ -159,6 +160,29 @@ class EpsBackendTest extends TestCase
 
         $this->assertEqualsWithDelta([[27, 42, 107], [229, 50, 45]], [Raster::rgb($this->rasterize($eps), 105, 88), Raster::rgb($this->rasterize($eps), 105, 122)], 3);
         $this->assertLessThanOrEqual(255, max(array_map(strlen(...), explode("\n", $eps))));
+    }
+
+    #[Group('eps')]
+    public function testItCompositesTranslucentPaintsOverWhatLiesBeneathThem(): void
+    {
+        $image = $this->rasterize((new EpsBackend)->draw(new Canvas(100, 10, Color::white(), [
+            new Layer((new Path)->rectangle(1, 1, 5, 5), new Color(255, 0, 0, 128)),
+            new Layer((new Path)->rectangle(3, 3, 5, 5), new Color(0, 0, 255, 128)),
+        ]), new Eps));
+
+        $this->assertEqualsWithDelta(
+            [[255, 127, 127], [127, 63, 191], [127, 127, 255], [255, 255, 255]],
+            [Raster::rgb($image, 20, 20), Raster::rgb($image, 45, 45), Raster::rgb($image, 70, 70), Raster::rgb($image, 90, 10)],
+            2,
+        );
+    }
+
+    #[Group('eps')]
+    public function testItsPointBoundingBoxIsNeverExceeded(): void
+    {
+        $eps = (new EpsBackend)->draw(new Canvas(300, 29, Color::white(), []), new Eps);
+
+        $this->assertStringContainsString("\n0 300 translate 300 29 div dup neg scale\n0 0 29 29 rectclip\n", $eps);
     }
 
     public function testItWritesOnlyEps(): void
@@ -247,15 +271,8 @@ class EpsBackendTest extends TestCase
 
     protected function rasterize(string $eps): GdImage
     {
-        $process = proc_open(['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-r72', '-sOutputFile=-', '-'], [['pipe', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        $png = (new Process(['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-r72', '-sOutputFile=-', '-']))->setInput($eps)->mustRun()->getOutput();
 
-        $this->assertIsResource($process);
-        $this->assertSame(strlen($eps), fwrite($pipes[0], $eps));
-        fclose($pipes[0]);
-        $png = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-
-        $this->assertSame(0, proc_close($process));
         $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", $png);
 
         return Raster::image($png);

@@ -8,6 +8,7 @@ use FFI;
 use FFI\CData;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\DataTypes;
+use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Decoder\Point;
 use DefectiveCode\QrCode\Decoder\Corners;
@@ -16,7 +17,6 @@ use DefectiveCode\QrCode\Decoder\ContentType;
 use DefectiveCode\QrCode\Decoder\DecodedCode;
 use DefectiveCode\QrCode\Shared\Image\Engine;
 use DefectiveCode\QrCode\Shared\Image\Images;
-use DefectiveCode\QrCode\Decoder\DecodeStatus;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Exceptions\CodeNotFound;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
@@ -61,7 +61,7 @@ class NativeDecoder implements Decoder
             DecodeStatus::Ok => $this->codes($symbols, FFI::string($payload, $result->payload_length), $result->count),
             DecodeStatus::Unsupported => $this->decode(Images::png($image, self::LIMIT), $max),
             DecodeStatus::TooLarge => throw InvalidImage::size($result->width, $result->height, self::LIMIT),
-            DecodeStatus::InvalidImage => throw InvalidImage::unreadable(),
+            DecodeStatus::InvalidImage, DecodeStatus::BufferTooSmall => throw InvalidImage::unreadable(),
         };
     }
 
@@ -76,12 +76,19 @@ class NativeDecoder implements Decoder
     protected function code(CData $symbol, string $arena): DecodedCode
     {
         $text = substr($arena, $symbol->text_offset, $symbol->text_length);
+        $bytes = substr($arena, $symbol->bytes_offset, $symbol->bytes_length);
+        $contentType = ContentType::from($symbol->content_type);
+        $complete = match (true) {
+            ! str_contains($bytes, "\0") => true,
+            ! $symbol->has_eci || $contentType !== ContentType::Text => false,
+            default => array_any(Eci::WIDE, fn (string $encoding) => mb_convert_encoding($text, $encoding, 'UTF-8') === $bytes),
+        };
 
         return new DecodedCode(
             text: $text,
-            bytes: substr($arena, $symbol->bytes_offset, $symbol->bytes_length),
-            type: DataTypes::detect($text),
-            contentType: ContentType::from($symbol->content_type),
+            bytes: $bytes,
+            type: $complete ? DataTypes::detect($text) : null,
+            contentType: $contentType,
             hasEci: $symbol->has_eci,
             corners: new Corners(...collect(range(0, 3))->map(fn (int $corner) => new Point($symbol->corners[$corner]->x, $symbol->corners[$corner]->y))),
             version: $symbol->version,

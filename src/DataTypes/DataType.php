@@ -11,7 +11,7 @@ use DefectiveCode\QrCode\Shared\ErrorCorrection;
 
 abstract readonly class DataType implements Stringable
 {
-    abstract public static function parse(string $payload): ?self;
+    abstract public static function parse(string $payload): ?static;
 
     public static function encoding(): ?string
     {
@@ -26,6 +26,16 @@ abstract readonly class DataType implements Stringable
     public static function overlay(): ?Logo
     {
         return null;
+    }
+
+    public static function boostErrorCorrection(): bool
+    {
+        return true;
+    }
+
+    public static function ignoreScanLimits(): bool
+    {
+        return false;
     }
 
     public function logo(): ?Logo
@@ -45,15 +55,20 @@ abstract readonly class DataType implements Stringable
     }
 
     /**
-     * @return array<array-key, string>
+     * @param  non-empty-string  $separator
+     * @return array<array-key, string>|null
      */
-    protected static function parameters(string $query): array
+    protected static function parameters(string $query, bool $form = true, string $separator = '&'): ?array
     {
-        return collect(explode('&', $query))
+        $pairs = collect(explode($separator, $query))
             ->filter(fn (string $pair) => $pair !== '')
             ->map(fn (string $pair) => explode('=', $pair, 2))
-            ->mapWithKeys(fn (array $pair) => [urldecode($pair[0]) => urldecode($pair[1] ?? '')])
-            ->all();
+            ->map(fn (array $pair) => [urldecode($pair[0]), $form ? urldecode($pair[1] ?? '') : rawurldecode($pair[1] ?? '')])
+            ->uniqueStrict(fn (array $pair) => strtolower($pair[0])."\0".$pair[1]);
+
+        return $pairs->uniqueStrict(fn (array $pair) => strtolower($pair[0]))->count() === $pairs->count()
+            ? $pairs->mapWithKeys(fn (array $pair) => [$pair[0] => $pair[1]])->all()
+            : null;
     }
 
     protected static function uri(string $value): string

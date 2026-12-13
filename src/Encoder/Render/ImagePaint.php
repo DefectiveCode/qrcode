@@ -22,19 +22,21 @@ readonly class ImagePaint implements Paint
 
     public string $png;
 
+    protected Tone $tone;
+
     public function __construct(
         string $image,
         public ImageStyle $style = ImageStyle::Texture,
         public Fit $fit = Fit::Cover,
         public float $contrast = 4.5,
         public bool $tint = false,
-        public Tone $tone = Tone::Dark,
         public float $scale = 1.0,
         public float $x = 0.5,
         public float $y = 0.5,
     ) {
         self::guard($contrast, $scale, $x, $y);
 
+        $this->tone = Tone::Dark;
         $this->png = Bitmap::png(self::placed(self::fitted(Bitmap::decode(Images::png($image, Images::LIMIT)), $fit, max(1, (int) round($scale * self::SIZE))), $x, $y));
     }
 
@@ -45,7 +47,7 @@ readonly class ImagePaint implements Paint
 
     public static function fromBytes(string $bytes, ImageStyle $style = ImageStyle::Texture, Fit $fit = Fit::Cover, float $contrast = 4.5, bool $tint = false, float $scale = 1.0, float $x = 0.5, float $y = 0.5): self
     {
-        return new self($bytes, $style, $fit, $contrast, $tint, scale: $scale, x: $x, y: $y);
+        return new self($bytes, $style, $fit, $contrast, $tint, $scale, $x, $y);
     }
 
     /**
@@ -63,13 +65,18 @@ readonly class ImagePaint implements Paint
     {
         self::guard($data['contrast'], $data['scale'], $data['x'], $data['y']);
 
-        $texture = Bitmap::decode($data['png']);
+        $header = @getimagesizefromstring($data['png']) ?: throw InvalidImage::unreadable();
 
-        if (imagesx($texture) !== self::SIZE || imagesy($texture) !== self::SIZE) {
+        if ([$header[0], $header[1], $header[2]] !== [self::SIZE, self::SIZE, IMAGETYPE_PNG]) {
             throw InvalidImage::unreadable();
         }
 
-        ['png' => $this->png, 'style' => $this->style, 'fit' => $this->fit, 'contrast' => $this->contrast, 'tint' => $this->tint, 'tone' => $this->tone, 'scale' => $this->scale, 'x' => $this->x, 'y' => $this->y] = $data;
+        $texture = Bitmap::decode($data['png']);
+        imagepalettetotruecolor($texture);
+
+        $this->png = Bitmap::png($texture);
+
+        ['style' => $this->style, 'fit' => $this->fit, 'contrast' => $this->contrast, 'tint' => $this->tint, 'tone' => $this->tone, 'scale' => $this->scale, 'x' => $this->x, 'y' => $this->y] = $data;
     }
 
     /**
@@ -120,8 +127,8 @@ readonly class ImagePaint implements Paint
         $width = imagesx($image);
         $height = imagesy($image);
         $side = min($width, $height);
-        $containedWidth = (int) round($width * $size / max($width, $height));
-        $containedHeight = (int) round($height * $size / max($width, $height));
+        $containedWidth = max(1, (int) round($width * $size / max($width, $height)));
+        $containedHeight = max(1, (int) round($height * $size / max($width, $height)));
         $fitted = Bitmap::canvas($size);
 
         [$x, $y, $fittedWidth, $fittedHeight, $sourceX, $sourceY, $sourceWidth, $sourceHeight] = match ($fit) {
@@ -193,13 +200,22 @@ readonly class ImagePaint implements Paint
     protected function bounds(Color $background): array
     {
         $color = [$background->red, $background->green, $background->blue];
+        $tinted = $this->tint || $this->style === ImageStyle::Halftone;
 
-        [$floor, $luma] = $this->tint || $this->style === ImageStyle::Halftone
+        if ($tinted && Color::ratio(self::FLOOR, 0.0) < $this->contrast) {
+            throw InsufficientContrast::tinted($this->contrast, Color::ratio(self::FLOOR, 0.0));
+        }
+
+        [$floor, $luma] = $tinted
             ? [min(Color::luminance(...$color), self::FLOOR), min($this->luma($color), $this->gamma(self::FLOOR))]
             : [Color::luminance(...$color), $this->luma($color)];
 
         if (Color::ratio($floor, 0.0) < $this->contrast) {
             throw InsufficientContrast::for(Color::black(), $background, $this->contrast);
+        }
+
+        if ($luma < self::GAP) {
+            throw InsufficientContrast::luma($background, self::GAP);
         }
 
         return [($floor + 0.05) / $this->contrast - 0.05, $luma];
@@ -231,7 +247,7 @@ readonly class ImagePaint implements Paint
      */
     protected function lightTexel(array $texel): int
     {
-        [$red, $green, $blue] = $this->up([$texel[0], $texel[1], $texel[2]], self::FLOOR);
+        [$red, $green, $blue] = $this->brighten($this->up([$texel[0], $texel[1], $texel[2]], self::FLOOR), $this->gamma(self::FLOOR));
 
         return ($texel[3] << 24) | ($red << 16) | ($green << 8) | $blue;
     }
@@ -266,6 +282,21 @@ readonly class ImagePaint implements Paint
         $lift = ($floor - $luminance) / (1 - $luminance);
 
         return array_map(fn (int $channel) => (int) ceil($this->gamma(Color::linear($channel) + $lift * (1 - Color::linear($channel)))), $color);
+    }
+
+    /**
+     * @param  list<int>  $color
+     * @return list<int>
+     */
+    protected function brighten(array $color, float $luma): array
+    {
+        $own = $this->luma($color);
+
+        if ($own >= $luma) {
+            return $color;
+        }
+
+        return array_map(fn (int $channel) => (int) ceil($channel + ($luma - $own) / (255 - $own) * (255 - $channel)), $color);
     }
 
     /**

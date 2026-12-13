@@ -34,9 +34,9 @@ readonly class Note extends DataType
         return $this->with('author', $author);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        return preg_match('/^NOTE:(.+)$/s', $payload, $matches) === 1 && static::violation($matches[1]) === null ? new self($matches[1]) : null;
+        return preg_match('/^NOTE:(.+)$/s', $payload, $matches) === 1 && static::violation($matches[1]) === null ? new static($matches[1]) : null;
     }
 
     public function __toString(): string

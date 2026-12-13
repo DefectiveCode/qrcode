@@ -1,7 +1,9 @@
 use std::io::Cursor;
 
-use image::{DynamicImage, GrayImage, ImageDecoder, ImageError, ImageReader};
+use image::{DynamicImage, GrayImage, ImageDecoder, ImageError, ImageReader, Limits, Luma};
 use zxingcpp::{Barcode, BarcodeFormat, ImageFormat, ImageView, TextMode};
+
+const SCANS: usize = 100;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -101,15 +103,35 @@ fn reader(image: &[u8]) -> Result<ImageReader<Cursor<&[u8]>>, Failure> {
         .map_err(|_| Failure::InvalidImage)
 }
 
+fn scans(image: &[u8]) -> usize {
+    match image.starts_with(b"\xFF\xD8") {
+        true => image.windows(2).filter(|pair| pair == b"\xFF\xDA").count(),
+        false => 0,
+    }
+}
+
 fn luma(image: &[u8], limit: u32) -> Result<GrayImage, Failure> {
-    let decoder = reader(image)?.into_decoder()?;
+    if scans(image) > SCANS {
+        return Err(Failure::InvalidImage);
+    }
+
+    let square = u64::from(limit).pow(2);
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(square * 9 / 2);
+
+    let mut reader = reader(image)?;
+    reader.limits(limits);
+
+    let decoder = reader.into_decoder()?;
     let (width, height) = decoder.dimensions();
 
     if width > limit || height > limit {
         return Err(Failure::TooLarge(width, height));
     }
 
-    if decoder.total_bytes() > u64::from(limit).pow(2) * 9 / 2 {
+    if u64::from(width) * u64::from(height) > square * 3 / 4
+        || decoder.total_bytes() > square * 9 / 2
+    {
         return Err(Failure::InvalidImage);
     }
 
@@ -121,7 +143,7 @@ fn luma(image: &[u8], limit: u32) -> Result<GrayImage, Failure> {
         |x, y| {
             let [luma, alpha] = pixels.get_pixel(x, y).0.map(u32::from);
 
-            image::Luma([((luma * alpha + 255 * (255 - alpha)) / 255) as u8])
+            Luma([((luma * alpha + 255 * (255 - alpha)) / 255) as u8])
         },
     ))
 }
@@ -136,7 +158,7 @@ fn read(luma: &GrayImage, max: usize) -> Result<Vec<Barcode>, Failure> {
         .try_invert(true)
         .try_rotate(true)
         .text_mode(TextMode::Plain)
-        .max_number_of_symbols(i32::try_from(max).unwrap_or(i32::MAX))
+        .max_number_of_symbols(max as i32)
         .from(view)
         .map_err(|_| Failure::InvalidImage)
 }
@@ -231,9 +253,10 @@ fn write_into(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::mem::{offset_of, size_of};
 
-    use image::{DynamicImage, Rgba, RgbaImage};
+    use image::{DynamicImage, ImageFormat as FileFormat, Rgba, RgbaImage, load_from_memory};
     use qrcodegen::{Mask, QrCode, QrCodeEcc, QrSegment, Version};
 
     use super::*;
@@ -274,7 +297,7 @@ mod tests {
         let mut bytes = Vec::new();
 
         DynamicImage::ImageRgba8(image)
-            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .write_to(&mut Cursor::new(&mut bytes), FileFormat::Png)
             .unwrap();
 
         bytes
@@ -298,8 +321,8 @@ mod tests {
 
     #[test]
     fn it_reads_a_vendored_sample_with_its_expected_text() {
-        let image = std::fs::read(format!("{SAMPLES}qrcode-1/1.webp")).unwrap();
-        let expected = std::fs::read(format!("{SAMPLES}qrcode-1/1.txt")).unwrap();
+        let image = fs::read(format!("{SAMPLES}qrcode-1/1.webp")).unwrap();
+        let expected = fs::read(format!("{SAMPLES}qrcode-1/1.txt")).unwrap();
         let (result, symbols, payload) = decoded(&image, 1, 16 * 1024);
         let text = &symbols[0];
 
@@ -366,7 +389,7 @@ mod tests {
         let mut header = Vec::new();
 
         DynamicImage::ImageLuma8(GrayImage::new(8193, 2))
-            .write_to(&mut Cursor::new(&mut header), image::ImageFormat::Png)
+            .write_to(&mut Cursor::new(&mut header), FileFormat::Png)
             .unwrap();
         header.truncate(header.len() - 20);
 
@@ -391,10 +414,10 @@ mod tests {
         let eight = png(&[symbol("HELLO", QrCodeEcc::Low, 1, 0)], Rgba([255; 4]));
         let mut sixteen = Vec::new();
 
-        image::load_from_memory(&eight)
+        load_from_memory(&eight)
             .unwrap()
             .to_rgba16()
-            .write_to(&mut Cursor::new(&mut sixteen), image::ImageFormat::Png)
+            .write_to(&mut Cursor::new(&mut sixteen), FileFormat::Png)
             .unwrap();
 
         let limited = |image: &[u8], limit| {
@@ -406,9 +429,77 @@ mod tests {
             )
         };
 
-        assert_eq!(limited(&eight, 100).count, 1);
-        assert_eq!(limited(&sixteen, 100).status, 1);
+        assert_eq!(limited(&eight, 101).count, 1);
+        assert_eq!(limited(&sixteen, 101).status, 1);
         assert_eq!(limited(&sixteen, 8192).count, 1);
+    }
+
+    #[test]
+    fn it_refuses_more_pixels_than_three_quarters_of_the_limit_squared() {
+        let image = png(&[symbol("HELLO", QrCodeEcc::Low, 1, 0)], Rgba([255; 4]));
+        let limited = |limit| {
+            decode(
+                &image,
+                limit,
+                &mut [QrDecodeSymbol::default()],
+                &mut [0; 16 * 1024],
+            )
+        };
+
+        assert_eq!((limited(100).status, limited(101).count), (1, 1));
+    }
+
+    #[test]
+    fn it_refuses_a_jpeg_with_more_than_a_hundred_scans() {
+        let jpeg = |scans: usize| [b"\xFF\xD8".to_vec(), b"\xFF\xDA".repeat(scans)].concat();
+        let mut encoded = Vec::new();
+
+        load_from_memory(&png(
+            &[symbol("HELLO", QrCodeEcc::Low, 1, 0)],
+            Rgba([255; 4]),
+        ))
+        .unwrap()
+        .to_rgb8()
+        .write_to(&mut Cursor::new(&mut encoded), FileFormat::Jpeg)
+        .unwrap();
+
+        let padded = |markers: usize| [encoded.clone(), b"\xFF\xDA".repeat(markers)].concat();
+
+        assert_eq!((scans(&jpeg(101)), scans(b"GIF89a\xFF\xDA")), (101, 0));
+        assert_eq!(status(&padded(99)).count, 1);
+        assert_eq!(status(&padded(100)).status, 1);
+    }
+
+    #[test]
+    fn it_hands_an_unsupported_feature_of_a_known_format_to_the_php_loaders() {
+        let mut encoded = Vec::new();
+
+        DynamicImage::ImageLuma8(GrayImage::new(16, 16))
+            .write_to(&mut Cursor::new(&mut encoded), FileFormat::Jpeg)
+            .unwrap();
+
+        let frame = encoded
+            .windows(2)
+            .position(|pair| pair == b"\xFF\xC0")
+            .unwrap();
+        let framed = |marker: u8| {
+            let mut image = encoded.clone();
+            image[frame + 1] = marker;
+
+            status(&image).status
+        };
+        let unsupported = [0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF];
+
+        assert_eq!(unsupported.map(framed), [1; 10]);
+
+        let mut bitmap = Vec::new();
+
+        DynamicImage::ImageRgba8(RgbaImage::new(2, 2))
+            .write_to(&mut Cursor::new(&mut bitmap), FileFormat::Bmp)
+            .unwrap();
+        bitmap[30] = 4;
+
+        assert_eq!(status(&bitmap).status, 3);
     }
 
     #[test]

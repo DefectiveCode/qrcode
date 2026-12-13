@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Decoder\Php;
 
+use Generator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Decoder\Point;
@@ -104,26 +105,45 @@ class Detector
      */
     protected static function detections(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft): LazyCollection
     {
+        return LazyCollection::make(function () use ($image, $topLeft, $topRight, $bottomLeft) {
+            yield from self::candidates($image, $topLeft, $topRight, $bottomLeft);
+        });
+    }
+
+    /**
+     * @return Generator<int, Detection>
+     */
+    protected static function candidates(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft): Generator
+    {
         $estimate = self::size($topLeft, $topRight, $bottomLeft, self::module($image, $topLeft, $topRight, $bottomLeft));
 
         if ($estimate < 21 || $estimate > 177 || ! (self::timed($image, $topLeft, $topRight, $bottomLeft) || self::sampled(self::probe($image, self::quad($topLeft, $topRight, $bottomLeft, $estimate, null), $estimate)))) {
-            return LazyCollection::empty();
+            return;
         }
 
-        $version = $estimate < 45 ? null : self::version(self::probe($image, self::transform($image, $topLeft, $topRight, $bottomLeft, $estimate), $estimate));
+        $version = $estimate < 45 ? null : self::probe($image, self::transform($image, $topLeft, $topRight, $bottomLeft, $estimate), $estimate)->version();
 
-        return LazyCollection::make($version === null ? self::RETRIES : [0])
-            ->map(fn (int $retry) => ($version === null ? $estimate : $version * 4 + 17) + $retry)
-            ->filter(fn (int $size) => $size >= 21 && $size <= 177)
-            ->map(fn (int $size) => self::detect($image, $topLeft, $topRight, $bottomLeft, $size))
-            ->concat(LazyCollection::make(fn () => yield from $estimate < 25 ? array_filter([self::outlined($image, $topLeft, $topRight, $bottomLeft)]) : []));
+        foreach ($version === null ? self::RETRIES : [0] as $retry) {
+            $size = ($version === null ? $estimate : $version * 4 + 17) + $retry;
+            $detection = $size < 21 || $size > 177 ? null : self::detect($image, $topLeft, $topRight, $bottomLeft, $size);
+
+            if ($detection !== null) {
+                yield $detection;
+            }
+        }
+
+        $outlined = $estimate < 25 ? self::outlined($image, $topLeft, $topRight, $bottomLeft) : null;
+
+        if ($outlined !== null) {
+            yield $outlined;
+        }
     }
 
     protected static function outlined(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft): ?Detection
     {
         $transform = self::outline($image, $topLeft, $topRight, $bottomLeft, 21, ($topLeft->distance($topRight) + $topLeft->distance($bottomLeft)) / 28);
 
-        return $transform === null ? null : new Detection(Sampler::grid($image, $transform, 21), new Corners(...array_map(fn (array $point) => self::point($transform, $image->scale, ...$point), [[0, 0], [21, 0], [21, 21], [0, 21]])), [$topLeft, $topRight, $bottomLeft]);
+        return $transform === null ? null : new Detection(Sampler::grid($image, $transform, 21), self::corners($transform, $image, 21));
     }
 
     protected static function probe(BitImage $image, Perspective $transform, int $size): Grid
@@ -137,12 +157,7 @@ class Detector
             ...collect(range(0, 5))->crossJoin(range($size - 11, $size - 9))->flatMap(fn (array $position) => [$position[0] * $size + $position[1], $position[1] * $size + $position[0]])->all(),
         ]));
 
-        return new Grid($size, implode(array_replace(array_fill(0, $size * $size, "\x00"), array_combine($indices, array_map(fn (int $index) => $image->at(...$transform->map($index % $size + 0.5, intdiv($index, $size) + 0.5)), $indices)))));
-    }
-
-    protected static function version(Grid $grid): ?int
-    {
-        return $grid->version() ?? $grid->transposed()->version();
+        return new Grid($size, implode(array_replace(array_fill(0, $size * $size, "\x00"), array_combine($indices, array_map(fn (int $index) => Sampler::module($image, $transform, $size, $index), $indices)))));
     }
 
     protected static function timed(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft): bool
@@ -175,16 +190,26 @@ class Detector
         return [($to->x - $from->x) / $from->distance($to) * $module, ($to->y - $from->y) / $from->distance($to) * $module];
     }
 
-    protected static function detect(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft, int $size): Detection
+    protected static function detect(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft, int $size): ?Detection
     {
         $transform = self::transform($image, $topLeft, $topRight, $bottomLeft, $size);
+        $probe = self::probe($image, $transform, $size);
+
+        if ($probe->format() === null && $probe->transposed()->format() === null) {
+            return null;
+        }
+
         $module = ($topLeft->distance($topRight) + $topLeft->distance($bottomLeft)) / 2 / ($size - 7);
 
         return new Detection(
             $size < 45 ? Sampler::grid($image, $transform, $size) : self::refined($image, $transform, $size, $module),
-            new Corners(...array_map(fn (array $point) => self::point($transform, $image->scale, ...$point), [[0, 0], [$size, 0], [$size, $size], [0, $size]])),
-            [$topLeft, $topRight, $bottomLeft],
+            self::corners($transform, $image, $size),
         );
+    }
+
+    protected static function corners(Perspective $transform, BitImage $image, int $size): Corners
+    {
+        return new Corners(...array_map(fn (array $point) => self::point($transform, $image, ...$point), Perspective::box(0, 0, $size, $size)));
     }
 
     protected static function transform(BitImage $image, Finder $topLeft, Finder $topRight, Finder $bottomLeft, int $size): Perspective
@@ -215,7 +240,7 @@ class Detector
         [$origin, $right, $rightLower, $lower, $lowerRight] = $corners;
         $far = self::intersection($right, $rightLower, $lower, $lowerRight);
 
-        return $far === null ? null : Perspective::quad([[0.0, 0.0], [(float) $size, 0.0], [(float) $size, (float) $size], [0.0, (float) $size]], [$origin, $right, $far, $lower]);
+        return $far === null ? null : Perspective::quad(Perspective::box(0, 0, $size, $size), [$origin, $right, $far, $lower]);
     }
 
     /**
@@ -230,7 +255,7 @@ class Detector
         /** @var array{float, float}|null */
         return collect(range(-10, 10))
             ->map(fn (int $step) => [cos($angle + deg2rad($step * 1.5)), sin($angle + deg2rad($step * 1.5))])
-            ->map(fn (array $ray) => [$ray, preg_match('/\A\x01+\x00+\x01+/', implode(array_map(fn (int $distance) => $image->at($finder->x + $distance * $ray[0], $finder->y + $distance * $ray[1]), range(0, $reach))), $run) === 1 ? strlen($run[0]) : 0])
+            ->map(fn (array $ray) => [$ray, preg_match('/\A\x01+\x00+\x01+/', $image->ray($finder->x, $finder->y, $ray[0], $ray[1], 0, $reach), $run) === 1 ? strlen($run[0]) : 0])
             ->filter(fn (array $ray) => $ray[1] > 0 && $ray[1] < $reach)
             ->sortByDesc(fn (array $ray) => $ray[1])
             ->map(fn (array $ray) => [$finder->x + $ray[0][0] * $ray[1], $finder->y + $ray[0][1] * $ray[1]])
@@ -279,12 +304,12 @@ class Detector
         $finders = [[$centres[0], $centres[0]], [$centres[$last], $centres[0]], [$centres[0], $centres[$last]]];
         $anchors = array_map(fn (float $y) => array_map(fn (float $x) => in_array([$x, $y], $finders, true) ? $transform->map($x, $y) : self::anchor($image, $transform, $x, $y, $module), $centres), $centres);
         $cells = array_map(fn (int $row) => array_map(fn (int $column) => Perspective::quad(
-            [[$centres[$column], $centres[$row]], [$centres[$column + 1], $centres[$row]], [$centres[$column + 1], $centres[$row + 1]], [$centres[$column], $centres[$row + 1]]],
+            Perspective::box($centres[$column], $centres[$row], $centres[$column + 1], $centres[$row + 1]),
             [$anchors[$row][$column], $anchors[$row][$column + 1], $anchors[$row + 1][$column + 1], $anchors[$row + 1][$column]],
         ), range(0, $last - 1)), range(0, $last - 1));
         $cell = array_map(fn (int $position) => max(0, min($last - 1, count(array_filter($centres, fn (float $centre) => $centre <= $position + 0.5)) - 1)), range(0, $size - 1));
 
-        return new Grid($size, implode(array_map(fn (int $index) => $image->at(...$cells[$cell[intdiv($index, $size)]][$cell[$index % $size]]->map($index % $size + 0.5, intdiv($index, $size) + 0.5)), range(0, $size * $size - 1))));
+        return new Grid($size, implode(array_map(fn (int $index) => Sampler::module($image, $cells[$cell[intdiv($index, $size)]][$cell[$index % $size]], $size, $index), range(0, $size * $size - 1))));
     }
 
     /**
@@ -320,7 +345,7 @@ class Detector
     {
         $reach = (int) ceil(5 * $from->module);
         $length = $from->distance($to);
-        $line = implode(array_map(fn (int $step) => $image->at($from->x + $step * ($to->x - $from->x) / $length, $from->y + $step * ($to->y - $from->y) / $length), range(-$reach, $reach)));
+        $line = $image->ray($from->x, $from->y, ($to->x - $from->x) / $length, ($to->y - $from->y) / $length, -$reach, $reach);
         $ahead = preg_match('/\A\x01+\x00+\x01+/', substr($line, $reach), $forward);
         $back = preg_match('/\A\x01+\x00+\x01+/', strrev(substr($line, 0, $reach + 1)), $backward);
 
@@ -339,10 +364,10 @@ class Detector
         };
     }
 
-    protected static function point(Perspective $transform, float $scale, int $x, int $y): Point
+    protected static function point(Perspective $transform, BitImage $image, float $x, float $y): Point
     {
         [$mappedX, $mappedY] = $transform->map($x, $y);
 
-        return new Point((int) round($mappedX * $scale), (int) round($mappedY * $scale));
+        return new Point((int) round($mappedX * $image->scale), (int) round($mappedY * $image->scaleY));
     }
 }

@@ -13,8 +13,6 @@ class GdEngine extends Engine
 
     protected const int JPEG_BYTES = 5;
 
-    protected const int CANVAS_BYTES = 4;
-
     public function available(): bool
     {
         return extension_loaded('gd');
@@ -30,6 +28,18 @@ class GdEngine extends Engine
     public function png(string $bytes, int $limit): string
     {
         return parent::png($bytes, min($limit, Images::LIMIT));
+    }
+
+    public function bitmap(string $bytes, int $limit): GdImage
+    {
+        $this->checked($bytes, $limit);
+
+        return $this->image($bytes);
+    }
+
+    protected function heap(string $bytes, array $size): int
+    {
+        return $size[0] * $size[1] * ($this->format($bytes) === RasterFormat::Jpeg ? self::JPEG_BYTES : self::SOURCE_BYTES);
     }
 
     protected function size(string $bytes): array
@@ -58,14 +68,6 @@ class GdEngine extends Engine
     protected function shrink(string $bytes, array $size, int $longSide): Luma
     {
         [$width, $height] = $this->fitted($size, $longSide);
-        $needed = $size[0] * $size[1] * ($this->format($bytes) === RasterFormat::Jpeg ? self::JPEG_BYTES : self::SOURCE_BYTES) + $width * $height * self::CANVAS_BYTES;
-        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
-        $free = $limit < 0 ? PHP_INT_MAX : $limit - memory_get_usage(true);
-
-        if ($needed > $free) {
-            throw InvalidImage::memory($size[0], $size[1], $needed, $free);
-        }
-
         $image = imagecreatetruecolor($width, $height);
         imagefill($image, 0, 0, 0xFFFFFF);
         imagecopyresampled($image, $this->image($bytes), 0, 0, 0, 0, $width, $height, $size[0], $size[1]);
@@ -75,7 +77,7 @@ class GdEngine extends Engine
         $stride = (3 * $width + 3) & ~3;
         $rows = str_split(substr(Bitmap::bmp($image), 54), $stride);
 
-        return new Luma($width, $height, implode(array_reverse(array_map(fn (string $row) => (string) preg_replace('/(.)../s', '$1', substr($row, 0, 3 * $width)), $rows))), $size[0] / $width);
+        return new Luma($width, $height, implode(array_reverse(array_map(fn (string $row) => (string) preg_replace('/(.)../s', '$1', substr($row, 0, 3 * $width)), $rows))), $size[0] / $width, $size[1] / $height);
     }
 
     protected function image(string $bytes): GdImage

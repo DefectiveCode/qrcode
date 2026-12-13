@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Encoder\Render;
 
 use Closure;
+use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 
 readonly class Path
@@ -40,8 +41,24 @@ readonly class Path
     public function shapes(): LazyCollection
     {
         return $this->subpaths()
-            ->chunkWhile(fn (Path $subpath) => $subpath->area() <= 0)
+            ->chunkWhile(fn (Path $subpath) => $subpath->continues())
             ->map(fn (LazyCollection $shape) => new self($shape->flatMap(fn (Path $subpath) => $subpath->operations)->values()->all()));
+    }
+
+    /**
+     * @param  Closure(Path): array-key  $piece
+     */
+    public function grouped(Closure $piece): self
+    {
+        return new self($this->subpaths()
+            ->collect()
+            ->groupBy($piece)
+            ->flatMap(fn (Collection $subpaths) => $subpaths
+                ->flatMap(fn (Path $subpath) => $subpath->operations)
+                ->values()
+                ->map(fn (Operation $operation, int $index) => $index > 0 && $operation instanceof Move ? new Move($operation->x, $operation->y, true) : $operation))
+            ->values()
+            ->all());
     }
 
     /**
@@ -62,7 +79,7 @@ readonly class Path
      */
     public function bounds(): array
     {
-        return collect($this->operations)->reduce(fn (array $bounds, Operation $operation) => $this->extend($bounds, $operation), [INF, INF, -INF, -INF]);
+        return collect($this->operations)->reduce(fn (array $carry, Operation $operation) => $this->extend($carry[0], $carry[1], $operation), [[INF, INF, -INF, -INF], [0.0, 0.0]])[0];
     }
 
     /**
@@ -138,9 +155,9 @@ readonly class Path
             : $this->move($x, $y)->line($x, $y + $height)->line($x + $width, $y + $height)->line($x + $width, $y)->close();
     }
 
-    public function circle(float $centreX, float $centreY, float $radius, bool $clockwise = true): self
+    public function circle(float $centreX, float $centreY, float $radius, bool $clockwise = true, float $ratio = self::KAPPA): self
     {
-        $handle = $radius * self::KAPPA;
+        $handle = $radius * $ratio;
         $direction = $clockwise ? 1 : -1;
 
         return new self([
@@ -203,6 +220,17 @@ readonly class Path
     }
 
     /**
+     * @param  non-empty-list<float>  $radii
+     */
+    public function regular(float $centreX, float $centreY, array $radii): self
+    {
+        return $this->polygon(array_map(fn (int $point, float $radius) => [
+            $centreX + sin(2 * M_PI * $point / count($radii)) * $radius,
+            $centreY - cos(2 * M_PI * $point / count($radii)) * $radius,
+        ], array_keys($radii), $radii));
+    }
+
+    /**
      * @param  array{float, float, float}  $previous
      * @param  array{float, float, float}  $corner
      * @param  array{float, float, float}  $next
@@ -221,17 +249,52 @@ readonly class Path
         ];
     }
 
+    protected function continues(): bool
+    {
+        $start = $this->operations[0] ?? null;
+
+        return ($start instanceof Move && $start->joins) || $this->area() <= 0;
+    }
+
     /**
      * @param  array{float, float, float, float}  $bounds
-     * @return array{float, float, float, float}
+     * @param  array{float, float}  $from
+     * @return array{array{float, float, float, float}, array{float, float}}
      */
-    protected function extend(array $bounds, Operation $operation): array
+    protected function extend(array $bounds, array $from, Operation $operation): array
     {
-        return match (true) {
-            $operation instanceof Move, $operation instanceof Line => [min($bounds[0], $operation->x), min($bounds[1], $operation->y), max($bounds[2], $operation->x), max($bounds[3], $operation->y)],
-            $operation instanceof Curve => [min($bounds[0], $operation->x1, $operation->x2, $operation->x), min($bounds[1], $operation->y1, $operation->y2, $operation->y), max($bounds[2], $operation->x1, $operation->x2, $operation->x), max($bounds[3], $operation->y1, $operation->y2, $operation->y)],
-            default => $bounds,
+        [$xs, $ys] = match (true) {
+            $operation instanceof Move, $operation instanceof Line => [[$operation->x], [$operation->y]],
+            $operation instanceof Curve => [$this->extremes($from[0], $operation->x1, $operation->x2, $operation->x), $this->extremes($from[1], $operation->y1, $operation->y2, $operation->y)],
+            default => [[], []],
         };
+
+        if ($xs === []) {
+            return [$bounds, $from];
+        }
+
+        return [[min($bounds[0], ...$xs), min($bounds[1], ...$ys), max($bounds[2], ...$xs), max($bounds[3], ...$ys)], [$xs[0], $ys[0]]];
+    }
+
+    /**
+     * @return non-empty-list<float>
+     */
+    protected function extremes(float $start, float $first, float $second, float $end): array
+    {
+        $quadratic = -$start + 3 * $first - 3 * $second + $end;
+        $linear = 2 * ($start - 2 * $first + $second);
+        $constant = $first - $start;
+        $discriminant = $linear ** 2 - 4 * $quadratic * $constant;
+        $turns = match (true) {
+            abs($quadratic) < 1e-9 => abs($linear) < 1e-9 ? [] : [-$constant / $linear],
+            $discriminant < 0 => [],
+            default => [(-$linear + sqrt($discriminant)) / (2 * $quadratic), (-$linear - sqrt($discriminant)) / (2 * $quadratic)],
+        };
+
+        return [$end, ...array_values(array_map(
+            fn (float $t) => (1 - $t) ** 3 * $start + 3 * (1 - $t) ** 2 * $t * $first + 3 * (1 - $t) * $t ** 2 * $second + $t ** 3 * $end,
+            array_filter($turns, fn (float $t) => $t > 0 && $t < 1),
+        ))];
     }
 
     /**

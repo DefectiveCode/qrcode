@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
+use DateTimeZone;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 
 readonly class Address
 {
     public const array LIMITS = ['name' => 70, 'street' => 70, 'building' => 16, 'postalCode' => 16, 'town' => 35];
+
+    public const array ZONELESS_COUNTRIES = ['BV', 'HM', 'XK'];
 
     public const string CHARACTERS = '/^[\x{20}-\x{7E}\x{A0}-\x{17F}\x{218}-\x{21B}\x{20AC}]*$/uD';
 
@@ -32,6 +35,11 @@ readonly class Address
         return $type === 'S' && static::violation(...$arguments) === null ? new self(...$arguments) : null;
     }
 
+    public static function registered(string $country): bool
+    {
+        return preg_match('/^[A-Z]{2}$/D', $country) === 1 && (in_array($country, self::ZONELESS_COUNTRIES, true) || DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $country) !== []);
+    }
+
     /**
      * @return list<string>
      */
@@ -49,7 +57,7 @@ readonly class Address
         return match (true) {
             $long !== false => InvalidPayload::field($long, self::LIMITS[$long]),
             $foreign !== false => InvalidPayload::characters($foreign),
-            preg_match('/^[A-Z]{2}$/D', $country) !== 1 => InvalidPayload::country($country),
+            ! static::registered($country) => InvalidPayload::country($country),
             default => null,
         };
     }

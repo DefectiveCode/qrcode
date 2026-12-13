@@ -11,8 +11,10 @@ use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
+use DefectiveCode\QrCode\Encoder\Render\Space;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
@@ -20,6 +22,7 @@ use DefectiveCode\QrCode\Encoder\Render\Canvas;
 use DefectiveCode\QrCode\Encoder\Render\Format;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
+use DefectiveCode\QrCode\Encoder\Render\Composer;
 use DefectiveCode\QrCode\Encoder\Render\Gradient;
 use DefectiveCode\QrCode\Tests\Fixtures\Gradients;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
@@ -37,6 +40,7 @@ use DefectiveCode\QrCode\Encoder\Render\Formats\WebP;
 use DefectiveCode\QrCode\Encoder\Render\ImageRenderer;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
+use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\ImagickBackend;
 use DefectiveCode\QrCode\Encoder\Render\Formats\TiffCompression;
@@ -143,6 +147,24 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
+    public function testItClipsShapeGradientsBeforeCompositingOverlappingBounds(): void
+    {
+        $path = (new Path)
+            ->rectangle(0, 0, 1, 1)
+            ->polygon([[2, 0], [3, 0], [3, 3], [0, 3], [0, 2], [2, 2]])
+            ->rectangle(0.25, 2.25, 0.5, 0.5, clockwise: false);
+        $paint = new LinearGradient([new Stop(0, Color::hex('#181818')), new Stop(1, Color::hex('#b4b4b47f'))], 90, Space::Shape);
+        $canvas = new Canvas(300, 3, Color::hex('#00000000'), [new Layer($path, $paint)]);
+        $image = Raster::image((new ImagickBackend)->draw($canvas, new Png));
+        $pixel = fn (int $x, int $y) => imagecolorsforindex($image, (int) imagecolorat($image, $x, $y));
+
+        $this->assertEqualsWithDelta(['red' => 103, 'green' => 103, 'blue' => 103, 'alpha' => 32], $pixel(50, 50), 2);
+        $this->assertEqualsWithDelta(['red' => 50, 'green' => 50, 'blue' => 50, 'alpha' => 11], $pixel(250, 50), 2);
+        $this->assertSame(127, $pixel(150, 150)['alpha']);
+        $this->assertSame(127, $pixel(50, 250)['alpha']);
+    }
+
+    #[Group('imagick')]
     #[DataProviderExternal(GdBackendTest::class, 'images')]
     public function testItPaintsEachImageStyleWithTheMatrixAtItsModuleCentres(ImageStyle $style, bool $tint): void
     {
@@ -170,7 +192,7 @@ class ImagickBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 2));
 
         if (! (new ImagickBackend)->supports($format)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("Imagick can't write {$format->name()} here.");
         }
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new ImagickBackend, $matrix, new Style, $format));
@@ -205,16 +227,28 @@ class ImagickBackendTest extends TestCase
     }
 
     #[Group('imagick')]
+    public function testItRefusesToDrawOnImageMagick6(): void
+    {
+        $backend = new class extends ImagickBackend
+        {
+            protected static function version(): int
+            {
+                return 0x69C;
+            }
+        };
+
+        $this->assertFalse($backend::current());
+        $this->expectExceptionObject(UnsupportedFormat::imageMagick6());
+
+        $backend->draw(Raster::circle(), new Png);
+    }
+
+    #[Group('imagick')]
     public function testItWritesLossyWebPWhenGivenAQuality(): void
     {
         $low = (new ImagickBackend)->draw(Raster::circle(), new WebP(20));
 
         $this->assertStringNotContainsString('VP8L', $low);
-
-        if (Imagick::getVersion()['versionNumber'] < 0x700) {
-            return;
-        }
-
         $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new WebP(95))), strlen($low));
     }
 
@@ -222,7 +256,7 @@ class ImagickBackendTest extends TestCase
     public function testItShrinksAvifAtLowerQuality(): void
     {
         if (! (new ImagickBackend)->supports(new Avif)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("Imagick can't write avif here.");
         }
 
         $this->assertLessThan(strlen((new ImagickBackend)->draw(Raster::circle(), new Avif(95))), strlen((new ImagickBackend)->draw(Raster::circle(), new Avif(20))));
@@ -234,12 +268,61 @@ class ImagickBackendTest extends TestCase
         $matrix = (new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 2));
 
         if (! (new ImagickBackend)->supports(new Avif)) {
-            $this->expectException(UnsupportedFormat::class);
+            $this->markTestSkipped("Imagick can't write avif here.");
         }
 
         $image = Raster::image((new ImageRenderer(new ImagickBackend, new Avif))->render($matrix, new Style(fill: new Fill(background: Color::hex('#ffffff00')))));
 
         $this->assertSame(127, imagecolorat($image, 0, 0) >> 24 & 0x7F);
+    }
+
+    #[Group('imagick')]
+    #[DataProvider('tiffCompressions')]
+    public function testItWritesTheTiffCompression(TiffCompression $compression, int $expected): void
+    {
+        $image = new Imagick;
+        $image->readImageBlob((new ImagickBackend)->draw(Raster::circle(), new Tiff($compression)));
+
+        $this->assertSame($expected, $image->getImageCompression());
+    }
+
+    /**
+     * @return array<string, array{TiffCompression, int}>
+     */
+    public static function tiffCompressions(): array
+    {
+        return ['deflate' => [TiffCompression::Deflate, Imagick::COMPRESSION_ZIP], 'lzw' => [TiffCompression::Lzw, Imagick::COMPRESSION_LZW], 'none' => [TiffCompression::None, Imagick::COMPRESSION_NO]];
+    }
+
+    #[Group('imagick')]
+    public function testItPassesTheAvifEffortAsItsSpeed(): void
+    {
+        $backend = new class extends ImagickBackend
+        {
+            /**
+             * @return array<string, string>
+             */
+            public function speed(Format $format): array
+            {
+                return $this->defines($format);
+            }
+        };
+
+        $this->assertSame(['heic:speed' => '7'], $backend->speed(new Avif(effort: 2)));
+    }
+
+    #[Group('imagick')]
+    public function testItDithersAGifOnlyWhenAsked(): void
+    {
+        $canvas = (new Composer)->compose((new PhpEncoder)->encode('DEFECTIVECODE', new EncodeOptions(version: 7)), new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo')))));
+
+        $this->assertNotSame((new ImagickBackend)->draw($canvas, new Gif), (new ImagickBackend)->draw($canvas, new Gif(dither: true)));
+    }
+
+    #[Group('imagick')]
+    public function testItWritesNoDateChunksIntoAPng(): void
+    {
+        $this->assertStringNotContainsString('date:', (new ImagickBackend)->draw(Raster::circle(), new Png));
     }
 
     #[Group('imagick')]

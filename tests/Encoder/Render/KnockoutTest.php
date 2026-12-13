@@ -34,6 +34,7 @@ class KnockoutTest extends TestCase
             'v1, scale 0.1, no padding' => [1, Logo::fromBytes(Raster::picture('logo'), 0.1, 0), new Knockout(9, 9, 11, 11)],
             'v3, scale 0.2, padding 1' => [3, Logo::fromBytes(Raster::picture('logo')), new Knockout(10, 10, 18, 18)],
             'a 2:1 logo at v10, scale 0.4' => [10, self::svg(200, 100, 0.4), new Knockout(16, 21, 40, 35)],
+            'v2, a width of 7.000000000000001 modules' => [2, Logo::fromBytes(Raster::picture('logo'), 0.28, 0), new Knockout(9, 9, 15, 15)],
         ];
     }
 
@@ -56,6 +57,14 @@ class KnockoutTest extends TestCase
             'a 5:1 logo across the timing column' => [self::svg(500, 100, 0.6, 0), ModuleType::Timing],
             'a full-size logo past the symbol edge' => [Logo::fromBytes(Raster::picture('logo'), 1.0), ModuleType::Finder],
         ];
+    }
+
+    public function testItRejectsAScaleTooSmallToDraw(): void
+    {
+        $this->expectException(InvalidLogo::class);
+        $this->expectExceptionMessage('The logo must be at least 0.01 modules on each side');
+
+        Knockout::for($this->matrix(5), Logo::fromBytes(Raster::picture('logo'), 1e-20));
     }
 
     public function testItClearsTheAlignmentPatternInsideTheKnockOut(): void

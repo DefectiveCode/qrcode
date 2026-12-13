@@ -17,11 +17,6 @@ class HexagonModule implements ModuleShape
 
     public function path(ModuleGrid $grid): Path
     {
-        return new Path($grid->darkModules()->flatMap(fn (Module $module) => $this->hexagon($module->x + 0.5, $module->y + 0.5, $this->size / 2)->operations())->all());
-    }
-
-    protected function hexagon(float $x, float $y, float $reach): Path
-    {
-        return (new Path)->polygon(array_map(fn (int $point) => [$x + sin(M_PI * $point / 3) * $reach, $y - cos(M_PI * $point / 3) * $reach], range(0, 5)));
+        return $grid->cells(fn (Module $module) => (new Path)->regular($module->x + 0.5, $module->y + 0.5, array_fill(0, 6, $this->size / 2)));
     }
 }

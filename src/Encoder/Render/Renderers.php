@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render;
 
+use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Shared\Image\Vips;
 use DefectiveCode\QrCode\Exceptions\UnknownFormat;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Bmp;
@@ -29,23 +30,33 @@ class Renderers
     protected static array $renderers = [];
 
     /** @var array<string, Backend> */
-    protected static array $backends = [];
+    protected static array $pins = [];
+
+    /** @var array<string, Backend|null> */
+    protected static array $selected = [];
 
     public static function register(string $format, Renderer $renderer): void
     {
-        self::$renderers[$format] = $renderer;
+        self::$renderers[static::canonical($format)] = $renderer;
     }
 
     public static function for(string|Format $format): Renderer
     {
-        return is_string($format)
-            ? self::$renderers[$format] ?? static::renderer(static::format($format))
-            : static::renderer($format);
+        $registered = self::$renderers[static::canonical(is_string($format) ? $format : $format->name())] ?? null;
+
+        return $registered ?? static::renderer(is_string($format) ? static::format($format) : $format);
     }
 
-    public static function engine(string $format, Backend $backend): void
+    public static function engine(string|Format $format, Backend $backend): void
     {
-        self::$backends[static::format($format)->name()] = $backend;
+        self::$pins[is_string($format) ? static::format($format)->name() : $format->name()] = $backend;
+    }
+
+    public static function flush(): void
+    {
+        self::$renderers = [];
+        self::$pins = [];
+        self::$selected = [];
     }
 
     /**
@@ -62,26 +73,54 @@ class Renderers
 
     protected static function renderer(Format $format): Renderer
     {
-        return new ImageRenderer(self::$backends[$format->name()] ??= static::backend($format), $format);
+        $pinned = self::$pins[$format->name()] ?? null;
+
+        return new ImageRenderer($pinned === null ? static::backend($format) : static::pinned($pinned, $format), $format);
+    }
+
+    protected static function pinned(Backend $backend, Format $format): Backend
+    {
+        return match (true) {
+            $backend instanceof ImagickBackend && extension_loaded('imagick') && ! $backend::current() => throw UnsupportedFormat::imageMagick6(),
+            $backend->supports($format) => $backend,
+            default => throw UnsupportedFormat::on($backend, $format),
+        };
     }
 
     protected static function backend(Format $format): Backend
     {
-        return collect([new SvgBackend, new EpsBackend, ...static::engines()])
-            ->first(fn (Backend $backend) => $backend->supports($format))
-            ?? throw UnsupportedFormat::anywhere($format);
+        $key = serialize($format);
+
+        if (! array_key_exists($key, self::$selected)) {
+            self::$selected[$key] = LazyCollection::make(function () {
+                yield new SvgBackend;
+                yield new EpsBackend;
+                yield from static::engines();
+            })->first(fn (Backend $backend) => $backend->supports($format));
+        }
+
+        return self::$selected[$key] ?? throw UnsupportedFormat::anywhere($format);
+    }
+
+    protected static function canonical(string $format): string
+    {
+        return match ($format) {
+            'jpg' => 'jpeg',
+            'tif' => 'tiff',
+            default => $format,
+        };
     }
 
     protected static function format(string $format): Format
     {
-        return match ($format) {
+        return match (static::canonical($format)) {
             'svg' => new Svg,
             'png' => new Png,
-            'jpeg', 'jpg' => new Jpeg,
+            'jpeg' => new Jpeg,
             'gif' => new Gif,
             'webp' => new WebP,
             'avif' => new Avif,
-            'tiff', 'tif' => new Tiff,
+            'tiff' => new Tiff,
             'bmp' => new Bmp,
             'eps' => new Eps,
             default => throw UnknownFormat::named($format),
@@ -95,7 +134,7 @@ class Renderers
 
     protected static function imagickLoaded(): bool
     {
-        return extension_loaded('imagick');
+        return extension_loaded('imagick') && ImagickBackend::current();
     }
 
     protected static function gdLoaded(): bool

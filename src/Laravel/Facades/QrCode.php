@@ -26,9 +26,11 @@ use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
  * @method static Generator eye(string|EyeShape $style)
  * @method static Generator style(string|ModuleShape $style, float $size = 0.5)
  * @method static Generator encoding(string $encoding)
+ * @method static Generator kanji(bool $enabled = true)
  * @method static Generator errorCorrection(string $errorCorrection)
  * @method static Generator margin(int $margin)
  * @method static Generator version(int $version)
+ * @method static Generator ignoreScanLimits(bool $ignore = true)
  * @method static HtmlString|string|null meCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method static HtmlString|string|null vCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method static HtmlString|string|null calendar(string $summary, DateTimeInterface $start, ?DateTimeInterface $end = null, ?string $location = null, ?string $description = null, ?string $url = null)
@@ -40,7 +42,7 @@ use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
  * @method static HtmlString|string|null email(?string $address = null, int|float|string|null $subject = null, int|float|string|null $body = null)
  * @method static HtmlString|string|null phoneNumber(int|string $number)
  * @method static HtmlString|string|null SMS(int|string|null $phoneNumber = null, int|float|string|null $message = null)
- * @method static HtmlString|string|null geo(int|float|string $latitude, int|float|string $longitude)
+ * @method static HtmlString|string|null geo(int|float|string $latitude, int|float|string $longitude, int|float|string|null $altitude = null, int|float|string|null $uncertainty = null)
  * @method static HtmlString|string|null wiFi(array{ssid?: int|string|null, encryption?: int|string|null, password?: int|string|null, hidden?: bool|int|string|null, eap?: ?string, anonymousIdentity?: int|string|null, identity?: int|string|null, phase2?: ?string, transitionDisable?: int|string|null} $config = [])
  * @method static HtmlString|string|null lightning(string $invoice, ?string $fallback = null)
  * @method static HtmlString|string|null oneTimePassword(string $secret, string $account, ?string $issuer = null, string $algorithm = 'SHA1', int $digits = 6, int $period = 30, ?int $counter = null)
@@ -56,6 +58,6 @@ class QrCode extends Facade
 
     protected static function getFacadeAccessor(): string
     {
-        return Generator::class;
+        return 'qrcode';
     }
 }

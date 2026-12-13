@@ -12,7 +12,6 @@ use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\Upi;
 use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\DataTypes\WiFi;
-use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\DataTypes\Email;
 use DefectiveCode\QrCode\DataTypes\Emvco;
 use DefectiveCode\QrCode\DataTypes\VCard;
@@ -30,7 +29,28 @@ use DefectiveCode\QrCode\DataTypes\OneTimePassword;
 
 class DataTypes
 {
-    public const array TYPES = ['mecard' => MeCard::class, 'vcard' => VCard::class, 'calendar' => Calendar::class, 'epc' => EPC::class, 'swissqrbill' => SwissQrBill::class, 'pix' => Pix::class, 'promptpay' => PromptPay::class, 'emvco' => Emvco::class, 'email' => Email::class, 'phonenumber' => PhoneNumber::class, 'sms' => SMS::class, 'geo' => Geo::class, 'wifi' => WiFi::class, 'lightning' => Lightning::class, 'onetimepassword' => OneTimePassword::class, 'upi' => Upi::class, 'crypto' => Crypto::class, 'ethereumtoken' => EthereumToken::class, 'btc' => BTC::class, 'url' => Url::class];
+    public const array TYPES = [
+        'mecard' => MeCard::class,
+        'vcard' => VCard::class,
+        'calendar' => Calendar::class,
+        'epc' => EPC::class,
+        'swissqrbill' => SwissQrBill::class,
+        'pix' => Pix::class,
+        'promptpay' => PromptPay::class,
+        'emvco' => Emvco::class,
+        'email' => Email::class,
+        'phonenumber' => PhoneNumber::class,
+        'sms' => SMS::class,
+        'geo' => Geo::class,
+        'wifi' => WiFi::class,
+        'lightning' => Lightning::class,
+        'onetimepassword' => OneTimePassword::class,
+        'upi' => Upi::class,
+        'crypto' => Crypto::class,
+        'ethereumtoken' => EthereumToken::class,
+        'btc' => BTC::class,
+        'url' => Url::class,
+    ];
 
     public const array CATCH_ALL = ['btc', 'url'];
 
@@ -58,7 +78,7 @@ class DataTypes
         return match (true) {
             $type::errorCorrection() !== null, ! $config->typeLogos, $override === false => null,
             $override instanceof Logo => $override,
-            is_string($override) => Brand::file($override),
+            is_string($override) => Logo::fromPath($override),
             default => $type->logo(),
         };
     }

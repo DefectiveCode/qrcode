@@ -62,7 +62,7 @@ class Alignment
     protected static function vertical(BitImage $image, int $x, int $y, float $module): ?float
     {
         $reach = (int) ceil($module * 4);
-        $line = implode(array_map(fn (int $step) => $image->at($x, $y + $step), range(-$reach, $reach)));
+        $line = $image->ray($x, $y, 0, 1, -$reach, $reach);
         $before = preg_match('/\A(\x01+)(\x00+)\x01/', strrev(substr($line, 0, $reach + 1)), $back);
         $after = preg_match('/\A(\x01+)(\x00+)\x01/', substr($line, $reach), $ahead);
 

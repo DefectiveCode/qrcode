@@ -27,16 +27,26 @@ class RoundedModule implements ModuleShape
     {
         $last = $run->x + $run->length - 1;
 
+        [$topLeft, $topRight, $bottomRight, $bottomLeft] = $this->corners();
+
         return (new Path)->roundedRectangle(
             $run->x,
             $run->y,
             $run->length,
             1,
-            topLeft: $grid->isDark($run->x, $run->y - 1) ? 0 : $this->radius,
-            topRight: $grid->isDark($last, $run->y - 1) ? 0 : $this->radius,
-            bottomRight: $grid->isDark($last, $run->y + 1) ? 0 : $this->radius,
-            bottomLeft: $grid->isDark($run->x, $run->y + 1) ? 0 : $this->radius,
+            topLeft: $grid->isDark($run->x, $run->y - 1) ? 0 : $topLeft,
+            topRight: $grid->isDark($last, $run->y - 1) ? 0 : $topRight,
+            bottomRight: $grid->isDark($last, $run->y + 1) ? 0 : $bottomRight,
+            bottomLeft: $grid->isDark($run->x, $run->y + 1) ? 0 : $bottomLeft,
         );
+    }
+
+    /**
+     * @return array{float, float, float, float}
+     */
+    protected function corners(): array
+    {
+        return [$this->radius, $this->radius, $this->radius, $this->radius];
     }
 
     protected function fillets(ModuleGrid $grid, Module $module): Path

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Shared\Image;
 
+use Closure;
+use Throwable;
 use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 
 class Images
@@ -13,12 +16,12 @@ class Images
 
     public static function png(string $bytes, int $limit): string
     {
-        return (self::engines()->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->png($bytes, $limit);
+        return static::decoded($bytes, fn (Engine $engine) => $engine->png($bytes, $limit));
     }
 
     public static function luma(string $bytes, int $limit, int $longSide): Luma
     {
-        return (self::engines()->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->luma($bytes, $limit, $longSide);
+        return static::decoded($bytes, fn (Engine $engine) => $engine->luma($bytes, $limit, $longSide));
     }
 
     /**
@@ -31,17 +34,36 @@ class Images
 
     public static function read(string $path): string
     {
-        if (str_contains($path, '://') || ! is_file($path) || ! is_readable($path) || filesize($path) > Engine::BYTES) {
+        if (str_contains($path, '://') || preg_match('#^(\\\\\\\\|//)#', $path) === 1 || ! is_file($path)) {
             throw InvalidImage::unreadable();
         }
 
-        $bytes = file_get_contents($path, length: Engine::BYTES) ?: throw InvalidImage::unreadable();
+        $bytes = @file_get_contents($path, length: Engine::BYTES + 1) ?: throw InvalidImage::unreadable();
+
+        if (strlen($bytes) > Engine::BYTES) {
+            throw InvalidImage::unreadable();
+        }
 
         return strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'tga' ? self::targa($bytes) : $bytes;
     }
 
     protected static function targa(string $bytes): string
     {
-        return (self::engines(RasterFormat::Tga)->first(fn (Engine $engine) => $engine->accepts($bytes)) ?? throw InvalidImage::format())->png($bytes, self::LIMIT);
+        return static::decoded($bytes, fn (Engine $engine) => $engine->png($bytes, self::LIMIT), RasterFormat::Tga);
+    }
+
+    /**
+     * @template TValue
+     *
+     * @param  Closure(Engine): TValue  $decode
+     * @return TValue
+     */
+    protected static function decoded(string $bytes, Closure $decode, ?RasterFormat $format = null): mixed
+    {
+        return static::engines($format)
+            ->lazy()
+            ->filter(fn (Engine $engine) => $engine->accepts($bytes))
+            ->map(fn (Engine $engine) => Rescue::from(InvalidImage::class, fn () => $decode($engine), fn (Throwable $refusal) => $refusal->getCode() === InvalidImage::FORMAT ? null : throw $refusal))
+            ->first(fn (mixed $decoded) => $decoded !== null) ?? throw InvalidImage::format();
     }
 }

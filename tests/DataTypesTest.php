@@ -108,7 +108,7 @@ class DataTypesTest extends TestCase
             new Url('https://example.com/a?q=a%20b'),
         ])->each(fn ($type) => $this->assertEquals($type, DataTypes::detect((string) $type)));
 
-        $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:anything?amount=x&r=y'));
+        $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:anything?amount=1&r=y'));
         $this->assertNull(DataTypes::detect("BCD\n002\n1\nSCT\n\nAda\nFR1420041010050500013M02607"));
         $this->assertNull(DataTypes::detect('mailto:foo'));
         $this->assertNull(DataTypes::detect('hello'));
@@ -151,7 +151,7 @@ class DataTypesTest extends TestCase
         file_put_contents($svg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><rect width="2" height="1"/></svg>');
         $logo = Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>');
         $polygon = Crypto::polygon(CryptoTest::EIP55);
-        $pix = Pix::key('k', 'Fulano', 'BRASILIA');
+        $pix = Pix::key('fulano@example.com', 'Fulano', 'BRASILIA');
 
         $this->assertNull(DataTypes::logoFor($polygon));
         $this->assertNull(DataTypes::logoFor($pix));
@@ -182,7 +182,7 @@ class DataTypesTest extends TestCase
         $this->assertEquals(Brand::BitcoinCash->logo(), DataTypes::logoFor(Crypto::bitcoinCash('qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a')));
         $this->assertNull(DataTypes::logoFor(Crypto::polygon(CryptoTest::EIP55)));
         $this->assertNull(DataTypes::logoFor(Crypto::litecoin('LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9')));
-        $this->assertNull(DataTypes::logoFor(Pix::key('k', 'Fulano', 'BRASILIA')));
+        $this->assertNull(DataTypes::logoFor(Pix::key('fulano@example.com', 'Fulano', 'BRASILIA')));
         $this->assertNull(DataTypes::logoFor(Upi::payee('shop@okaxis', 'Shop')));
         $this->assertNull(DataTypes::logoFor(EthereumToken::transfer(EthereumTokenTest::USDC, CryptoTest::EIP55, 1, 6)));
 

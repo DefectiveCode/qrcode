@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
 use GdImage;
+use UnhandledMatchError;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Encoder\Render\Line;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Move;
 use DefectiveCode\QrCode\Encoder\Render\Path;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Encoder\Render\Close;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Curve;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
@@ -22,6 +24,7 @@ use DefectiveCode\QrCode\Encoder\Render\Operation;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
 use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Eps;
+use DefectiveCode\QrCode\Exceptions\InvalidGradient;
 use DefectiveCode\QrCode\Exceptions\UnsupportedPaint;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
@@ -29,11 +32,14 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
 class EpsBackend implements Backend
 {
+    use Boxes;
     use Numbers;
 
     protected const int SAMPLES = 256;
 
     protected const int WRAP = 240;
+
+    protected const float MAX_RADIUS = 10000.0;
 
     public function supports(Format $format): bool
     {
@@ -54,12 +60,16 @@ class EpsBackend implements Backend
             sprintf('%%%%BoundingBox: 0 0 %d %d', $canvas->size, $canvas->size),
             '%%LanguageLevel: 3',
             '%%EndComments',
-            sprintf('0 %d translate %s %s scale', $canvas->size, $this->numbers($canvas->size / $canvas->extent), $this->numbers(-$canvas->size / $canvas->extent)),
+            'gsave',
+            sprintf('0 %d translate %d %d div dup neg scale', $canvas->size, $canvas->size, $canvas->extent),
+            sprintf('0 0 %d %d rectclip', $canvas->extent, $canvas->extent),
             $this->background($canvas),
             ...($images->isEmpty() ? [] : [sprintf('%d dict begin', $images->count() + 1)]),
             ...$images->values()->map(fn (ImagePaint $paint, int $index) => $this->definition($paint, $index, $canvas))->all(),
-            ...array_map(fn (Layer $layer) => $this->layer($layer, $canvas, $indexes), $canvas->layers),
+            ...array_map(fn (Layer $layer, int $index) => $this->layer($layer, $canvas, $indexes, array_slice($canvas->layers, 0, $index)), $canvas->layers, array_keys($canvas->layers)),
             ...($images->isEmpty() ? [] : ['end']),
+            'grestore',
+            'showpage',
             '%%EOF',
         ]);
     }
@@ -71,13 +81,14 @@ class EpsBackend implements Backend
 
     /**
      * @param  Collection<string, int>  $indexes
+     * @param  array<int, Layer>  $beneath
      */
-    protected function layer(Layer $layer, Canvas $canvas, Collection $indexes): string
+    protected function layer(Layer $layer, Canvas $canvas, Collection $indexes, array $beneath): string
     {
         $paint = $layer->paint;
 
         return match (true) {
-            $paint instanceof Color => implode("\n", [$this->commands($layer->path), $this->color($this->over($paint, $canvas->background)), 'fill']),
+            $paint instanceof Color => $this->flat($layer->path, $paint, $beneath, $canvas->background),
             $paint instanceof Gradient && $paint->space === Space::Shape => implode("\n", [
                 '1 dict begin',
                 "/S {$this->shading($paint, $canvas->background)} def",
@@ -91,15 +102,67 @@ class EpsBackend implements Backend
         };
     }
 
+    /**
+     * @param  array<int, Layer>  $beneath
+     */
+    protected function flat(Path $path, Color $paint, array $beneath, Color $background): string
+    {
+        return $this->regions($path, $paint, $beneath, $background)
+            ->map(function (array $region) use ($path, $paint): string {
+                [$clips, $under] = $region;
+                $fill = [$this->commands($path), $this->color($paint->over($under)), 'fill'];
+
+                return implode("\n", $clips === [] ? $fill : ['gsave', ...array_map(fn (Path $clip) => "{$this->commands($clip)}\nclip\nnewpath", $clips), ...$fill, 'grestore']);
+            })
+            ->implode("\n");
+    }
+
+    /**
+     * @param  array<int, Layer>  $beneath
+     * @return Collection<int, array{list<Path>, Color}>
+     */
+    protected function regions(Path $path, Color $paint, array $beneath, Color $background): Collection
+    {
+        $bounds = $path->bounds();
+        /** @var Collection<int, array{list<Path>, Color}> $bare */
+        $bare = collect([[[], $background]]);
+
+        return collect($paint->alpha === 255 ? [] : $beneath)->reduce(fn (Collection $regions, Layer $layer) => $this->split($regions, $layer, $bounds), $bare);
+    }
+
+    /**
+     * @param  Collection<int, array{list<Path>, Color}>  $regions
+     * @param  array{float, float, float, float}  $bounds
+     * @return Collection<int, array{list<Path>, Color}>
+     */
+    protected function split(Collection $regions, Layer $layer, array $bounds): Collection
+    {
+        $color = $layer->paint;
+        $near = new Path($layer->path->shapes()->filter(fn (Path $shape) => $this->overlaps($shape->bounds(), $bounds))->flatMap(fn (Path $shape) => $shape->operations())->values()->all());
+
+        return $color instanceof Color && $near->operations() !== []
+            ? $regions->concat($regions->map(fn (array $region) => [[...$region[0], $near], $color->over($region[1])]))
+            : $regions;
+    }
+
     protected function definition(ImagePaint $paint, int $index, Canvas $canvas): string
     {
         $side = $this->side($paint, $canvas);
 
-        return implode("\n", [
-            "/I{$index} [",
-            ...$this->rows($paint->texture($canvas->background, $canvas->modules()), $side, $side, $canvas->background),
-            '] def',
-        ]);
+        return $this->data("I{$index}", $this->rows($paint->texture($canvas->background, $canvas->modules()), $side, $side, $canvas->background));
+    }
+
+    /**
+     * @param  list<string>  $rows
+     */
+    protected function data(string $name, array $rows): string
+    {
+        return implode("\n", ["/{$name} [", ...$rows, '] def']);
+    }
+
+    protected function colorimage(string $name, int $width, int $height): string
+    {
+        return "/R 0 def\n{$width} {$height} 8 [{$width} 0 0 {$height} 0 0] {{$name} R get /R R 1 add def} false 3 colorimage";
     }
 
     /**
@@ -135,12 +198,9 @@ class EpsBackend implements Backend
         return implode("\n", [
             'gsave',
             '2 dict begin',
-            '/L [',
-            ...$this->rows($sample, $width, $height, $canvas->background),
-            '] def',
+            $this->data('L', $this->rows($sample, $width, $height, $canvas->background)),
             sprintf('[%s] concat', $this->numbers($right - $left, 0, 0, $bottom - $top, $left, $top)),
-            '/R 0 def',
-            "{$width} {$height} 8 [{$width} 0 0 {$height} 0 0] {L R get /R R 1 add def} false 3 colorimage",
+            $this->colorimage('L', $width, $height),
             'end',
             'grestore',
         ]);
@@ -160,8 +220,7 @@ class EpsBackend implements Backend
             $this->commands($path),
             'clip',
             sprintf('[%s] concat', $this->numbers($size, 0, 0, $size, $x, $y)),
-            '/R 0 def',
-            "{$side} {$side} 8 [{$side} 0 0 {$side} 0 0] {I{$index} R get /R R 1 add def} false 3 colorimage",
+            $this->colorimage("I{$index}", $side, $side),
             'grestore',
         ]);
     }
@@ -213,12 +272,21 @@ class EpsBackend implements Backend
     {
         return match (true) {
             $gradient instanceof LinearGradient => sprintf('<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [%s] /Extend [true true]', $this->axis($gradient)),
-            $gradient instanceof RadialGradient => sprintf(
-                '<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [%s] /Extend [true true]',
-                $this->numbers($gradient->centerX, $gradient->centerY, 0, $gradient->centerX, $gradient->centerY, $gradient->radius),
-            ),
+            $gradient instanceof RadialGradient => $this->circle($gradient),
             default => throw UnsupportedPaint::for($gradient),
         };
+    }
+
+    protected function circle(RadialGradient $gradient): string
+    {
+        if ($gradient->radius > self::MAX_RADIUS) {
+            throw InvalidGradient::epsRadius($gradient->radius, self::MAX_RADIUS);
+        }
+
+        return sprintf(
+            '<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [%s] /Extend [true true]',
+            $this->numbers($gradient->centreX, $gradient->centreY, 0, $gradient->centreX, $gradient->centreY, $gradient->radius),
+        );
     }
 
     protected function axis(LinearGradient $gradient): string
@@ -231,18 +299,9 @@ class EpsBackend implements Backend
     protected function samples(Gradient $gradient, Color $background): string
     {
         return collect(range(0, self::SAMPLES - 1))
-            ->map(fn (int $step) => $this->over($gradient->colorAt($step / (self::SAMPLES - 1)), $background))
+            ->map(fn (int $step) => $gradient->colorAt($step / (self::SAMPLES - 1))->over($background))
             ->map(fn (Color $color) => sprintf('%02x%02x%02x', $color->red, $color->green, $color->blue))
             ->implode('');
-    }
-
-    protected function over(Color $color, Color $background): Color
-    {
-        return new Color(...array_map(
-            fn (int $channel, int $under) => (int) round(($channel * $color->alpha + $under * (255 - $color->alpha)) / 255),
-            [$color->red, $color->green, $color->blue],
-            [$background->red, $background->green, $background->blue],
-        ));
     }
 
     protected function color(Color $color): string
@@ -256,7 +315,8 @@ class EpsBackend implements Backend
             $operation instanceof Move => "{$this->numbers($operation->x, $operation->y)} moveto",
             $operation instanceof Line => "{$this->numbers($operation->x, $operation->y)} lineto",
             $operation instanceof Curve => "{$this->numbers($operation->x1, $operation->y1, $operation->x2, $operation->y2, $operation->x, $operation->y)} curveto",
-            default => 'closepath',
+            $operation instanceof Close => 'closepath',
+            default => throw new UnhandledMatchError,
         }, $path->operations()));
     }
 }

@@ -34,7 +34,7 @@ readonly class Emvco extends DataType
         return new static($tags);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         if (strlen($payload) > self::LIMIT || preg_match('/^(.*6304)([0-9A-F]{4})$/isD', $payload, $matches) !== 1 || Crc16::ccittFalse($matches[1]) !== strtoupper($matches[2])) {
             return null;
@@ -77,7 +77,7 @@ readonly class Emvco extends DataType
         $invalid = collect($tags)->keys()->first(fn (int|string $id) => ! static::valid($id, $tags[$id], true));
 
         return match (true) {
-            array_key_first($tags) !== '00' || array_key_exists('63', $tags) => InvalidPayload::emvco(),
+            array_key_first($tags) !== '00' || $tags['00'] !== '01' || array_key_exists('63', $tags) => InvalidPayload::emvco(),
             $invalid !== null => InvalidPayload::tag(sprintf('%02d', $invalid)),
             strlen(static::tlv($tags)) + 8 > self::LIMIT => InvalidPayload::emvco(),
             default => null,
@@ -90,7 +90,9 @@ readonly class Emvco extends DataType
 
         return match (true) {
             ! $named => false,
-            is_string($value) => preg_match('/^[\x20-\x7E]{1,99}$/D', $value) === 1,
+            is_string($value) => preg_match('/^[\x20-\x7E]{1,99}$/D', $value) === 1
+                && ! ($top && preg_match(self::TEMPLATES, (string) $id) === 1)
+                && ! ($top && $id === 54 && preg_match('/^(?=.{1,13}$)\d+(\.\d*)?$/D', $value) !== 1),
             ! is_array($value) || ! $top || preg_match(self::TEMPLATES, (string) $id) !== 1 || $value === [] => false,
             /** @phpstan-ignore argument.type */
             default => collect($value)->every(fn (mixed $nested, int|string $key) => static::valid($key, $nested, false)) && strlen(static::tlv($value)) <= 99,

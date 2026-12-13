@@ -1,2 +1,2 @@
-FROM ghcr.io/rust-cross/cargo-zigbuild
+FROM ghcr.io/rust-cross/cargo-zigbuild@sha256:3abe26afb5537ea225c223c6790c1bf056271ef51ea52d2c4e343c569c8f129a
 RUN apt-get update && apt-get install -y --no-install-recommends cmake && rm -rf /var/lib/apt/lists/*

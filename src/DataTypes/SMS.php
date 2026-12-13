@@ -27,10 +27,10 @@ readonly class SMS extends DataType
         return $this->with('message', $message);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         $arguments = match (true) {
-            preg_match('/^sms:([^&?]*)(?:[&?]body=(.*))?$/isD', $payload, $matches) === 1 => [$matches[1], isset($matches[2]) ? rawurldecode($matches[2]) : null],
+            preg_match('/^sms:([^&?]*)(?:[&?](.*))?$/isD', $payload, $matches) === 1 => static::sms($matches[1], static::parameters($matches[2] ?? '', form: false)),
             preg_match('/^(?:SMSTO|MMSTO):(.*)$/isD', $payload, $matches) === 1 => array_pad(explode(':', $matches[1], 2), 2, null),
             default => null,
         };
@@ -40,6 +40,17 @@ readonly class SMS extends DataType
 
     public function __toString(): string
     {
-        return "sms:{$this->phoneNumber}".($this->message === null ? '' : '&body='.rawurlencode($this->message));
+        $number = strtr(rawurlencode((string) $this->phoneNumber), ['%2B' => '+', '%28' => '(', '%29' => ')', '%2C' => ',']);
+
+        return "sms:{$number}".($this->message === null ? '' : '?body='.rawurlencode($this->message));
+    }
+
+    /**
+     * @param  array<array-key, string>|null  $query
+     * @return array{string, ?string}|null
+     */
+    protected static function sms(string $number, ?array $query): ?array
+    {
+        return $query === null ? null : [rawurldecode($number), array_change_key_case($query)['body'] ?? null];
     }
 }

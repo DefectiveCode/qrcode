@@ -8,8 +8,5 @@ use DefectiveCode\QrCode\Decoder\Corners;
 
 readonly class Detection
 {
-    /**
-     * @param  list<Finder>  $finders
-     */
-    public function __construct(public Grid $grid, public Corners $corners, public array $finders = []) {}
+    public function __construct(public Grid $grid, public Corners $corners) {}
 }

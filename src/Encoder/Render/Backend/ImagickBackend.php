@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
 use Imagick;
+use Throwable;
 use ImagickDraw;
 use ImagickPixel;
 use ImagickException;
+use UnhandledMatchError;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Encoder\Render\Line;
@@ -15,6 +17,7 @@ use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Move;
 use DefectiveCode\QrCode\Encoder\Render\Path;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Encoder\Render\Close;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Curve;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
@@ -45,19 +48,23 @@ class ImagickBackend implements Backend
 {
     protected const int LOOKUP = 256;
 
+    protected const int MINIMUM = 0x700;
+
+    public static function current(): bool
+    {
+        return static::version() >= self::MINIMUM;
+    }
+
     public function supports(Format $format): bool
     {
-        return Rescue::from(UnsupportedFormat::class, function () use ($format): bool {
-            $bytes = $this->encode($this->image(1, 1, new ImagickPixel('transparent')), $format);
-
-            return ! $format instanceof Avif || $this->transparent($bytes);
-        }, false);
+        return extension_loaded('imagick')
+            && Rescue::from(UnsupportedFormat::class, fn () => $this->encode($this->image(1, 1, new ImagickPixel('transparent')), $format) !== '', false);
     }
 
     public function draw(Canvas $canvas, Format $format): string
     {
-        if ($format instanceof Avif && ! $this->supports($format)) {
-            throw UnsupportedFormat::on($this, $format);
+        if (! static::current()) {
+            throw UnsupportedFormat::imageMagick6();
         }
 
         $locale = (string) setlocale(LC_NUMERIC, '0');
@@ -71,16 +78,28 @@ class ImagickBackend implements Backend
         }
     }
 
+    protected static function version(): int
+    {
+        return Imagick::getVersion()['versionNumber'];
+    }
+
     protected function raster(Canvas $canvas): Imagick
     {
         $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
         $image = $this->image($pixels, $pixels, $this->pixel($canvas->background));
-        $textures = $canvas->images()->map(fn (ImagePaint $paint) => $this->texture($paint, $canvas, $scale));
+        [, , $size] = $canvas->symbol($scale);
+        $source = $canvas->textureSource();
 
-        collect($canvas->layers)->each(function (Layer $layer) use ($image, $canvas, $textures, $scale, $pixels): void {
-            $this->layer($image, $layer, $canvas, $textures, $scale, $this->bounds($layer, $scale, $pixels));
-        });
+        $canvas->paintRuns()
+            ->each(function (Collection $run) use ($image, $canvas, $scale, $pixels, $size, $source): void {
+                $paint = $run->firstOrFail()->paint;
+                $texture = $paint instanceof ImagePaint ? $this->texture(Bitmap::png($source($paint)), $paint->style, $size) : null;
+
+                $run->each(function (Layer $layer) use ($image, $canvas, $texture, $scale, $pixels): void {
+                    $this->layer($image, $layer, $canvas, $texture, $scale, $this->bounds($layer, $scale, $pixels));
+                });
+            });
 
         $image->scaleImage($canvas->size, $canvas->size);
 
@@ -97,34 +116,20 @@ class ImagickBackend implements Backend
         return $blob !== '' ? $blob : throw UnsupportedFormat::on($this, $format);
     }
 
-    protected function transparent(string $bytes): bool
-    {
-        if (function_exists('imagecreatefromavif')) {
-            $image = imagecreatefromstring($bytes);
-
-            return $image !== false && (imagecolorat($image, 0, 0) >> 24 & 0x7F) > 63;
-        }
-
-        $image = new Imagick;
-        $image->readImageBlob($bytes);
-
-        return $image->getImagePixelColor(0, 0)->getColorValue(Imagick::COLOR_ALPHA) < 0.5;
-    }
-
     protected function blob(Imagick $image, Format $format): string
     {
         return Rescue::from(ImagickException::class, function () use ($image, $format): string {
             $image->setImageFormat($format->name());
 
             return $image->getImageBlob();
-        }, fn () => throw UnsupportedFormat::on($this, $format));
+        }, fn (Throwable $thrown) => throw UnsupportedFormat::on($this, $format, $thrown));
     }
 
     /** @return array<string, string> */
     protected function defines(Format $format): array
     {
         return match (true) {
-            $format instanceof Png => ['png:compression-level' => (string) $format->compression],
+            $format instanceof Png => ['png:compression-level' => (string) $format->compression, 'png:exclude-chunk' => 'date,time'],
             $format instanceof WebP => ['webp:lossless' => $format->quality === null ? 'true' : 'false'],
             $format instanceof Avif => ['heic:speed' => (string) (9 - $format->effort)],
             $format instanceof Jpeg, $format instanceof Gif, $format instanceof Tiff, $format instanceof Bmp => [],
@@ -146,13 +151,11 @@ class ImagickBackend implements Backend
 
     protected function signed(Imagick $image, Format $format): Imagick
     {
-        $tag = Signature::tag();
-
-        if ($tag === null || ! $format instanceof Tiff) {
+        if (! $format instanceof Tiff) {
             return $image;
         }
 
-        $image->setImageProperty('comment', $tag);
+        $image->setImageProperty('comment', Signature::TAG);
 
         return $image;
     }
@@ -201,40 +204,50 @@ class ImagickBackend implements Backend
     }
 
     /**
-     * @param  Collection<string, Imagick>  $textures
      * @param  array{int, int, int, int}  $bounds
      */
-    protected function layer(Imagick $image, Layer $layer, Canvas $canvas, Collection $textures, int $scale, array $bounds): void
+    protected function layer(Imagick $image, Layer $layer, Canvas $canvas, ?Imagick $texture, int $scale, array $bounds): void
     {
         [$left, $top, $right, $bottom] = $bounds;
-        $fill = $this->pixel($layer->paint);
 
         if ($right <= $left || $bottom <= $top) {
             return;
         }
 
-        $mask = $this->image($right - $left, $bottom - $top, new ImagickPixel('transparent'));
+        if ($layer->paint instanceof Gradient && $layer->paint->space === Space::Shape) {
+            $this->tiles($image, $layer->path, $layer->paint, $scale);
+
+            return;
+        }
+
+        $mask = $this->mask($layer->path, $this->pixel($layer->paint), $scale, $left, $top, $right - $left, $bottom - $top);
+        $image->compositeImage($this->paint($mask, $layer, $canvas, $texture, $scale, $bounds), Imagick::COMPOSITE_OVER, $left, $top);
+    }
+
+    protected function mask(Path $path, ImagickPixel $fill, int $scale, int $left, int $top, int $width, int $height): Imagick
+    {
+        $mask = $this->image($width, $height, new ImagickPixel('transparent'));
         $draw = new ImagickDraw;
         $draw->translate(-0.5 - $left, -0.5 - $top);
         $draw->setStrokeWidth(0);
         $draw->setFillRule(Imagick::FILLRULE_NONZERO);
         $draw->setFillColor($fill);
         $draw->pathStart();
-        collect($layer->path->operations())->each(function (Operation $operation) use ($draw, $scale): void {
+        collect($path->operations())->each(function (Operation $operation) use ($draw, $scale): void {
             $this->operation($draw, $operation, $scale);
         });
         $draw->pathFinish();
 
         $mask->drawImage($draw);
         $mask->evaluateImage(Imagick::EVALUATE_THRESHOLDBLACK, Imagick::getQuantum() * $fill->getColorValue(Imagick::COLOR_ALPHA) - 1, Imagick::CHANNEL_ALPHA);
-        $image->compositeImage($this->paint($mask, $layer, $canvas, $textures, $scale, $bounds), Imagick::COMPOSITE_OVER, $left, $top);
+
+        return $mask;
     }
 
     /**
-     * @param  Collection<string, Imagick>  $textures
      * @param  array{int, int, int, int}  $bounds
      */
-    protected function paint(Imagick $mask, Layer $layer, Canvas $canvas, Collection $textures, int $scale, array $bounds): Imagick
+    protected function paint(Imagick $mask, Layer $layer, Canvas $canvas, ?Imagick $texture, int $scale, array $bounds): Imagick
     {
         [$left, $top, $right, $bottom] = $bounds;
         $paint = $layer->paint;
@@ -245,24 +258,27 @@ class ImagickBackend implements Backend
 
         [$x, $y, $size] = $canvas->symbol($scale);
         $fill = match (true) {
-            $paint instanceof ImagePaint => $this->region($textures[serialize($paint)], $right - $left, $bottom - $top, $x - $left, $y - $top),
+            $texture !== null => $this->region($texture, $right - $left, $bottom - $top, $x - $left, $y - $top),
             $paint instanceof Logo => $this->logo($paint, $layer->path->box($scale), $bounds),
-            $paint->space === Space::Symbol => $this->gradient($paint, $right - $left, $bottom - $top, [$x - $left, $y - $top, $size, $size]),
-            default => $this->tiles($layer->path, $paint, $scale, $bounds),
+            $paint instanceof Gradient => $this->gradient($paint, $right - $left, $bottom - $top, [$x - $left, $y - $top, $size, $size], $this->lookup($paint)),
+            default => throw UnsupportedPaint::for($paint),
         };
 
+        return $this->clip($fill, $mask);
+    }
+
+    protected function clip(Imagick $fill, Imagick $mask): Imagick
+    {
         $fill->compositeImage($mask, Imagick::COMPOSITE_DSTIN, 0, 0);
 
         return $fill;
     }
 
-    protected function texture(ImagePaint $paint, Canvas $canvas, int $scale): Imagick
+    protected function texture(string $png, ImageStyle $style, int $size): Imagick
     {
-        $size = $canvas->symbol($scale)[2];
-        $image = new Imagick;
+        $image = $this->read($png);
 
-        $image->readImageBlob(Bitmap::png($paint->texture($canvas->background, $canvas->modules())));
-        $image->resizeImage($size, $size, $paint->style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
+        $image->resizeImage($size, $size, $style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
 
         return $image;
     }
@@ -275,12 +291,20 @@ class ImagickBackend implements Backend
     {
         [$x, $y, $width, $height] = $box;
         [$left, $top, $right, $bottom] = $bounds;
-        $image = new Imagick;
+        $image = $this->read($logo->png());
 
-        $image->readImageBlob(Bitmap::png($logo->raster()));
         $image->resizeImage($width, $height, Imagick::FILTER_TRIANGLE, 1);
 
         return $this->region($image, $right - $left, $bottom - $top, $x - $left, $y - $top);
+    }
+
+    protected function read(string $png): Imagick
+    {
+        $image = new Imagick;
+
+        $image->readImageBlob($png);
+
+        return $image;
     }
 
     protected function region(Imagick $texture, int $width, int $height, int $x, int $y): Imagick
@@ -291,40 +315,36 @@ class ImagickBackend implements Backend
         return $region;
     }
 
-    /**
-     * @param  array{int, int, int, int}  $bounds
-     */
-    protected function tiles(Path $path, Gradient $paint, int $scale, array $bounds): Imagick
+    protected function tiles(Imagick $image, Path $path, Gradient $paint, int $scale): void
     {
-        [$left, $top, $right, $bottom] = $bounds;
-        $boxes = $path->shapes()->map(fn (Path $shape) => $shape->box($scale))->collect();
-        $tiles = $boxes->keyBy(fn (array $box) => "{$box[2]}x{$box[3]}")->map(fn (array $box) => $this->gradient($paint, $box[2], $box[3], [0, 0, $box[2], $box[3]]));
-        $image = $this->image($right - $left, $bottom - $top, new ImagickPixel('transparent'));
+        $lookup = $this->lookup($paint);
+        $fill = $this->pixel($paint);
+        $tiles = [];
 
-        $boxes->each(function (array $box) use ($image, $tiles, $left, $top): void {
-            $image->compositeImage($tiles["{$box[2]}x{$box[3]}"], Imagick::COMPOSITE_COPY, $box[0] - $left, $box[1] - $top);
+        $path->shapes()->each(function (Path $shape) use ($image, $paint, $scale, $lookup, $fill, &$tiles): void {
+            [$left, $top, $width, $height] = $shape->box($scale);
+            $tile = $tiles["{$width}x{$height}"] ??= $this->gradient($paint, $width, $height, [0, 0, $width, $height], $lookup);
+            $mask = $this->mask($shape, $fill, $scale, $left, $top, $width, $height);
+            $image->compositeImage($this->clip(clone $tile, $mask), Imagick::COMPOSITE_OVER, $left, $top);
         });
-
-        return $image;
     }
 
     /**
      * @param  array{float|int, float|int, float|int, float|int}  $box
+     * @param  array{Imagick, Imagick}  $lookup
      */
-    protected function gradient(Gradient $paint, int $width, int $height, array $box): Imagick
+    protected function gradient(Gradient $paint, int $width, int $height, array $box, array $lookup): Imagick
     {
+        [$colors, $alpha] = $lookup;
         $image = new Imagick;
 
         collect($this->options($paint, $box))->each(function (string $value, string $option) use ($image): void {
             $image->setOption($option, $value);
         });
         $image->newPseudoImage($width, $height, $paint instanceof LinearGradient ? 'gradient:black-white' : 'radial-gradient:black-white');
-        $lookup = $this->lookup($paint);
-        $alpha = clone $lookup;
-        $alpha->setImageAlphaChannel(Imagick::ALPHACHANNEL_EXTRACT);
         $opacity = clone $image;
         $opacity->clutImage($alpha, Imagick::CHANNEL_DEFAULT);
-        $image->clutImage($lookup, Imagick::CHANNEL_DEFAULT);
+        $image->clutImage($colors, Imagick::CHANNEL_DEFAULT);
         $image->compositeImage($opacity, Imagick::COMPOSITE_COPYOPACITY, 0, 0);
 
         return $image;
@@ -340,7 +360,7 @@ class ImagickBackend implements Backend
 
         return match (true) {
             $paint instanceof RadialGradient => [
-                'gradient:center' => sprintf('%F,%F', $x + $paint->centerX * $width - 0.5, $y + $paint->centerY * $height - 0.5),
+                'gradient:center' => sprintf('%F,%F', $x + $paint->centreX * $width - 0.5, $y + $paint->centreY * $height - 0.5),
                 'gradient:radii' => sprintf('%F,%F', $paint->radius * $width, $paint->radius * $height),
             ],
             $paint instanceof LinearGradient => $this->vector($paint, $box),
@@ -361,7 +381,8 @@ class ImagickBackend implements Backend
         return ['gradient:vector' => sprintf('%F,%F,%F,%F', $x + $width / 2 - 0.5 - $halfX, $y + $height / 2 - 0.5 - $halfY, $x + $width / 2 - 0.5 + $halfX, $y + $height / 2 - 0.5 + $halfY)];
     }
 
-    protected function lookup(Gradient $paint): Imagick
+    /** @return array{Imagick, Imagick} */
+    protected function lookup(Gradient $paint): array
     {
         $lookup = $this->image(self::LOOKUP, 1, new ImagickPixel('transparent'));
 
@@ -370,7 +391,10 @@ class ImagickBackend implements Backend
             ->flatMap(fn (Color $color) => [$color->red, $color->green, $color->blue, $color->alpha])
             ->all());
 
-        return $lookup;
+        $alpha = clone $lookup;
+        $alpha->setImageAlphaChannel(Imagick::ALPHACHANNEL_EXTRACT);
+
+        return [$lookup, $alpha];
     }
 
     /**
@@ -387,7 +411,8 @@ class ImagickBackend implements Backend
             $operation instanceof Move => $draw->pathMoveToAbsolute($operation->x * $scale, $operation->y * $scale),
             $operation instanceof Line => $draw->pathLineToAbsolute($operation->x * $scale, $operation->y * $scale),
             $operation instanceof Curve => $draw->pathCurveToAbsolute($operation->x1 * $scale, $operation->y1 * $scale, $operation->x2 * $scale, $operation->y2 * $scale, $operation->x * $scale, $operation->y * $scale),
-            default => $draw->pathClose(),
+            $operation instanceof Close => $draw->pathClose(),
+            default => throw new UnhandledMatchError,
         };
     }
 

@@ -10,6 +10,8 @@ use DefectiveCode\QrCode\Encoder\Render\Logo;
 /** @phpstan-consistent-constructor */
 readonly class BTC extends DataType
 {
+    use Amounts;
+
     public string $address;
 
     public ?string $amount;
@@ -26,7 +28,7 @@ readonly class BTC extends DataType
     public function __construct(int|string $address, int|float|string|null $amount = null, array $options = [])
     {
         $this->address = (string) $address;
-        $this->amount = static::string($amount);
+        $this->amount = static::plain($amount);
         $this->label = static::string($options['label'] ?? null);
         $this->message = static::string($options['message'] ?? null);
         $this->returnAddress = $options['returnAddress'] ?? null;
@@ -62,13 +64,19 @@ readonly class BTC extends DataType
         return Brand::Bitcoin->logo();
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         if (preg_match('/^bitcoin:([^?]+)\??(.*)$/isD', $payload, $matches) !== 1) {
             return null;
         }
 
         $query = static::parameters($matches[2]);
+        $amount = $query['amount'] ?? null;
+        $unsupported = collect(array_keys($query ?? []))->contains(fn (int|string $key) => preg_match('/^(req-|lightning$)/i', (string) $key) === 1);
+
+        if ($query === null || $unsupported || ($amount !== null && preg_match('/^(\d+(\.\d*)?|\.\d+)$/D', $amount) !== 1)) {
+            return null;
+        }
 
         return new static($matches[1], $query['amount'] ?? null, ['label' => $query['label'] ?? null, 'message' => $query['message'] ?? null, 'returnAddress' => $query['r'] ?? null]);
     }

@@ -21,12 +21,11 @@
         <ini name="date.timezone" value="UTC" />
         <ini name="memory_limit" value="512M" />
         <env name="APP_ENV" value="testing" force="true" />
+        <env name="VIPS_WARNING" value="0" force="true" />
         <env name="CACHE_STORE" value="array" force="true" />
         <env name="SESSION_DRIVER" value="array" force="true" />
         <env name="MAIL_MAILER" value="array" force="true" />
         <env name="QUEUE_CONNECTION" value="sync" force="true" />
-        <env name="QRCODE_METADATA" value="0" force="true" />
-        <env name="QRCODE_DOWNLOAD" value="0" force="true" />
         <server name="APP_KEY" value="AckfSECXIvnK5r28GVIWUAxmbBSjTsmF" />
         <server name="RAY_ENABLED" value="(true)" />
     </php>

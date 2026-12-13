@@ -4,27 +4,19 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Decoder\Php;
 
+use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mode;
+use DefectiveCode\QrCode\Shared\Kanji;
 use DefectiveCode\QrCode\Decoder\StructuredAppend;
 
 class Bitstream
 {
-    protected const array MODES = [0x1 => Mode::Numeric, 0x2 => Mode::Alphanumeric, 0x4 => Mode::Byte, 0x8 => Mode::Kanji];
-
-    protected const string ALPHANUMERIC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
-
-    protected const array CHARSETS = [
-        0 => 'CP437', 1 => 'ISO-8859-1', 2 => 'CP437', 3 => 'ISO-8859-1', 4 => 'ISO-8859-2', 5 => 'ISO-8859-3', 6 => 'ISO-8859-4',
-        7 => 'ISO-8859-5', 8 => 'ISO-8859-6', 9 => 'ISO-8859-7', 10 => 'ISO-8859-8', 11 => 'ISO-8859-9', 12 => 'ISO-8859-10',
-        13 => 'ISO-8859-11', 15 => 'ISO-8859-13', 16 => 'ISO-8859-14', 17 => 'ISO-8859-15', 18 => 'ISO-8859-16', 20 => 'SJIS',
-        21 => 'CP1250', 22 => 'Windows-1251', 23 => 'Windows-1252', 24 => 'CP1256', 25 => 'UTF-16BE', 26 => 'UTF-8',
-        27 => 'ISO-8859-1', 28 => 'BIG-5', 29 => 'GB18030', 30 => 'EUC-KR', 31 => 'CP936', 32 => 'GB18030', 33 => 'UTF-16LE',
-        34 => 'UTF-32BE', 35 => 'UTF-32LE', 899 => 'ISO-8859-1',
-    ];
-
     protected const array ICONV = ['CP437', 'ISO-8859-11', 'CP1250', 'CP1256'];
 
     protected const array INDICATORS = [[0, 99], [165, 190], [197, 222]];
+
+    /** @var array<string, array<string, string>> */
+    protected static array $tables = [];
 
     /**
      * @param  list<int>  $codewords
@@ -32,7 +24,39 @@ class Bitstream
      */
     public static function pieces(array $codewords, int $version): ?array
     {
-        return self::segments(implode(array_map(fn (int $codeword) => sprintf('%08b', $codeword), $codewords)), $version, null, false);
+        $bits = implode(array_map(fn (int $codeword) => sprintf('%08b', $codeword), $codewords));
+        $pieces = [];
+        $offset = 0;
+        $eci = null;
+        $fnc1 = false;
+
+        while (strlen($bits) - $offset >= 4 && ($mode = (int) bindec(substr($bits, $offset, 4))) !== 0) {
+            $data = array_find(Mode::cases(), fn (Mode $case) => $case->indicator() === $mode);
+            $segment = match (true) {
+                $mode === 0x7 => self::designated($bits, $offset + 4),
+                $mode === 0x3 => self::appended($bits, $offset + 4),
+                $mode === 0x5 => [new Piece(gs1: true), $offset + 4],
+                $mode === 0x9 => array_any($pieces, fn (Piece $piece) => $piece->bytes !== '') ? null : self::indicated($bits, $offset + 4),
+                $data !== null => self::data($bits, $offset + 4, $data, $version, $eci, $fnc1),
+                default => null,
+            };
+
+            if ($segment === null) {
+                return null;
+            }
+
+            [$piece, $offset] = $segment;
+            $pieces[] = $piece;
+            $eci = $piece->eci ?? $eci;
+            $fnc1 = $fnc1 || $mode === 0x5 || $mode === 0x9;
+        }
+
+        return $pieces;
+    }
+
+    public static function supports(int $eci): bool
+    {
+        return Eci::charset($eci) !== null;
     }
 
     /**
@@ -40,9 +64,10 @@ class Bitstream
      */
     public static function text(array $pieces): string
     {
-        $guessed = self::guess(implode(array_map(fn (array $block) => $block['charset'] === null ? $block['bytes'] : '', self::blocks($pieces))));
+        $blocks = self::blocks($pieces);
+        $guessed = self::guess(implode(array_map(fn (array $block) => $block['charset'] === null ? $block['bytes'] : '', $blocks)));
 
-        return implode(array_map(fn (array $block) => self::converted($block['bytes'], $block['charset'] ?? $guessed), self::blocks($pieces)));
+        return implode(array_map(fn (array $block) => self::converted($block['bytes'], $block['charset'] ?? $guessed), $blocks));
     }
 
     /**
@@ -51,91 +76,90 @@ class Bitstream
      */
     public static function blocks(array $pieces): array
     {
-        return array_reduce(array_values(array_filter($pieces, fn (Piece $piece) => $piece->mode !== null)), self::joined(...), []);
+        $blocks = [];
+
+        foreach ($pieces as $piece) {
+            if ($piece->mode === null) {
+                continue;
+            }
+
+            $key = match (true) {
+                $piece->mode === Mode::Kanji => 'kanji',
+                $piece->mode !== Mode::Byte => 'latin',
+                default => $piece->eci ?? 'guessed',
+            };
+            $last = array_key_last($blocks);
+
+            if ($last !== null && $blocks[$last]['key'] === $key) {
+                $blocks[$last]['bytes'] .= $piece->bytes;
+
+                continue;
+            }
+
+            $blocks[] = ['key' => $key, 'charset' => match ($key) {
+                'kanji' => 'SJIS',
+                'latin' => 'ISO-8859-1',
+                default => is_int($key) ? Eci::charset($key) : null,
+            }, 'eci' => $piece->eci, 'bytes' => $piece->bytes];
+        }
+
+        return $blocks;
     }
 
     /**
-     * @param  list<array{key: int|string, charset: ?string, eci: ?int, bytes: string}>  $blocks
-     * @return list<array{key: int|string, charset: ?string, eci: ?int, bytes: string}>
+     * @return array{Piece, int}|null
      */
-    protected static function joined(array $blocks, Piece $piece): array
-    {
-        $key = match (true) {
-            $piece->mode === Mode::Kanji => 'kanji',
-            $piece->eci !== null => $piece->eci,
-            $piece->mode === Mode::Byte => 'guessed',
-            default => 'latin',
-        };
-        $last = array_key_last($blocks);
-
-        return $last !== null && $blocks[$last]['key'] === $key
-            ? [...array_slice($blocks, 0, -1), [...$blocks[$last], 'bytes' => $blocks[$last]['bytes'].$piece->bytes]]
-            : [...$blocks, ['key' => $key, 'charset' => match (true) {
-                $key === 'kanji' => 'SJIS',
-                $key === 'guessed' => null,
-                $key === 'latin' => 'ISO-8859-1',
-                default => self::CHARSETS[$key] ?? 'ISO-8859-1',
-            }, 'eci' => $piece->eci, 'bytes' => $piece->bytes]];
-    }
-
-    /**
-     * @return list<Piece>|null
-     */
-    protected static function segments(string $bits, int $version, ?int $eci, bool $fnc1): ?array
-    {
-        $mode = (int) bindec(substr($bits, 0, 4));
-
-        return match (true) {
-            strlen($bits) < 4 || $mode === 0 => [],
-            $mode === 0x7 => self::designated($bits, $version, $fnc1),
-            $mode === 0x3 => strlen($bits) < 20 ? null : self::prepend(new Piece(sequence: self::sequence($bits)), self::segments(substr($bits, 20), $version, $eci, $fnc1)),
-            $mode === 0x5 => self::prepend(new Piece(gs1: true), self::segments(substr($bits, 4), $version, $eci, true)),
-            $mode === 0x9 => self::indicated($bits, $version, $eci),
-            ! isset(self::MODES[$mode]) => null,
-            default => self::data($bits, self::MODES[$mode], $version, $eci, $fnc1),
-        };
-    }
-
-    /**
-     * @return list<Piece>|null
-     */
-    protected static function designated(string $bits, int $version, bool $fnc1): ?array
+    protected static function designated(string $bits, int $offset): ?array
     {
         $width = match (true) {
-            str_starts_with(substr($bits, 4), '0') => 8,
-            str_starts_with(substr($bits, 4), '10') => 16,
-            str_starts_with(substr($bits, 4), '110') => 24,
+            substr($bits, $offset, 1) === '0' => 1,
+            substr($bits, $offset, 2) === '10' => 2,
+            substr($bits, $offset, 3) === '110' => 3,
             default => null,
         };
 
-        if ($width === null || strlen($bits) < 4 + $width) {
+        if ($width === null || strlen($bits) < $offset + $width * 8) {
             return null;
         }
 
-        $eci = (int) bindec(substr($bits, 4 + intdiv($width, 8), $width - intdiv($width, 8)));
+        $eci = (int) bindec(substr($bits, $offset + $width, $width * 7));
 
-        return self::prepend(new Piece(eci: $eci), self::segments(substr($bits, 4 + $width), $version, $eci, $fnc1));
+        return $eci > 999_999 ? null : [new Piece(eci: $eci), $offset + $width * 8];
     }
 
     /**
-     * @return list<Piece>|null
+     * @return array{Piece, int}|null
      */
-    protected static function indicated(string $bits, int $version, ?int $eci): ?array
+    protected static function appended(string $bits, int $offset): ?array
     {
-        $indicator = (int) bindec(substr($bits, 4, 8));
+        if (strlen($bits) < $offset + 16) {
+            return null;
+        }
 
-        return strlen($bits) < 12 || ! array_any(self::INDICATORS, fn (array $range) => $indicator >= $range[0] && $indicator <= $range[1])
-            ? null
-            : self::prepend(new Piece(Mode::Byte, $indicator < 100 ? sprintf('%02d', $indicator) : chr($indicator - 100 & 0xFF), $eci), self::segments(substr($bits, 12), $version, $eci, true));
+        $sequence = new StructuredAppend((int) bindec(substr($bits, $offset, 4)), (int) bindec(substr($bits, $offset + 4, 4)) + 1, (int) bindec(substr($bits, $offset + 8, 8)));
+
+        return $sequence->index >= $sequence->size ? null : [new Piece(sequence: $sequence), $offset + 16];
     }
 
     /**
-     * @return list<Piece>|null
+     * @return array{Piece, int}|null
      */
-    protected static function data(string $bits, Mode $mode, int $version, ?int $eci, bool $fnc1): ?array
+    protected static function indicated(string $bits, int $offset): ?array
+    {
+        $indicator = (int) bindec(substr($bits, $offset, 8));
+
+        return strlen($bits) < $offset + 8 || ! array_any(self::INDICATORS, fn (array $range) => $indicator >= $range[0] && $indicator <= $range[1])
+            ? null
+            : [new Piece(Mode::Byte, $indicator < 100 ? sprintf('%02d', $indicator) : chr($indicator - 100 & 0xFF)), $offset + 8];
+    }
+
+    /**
+     * @return array{Piece, int}|null
+     */
+    protected static function data(string $bits, int $offset, Mode $mode, int $version, ?int $eci, bool $fnc1): ?array
     {
         $width = $mode->countBits($version);
-        $count = (int) bindec(substr($bits, 4, $width));
+        $count = (int) bindec(substr($bits, $offset, $width));
         $length = match ($mode) {
             Mode::Numeric => intdiv($count, 3) * 10 + [0, 4, 7][$count % 3],
             Mode::Alphanumeric => intdiv($count, 2) * 11 + $count % 2 * 6,
@@ -143,11 +167,11 @@ class Bitstream
             default => $count * 8,
         };
 
-        if (strlen($bits) < 4 + $width + $length) {
+        if (strlen($bits) < $offset + $width + $length) {
             return null;
         }
 
-        $payload = substr($bits, 4 + $width, $length);
+        $payload = substr($bits, $offset + $width, $length);
         $bytes = match ($mode) {
             Mode::Numeric => self::numeric($payload, $count),
             Mode::Alphanumeric => self::alphanumeric($payload, $count, $fnc1),
@@ -155,7 +179,7 @@ class Bitstream
             default => implode(array_map(fn (string $byte) => chr((int) bindec($byte) & 0xFF), str_split($payload, 8))),
         };
 
-        return $bytes === null ? null : self::prepend(new Piece($mode, $bytes, $eci), self::segments(substr($bits, 4 + $width + $length), $version, $eci, $fnc1));
+        return $bytes === null ? null : [new Piece($mode, $bytes, $eci), $offset + $width + $length];
     }
 
     protected static function numeric(string $payload, int $count): ?string
@@ -177,40 +201,22 @@ class Bitstream
             return null;
         }
 
-        $text = implode(array_map(fn (int $pair) => self::ALPHANUMERIC[intdiv($pair, 45)].self::ALPHANUMERIC[$pair % 45], $pairs)).($single === null ? '' : self::ALPHANUMERIC[$single]);
+        $text = implode(array_map(fn (int $pair) => Mode::ALPHANUMERIC[intdiv($pair, 45)].Mode::ALPHANUMERIC[$pair % 45], $pairs)).($single === null ? '' : Mode::ALPHANUMERIC[$single]);
 
         return $fnc1 ? strtr($text, ['%%' => '%', '%' => "\x1D"]) : $text;
     }
 
-    protected static function kanji(string $payload): string
+    protected static function kanji(string $payload): ?string
     {
-        return implode(array_map(function (string $character): string {
-            $value = (int) bindec($character);
-            $packed = intdiv($value, 0xC0) << 8 | $value % 0xC0;
-            $code = $packed + ($packed < 0x1F00 ? 0x8140 : 0xC140);
+        $characters = array_map(fn (string $value) => Kanji::shiftJis((int) bindec($value)), str_split($payload, 13));
 
-            return chr($code >> 8 & 0xFF).chr($code & 0xFF);
-        }, str_split($payload, 13)));
-    }
-
-    protected static function sequence(string $bits): StructuredAppend
-    {
-        return new StructuredAppend((int) bindec(substr($bits, 4, 4)), (int) bindec(substr($bits, 8, 4)) + 1, (int) bindec(substr($bits, 12, 8)));
-    }
-
-    /**
-     * @param  list<Piece>|null  $tail
-     * @return list<Piece>|null
-     */
-    protected static function prepend(Piece $piece, ?array $tail): ?array
-    {
-        return $tail === null ? null : [$piece, ...$tail];
+        return in_array(null, $characters, true) ? null : implode($characters);
     }
 
     protected static function converted(string $bytes, string $charset): string
     {
         if (in_array($charset, self::ICONV, true)) {
-            return strtr($bytes, self::table($charset));
+            return strtr($bytes, self::$tables[$charset] ??= self::table($charset));
         }
 
         $substitute = mb_substitute_character();

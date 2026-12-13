@@ -20,7 +20,7 @@ readonly class OneTimePassword extends DataType
         public int $period = 30,
         public ?int $counter = null,
     ) {
-        $violation = static::violation($secret, $account, $issuer, $algorithm, $digits, $period);
+        $violation = static::violation($secret, $account, $issuer, $algorithm, $digits, $period, $counter);
 
         if ($violation !== null) {
             throw $violation;
@@ -57,7 +57,7 @@ readonly class OneTimePassword extends DataType
         return $this->with('period', $period);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         if (preg_match('/^otpauth:\/\/(totp|hotp)\/([^?]*)\??(.*)$/isD', $payload, $matches) !== 1) {
             return null;
@@ -66,7 +66,15 @@ readonly class OneTimePassword extends DataType
         $hotp = strtolower($matches[1]) === 'hotp';
         $label = explode(':', rawurldecode($matches[2]), 2);
         $query = static::parameters($matches[3]);
-        $numbers = array_map(fn (string $key) => isset($query[$key]) && ctype_digit($query[$key]) ? (int) $query[$key] : null, ['digits', 'period', 'counter']);
+        $malformed = $query === null
+            || collect(['digits', 'period', 'counter'])->contains(fn (string $key) => isset($query[$key]) && ! ctype_digit($query[$key]))
+            || (isset($label[1], $query['issuer']) && $query['issuer'] !== $label[0]);
+
+        if ($malformed) {
+            return null;
+        }
+
+        $numbers = array_map(fn (string $key) => isset($query[$key]) ? (int) $query[$key] : null, ['digits', 'period', 'counter']);
         $arguments = [strtoupper($query['secret'] ?? ''), ltrim($label[1] ?? $label[0]), $query['issuer'] ?? (isset($label[1]) ? $label[0] : null), strtoupper($query['algorithm'] ?? 'SHA1'), $numbers[0] ?? 6, $numbers[1] ?? 30];
 
         if ($hotp === ($numbers[2] === null) || static::violation(...$arguments) !== null) {
@@ -79,7 +87,7 @@ readonly class OneTimePassword extends DataType
     public function __toString(): string
     {
         return sprintf('otpauth://%s/%s%s?', $this->counter === null ? 'totp' : 'hotp', $this->issuer === null ? '' : static::uri($this->issuer).':', static::uri($this->account)).http_build_query([
-            'secret' => $this->secret,
+            'secret' => rtrim($this->secret, '='),
             'issuer' => $this->issuer,
             'algorithm' => $this->algorithm === 'SHA1' ? null : $this->algorithm,
             'digits' => $this->digits === 6 ? null : $this->digits,
@@ -88,10 +96,15 @@ readonly class OneTimePassword extends DataType
         ], '', '&', PHP_QUERY_RFC3986);
     }
 
-    protected static function violation(string $secret, string $account, ?string $issuer, string $algorithm, int $digits, int $period): ?InvalidPayload
+    protected static function violation(string $secret, string $account, ?string $issuer, string $algorithm, int $digits, int $period, ?int $counter = null): ?InvalidPayload
     {
+        $length = strlen(rtrim($secret, '='));
+
         return match (true) {
-            preg_match('/^[A-Z2-7]+=*$/D', $secret) !== 1 => InvalidPayload::secret(),
+            preg_match('/^[A-Z2-7]+=*$/D', $secret) !== 1,
+            in_array($length % 8, [1, 3, 6], true),
+            $length !== strlen($secret) && strlen($secret) !== (int) ceil($length / 8) * 8 => InvalidPayload::secret(),
+            $counter !== null && $counter < 0 => InvalidPayload::counter($counter),
             str_contains($account, ':') || str_contains((string) $issuer, ':') => InvalidPayload::label(),
             ! in_array($algorithm, self::ALGORITHMS, true) => InvalidPayload::algorithm($algorithm),
             ! in_array($digits, [6, 8], true) => InvalidPayload::digits($digits),

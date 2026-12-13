@@ -9,6 +9,8 @@ use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 /** @phpstan-consistent-constructor */
 readonly class Upi extends DataType
 {
+    use Amounts;
+
     public string $address;
 
     public string $name;
@@ -23,8 +25,8 @@ readonly class Upi extends DataType
 
     public function __construct(string $address, string $name, int|float|string|null $amount = null, ?string $note = null, ?string $reference = null, ?string $merchantCode = null)
     {
-        $normalised = is_float($amount) ? number_format($amount, 2, '.', '') : static::string($amount);
-        $violation = static::violation($address, $normalised);
+        $normalised = static::plain($amount);
+        $violation = static::violation($address, $name, $normalised, $merchantCode);
 
         if ($violation !== null) {
             throw $violation;
@@ -32,7 +34,7 @@ readonly class Upi extends DataType
 
         $this->address = $address;
         $this->name = $name;
-        $this->amount = $normalised === null ? null : number_format((float) $normalised, 2, '.', '');
+        $this->amount = static::cents($normalised);
         $this->note = $note;
         $this->reference = $reference;
         $this->merchantCode = $merchantCode;
@@ -63,11 +65,11 @@ readonly class Upi extends DataType
         return $this->with('merchantCode', $merchantCode);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         $query = preg_match('/^upi:\/\/pay\?(.*)$/isD', $payload, $matches) === 1 ? static::parameters($matches[1]) : [];
 
-        if (! isset($query['pa'], $query['pn']) || static::violation($query['pa'], $query['am'] ?? null) !== null) {
+        if (! isset($query['pa'], $query['pn']) || strtoupper($query['cu'] ?? 'INR') !== 'INR' || static::violation($query['pa'], $query['pn'], $query['am'] ?? null, $query['mc'] ?? null) !== null) {
             return null;
         }
 
@@ -76,7 +78,7 @@ readonly class Upi extends DataType
 
     public function __toString(): string
     {
-        return 'upi://pay?'.collect(array_filter([
+        return 'upi://pay?'.str_replace('%40', '@', http_build_query([
             'pa' => $this->address,
             'pn' => $this->name,
             'am' => $this->amount,
@@ -84,14 +86,16 @@ readonly class Upi extends DataType
             'tn' => $this->note,
             'tr' => $this->reference,
             'mc' => $this->merchantCode,
-        ], fn (?string $value) => $value !== null))->map(fn (string $value, string $key) => "{$key}=".static::uri($value))->implode('&');
+        ], '', '&', PHP_QUERY_RFC3986));
     }
 
-    protected static function violation(string $address, ?string $amount): ?InvalidPayload
+    protected static function violation(string $address, string $name, ?string $amount, ?string $merchantCode): ?InvalidPayload
     {
         return match (true) {
             preg_match('/^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$/D', $address) !== 1 => InvalidPayload::vpa($address),
-            $amount !== null && (preg_match('/^\d{1,9}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0) => InvalidPayload::amount($amount),
+            $name === '' => InvalidPayload::payee(),
+            $amount !== null && ! static::fitsCents($amount, 9) => InvalidPayload::amount($amount),
+            $merchantCode !== null && preg_match('/^\d{4}$/D', $merchantCode) !== 1 => InvalidPayload::merchantCode($merchantCode),
             default => null,
         };
     }

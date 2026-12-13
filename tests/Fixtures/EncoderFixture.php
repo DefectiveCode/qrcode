@@ -10,12 +10,12 @@ use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Shared\Mode;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Encoder\Optimize;
-use DefectiveCode\QrCode\Encoder\EncodeStatus;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
+use DefectiveCode\QrCode\Encoder\Native\EncodeStatus;
 
 readonly class EncoderFixture
 {
@@ -89,7 +89,7 @@ readonly class EncoderFixture
             'eci' => (int) $eci ?: null,
             'boostErrorCorrection' => $boost === '1',
             'kanji' => $kanji === '1',
-            'optimizeFor' => Optimize::cases()[(int) $optimizeFor],
+            'optimizeFor' => [Optimize::Size, Optimize::Speed][(int) $optimizeFor],
         ];
         $status = EncodeStatus::from((int) $status);
 

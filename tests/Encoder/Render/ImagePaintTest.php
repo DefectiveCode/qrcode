@@ -10,7 +10,6 @@ use ErrorException;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Fit;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
-use DefectiveCode\QrCode\Encoder\Render\Tone;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
@@ -173,21 +172,22 @@ class ImagePaintTest extends TestCase
     }
 
     #[DataProvider('tones')]
-    public function testItRendersTransparentPixelsAsAPlainCode(Tone $tone, int $mask, int $expected): void
+    public function testItRendersTransparentPixelsAsAPlainCode(bool $light, int $mask, int $expected): void
     {
-        $paint = new ImagePaint(self::bytes(16, 16, fn () => 0x7F3366CC), tone: $tone);
+        $paint = ImagePaint::fromBytes(self::bytes(16, 16, fn () => 0x7F3366CC));
+        $paint = $light ? $paint->light() : $paint;
 
         $this->assertSame($expected, imagecolorat($paint->texture(Color::white(), 25), 128, 128) & $mask);
     }
 
     /**
-     * @return array<string, array{Tone, int, int}>
+     * @return array<string, array{bool, int, int}>
      */
     public static function tones(): array
     {
         return [
-            'dark becomes opaque black' => [Tone::Dark, 0x7FFFFFFF, 0x000000],
-            'light stays transparent' => [Tone::Light, 0x7F000000, 0x7F000000],
+            'dark becomes opaque black' => [false, 0x7FFFFFFF, 0x000000],
+            'light stays transparent' => [true, 0x7F000000, 0x7F000000],
         ];
     }
 
@@ -204,6 +204,50 @@ class ImagePaintTest extends TestCase
         $this->assertGreaterThanOrEqual(4.5, ($floor + 0.05) / (max(0.0, ...array_map(self::luminance(...), $dark)) + 0.05));
         $this->assertGreaterThanOrEqual(ImagePaint::GAP, $luma - max(0.0, ...array_map(self::luma(...), $dark)));
         $this->assertGreaterThanOrEqual(ImagePaint::FLOOR, min(1.0, ...array_map(self::luminance(...), $light)));
+        $this->assertGreaterThanOrEqual(ImagePaint::GAP, min(255.0, ...array_map(self::luma(...), $light)) - max(0.0, ...array_map(self::luma(...), $dark)));
+    }
+
+    #[DataProvider('unreachable')]
+    public function testItRefusesABackgroundOrContrastThatCannotBeMet(ImagePaint $paint, Color $background, string $message): void
+    {
+        $this->expectException(InsufficientContrast::class);
+        $this->expectExceptionMessage($message);
+
+        $paint->texture($background, 25);
+    }
+
+    /**
+     * @return array<string, array{ImagePaint, Color, string}>
+     */
+    public static function unreachable(): array
+    {
+        $red = self::bytes(4, 4, fn () => 0xFF0000);
+
+        return [
+            'pure red passes the ratio but not the luma gap' => [ImagePaint::fromBytes($red), new Color(255, 0, 0), 'An image paint needs a background at least 90 BT.601 luma above black (255, 0, 0).'],
+            'a tint beyond the light floor' => [ImagePaint::fromBytes($red, contrast: 17, tint: true), Color::white(), 'A tinted or Halftone image paint reaches a contrast ratio of at most 16:1, because its light pixels may be as dark as the light floor (17 given).'],
+        ];
+    }
+
+    public function testItKeepsAOnePixelShortSideWhenContainingAnExtremeAspect(): void
+    {
+        $png = imagecreatefromstring(ImagePaint::fromBytes(self::bytes(1, 2048, fn () => 0xFF0000), fit: Fit::Contain)->png) ?: self::fail('The fitted PNG does not decode.');
+
+        $this->assertSame(0xFF0000, imagecolorat($png, 127, 128));
+    }
+
+    public function testItStoresAPaletteTextureAsTruecolourOnUnserialize(): void
+    {
+        $paint = ImagePaint::fromBytes(self::bytes(4, 4, fn () => 0xFF0000));
+        $palette = imagecreatetruecolor(ImagePaint::SIZE, ImagePaint::SIZE);
+        imagefill($palette, 0, 0, 0x00FF00);
+        imagetruecolortopalette($palette, false, 2);
+        ob_start();
+        imagepng($palette);
+        $restored = unserialize(str_replace(serialize($paint->png), serialize((string) ob_get_clean()), serialize($paint)));
+
+        $this->assertInstanceOf(ImagePaint::class, $restored);
+        $this->assertTrue(imageistruecolor(imagecreatefromstring($restored->png) ?: self::fail('The stored PNG does not decode.')));
     }
 
     /**

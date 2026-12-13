@@ -35,8 +35,22 @@ class VCardTest extends TestCase
             'ADR:;;12 St James\'s Square\; London;;;;',
             'NOTE:Notes on the engine\nby A.A.L.',
             'END:VCARD',
-        ]), (string) $card);
+        ])."\r\n", (string) $card);
         $this->assertEquals($card, VCard::parse((string) $card));
+    }
+
+    /**
+     * @see https://www.rfc-editor.org/rfc/rfc6350#section-3.2
+     */
+    public function testItFoldsLongLinesOnCharacterBoundariesAndMatchesBoundaryLines(): void
+    {
+        $card = VCard::named('Ada', 'Lovelace')->note(str_repeat('é', 100)."\nEND:VCARD");
+        $lines = explode("\r\n", (string) $card);
+
+        $this->assertTrue(collect($lines)->every(fn (string $line) => strlen($line) <= 75 && mb_check_encoding($line, 'UTF-8')));
+        $this->assertEquals($card, VCard::parse((string) $card));
+        $this->assertEquals(new VCard('Ada', 'Lovelace', emails: ['a@b.com']), VCard::parse("BEGIN:VCARD\nN:Lovelace;Ada\nitem1.EMAIL;type=INTERNET:a@b.com\nEND:VCARD"));
+        $this->assertNull(VCard::parse("BEGIN:VCARD\nN:x\nURL:http://a\rb\nEND:VCARD"));
     }
 
     public function testItReadsAThirdPartyCardAndRejectsOneWithoutAName(): void

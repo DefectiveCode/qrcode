@@ -33,13 +33,12 @@ class ReedSolomonTest extends TestCase
     }
 
     #[DataProvider('symbols')]
-    public function testItNeverReturnsAWrongBlockPastItsCapacity(int $version, ErrorCorrection $errorCorrection): void
+    public function testItRefusesABlockWithOneErrorMoreThanItCanCorrect(int $version, ErrorCorrection $errorCorrection): void
     {
-        $block = self::block($version, $errorCorrection);
-        $ecc = Version::eccCodewordsPerBlock($version, $errorCorrection);
-        $corrected = ReedSolomon::correct(self::damaged($block, Codewords::correctable($version, $errorCorrection) + 1, 0), $ecc, Codewords::correctable($version, $errorCorrection));
+        $correctable = Codewords::correctable($version, $errorCorrection);
+        $damaged = self::damaged(self::block($version, $errorCorrection), $correctable + 1, 0);
 
-        $this->assertTrue($corrected === null || ReedSolomon::remainder(array_slice($corrected, 0, -$ecc), ReedSolomon::divisor($ecc)) === array_slice($corrected, -$ecc));
+        $this->assertNull(ReedSolomon::correct($damaged, Version::eccCodewordsPerBlock($version, $errorCorrection), $correctable));
     }
 
     #[DataProvider('symbols')]

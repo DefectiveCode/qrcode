@@ -21,7 +21,7 @@ class ConnectedDotsModule implements ModuleShape
 
     public function path(ModuleGrid $grid): Path
     {
-        return new Path($grid->darkModules()->flatMap(fn (Module $module) => $this->dot($grid, $module)->operations())->all());
+        return $grid->cells(fn (Module $module) => $this->dot($grid, $module));
     }
 
     protected function dot(ModuleGrid $grid, Module $module): Path

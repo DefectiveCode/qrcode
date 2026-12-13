@@ -42,7 +42,9 @@ readonly class WiFi extends DataType
         $this->anonymousIdentity = static::string($config['anonymousIdentity'] ?? null);
         $this->identity = static::string($config['identity'] ?? null);
         $this->phase2 = $config['phase2'] ?? null;
-        $this->transitionDisable = isset($config['transitionDisable']) ? (int) $config['transitionDisable'] : null;
+        $this->transitionDisable = isset($config['transitionDisable'])
+            ? filter_var($config['transitionDisable'], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE) ?? throw InvalidPayload::transitionDisable($config['transitionDisable'])
+            : null;
 
         $violation = static::violation($this->transitionDisable, $this->eap, $this->identity);
 
@@ -73,7 +75,7 @@ readonly class WiFi extends DataType
 
     public function enterprise(string $method, string $identity, ?string $anonymousIdentity = null, ?string $phase2 = null): static
     {
-        return $this->rebuild(['encryption' => $this->encryption ?? 'WPA2-EAP', 'eap' => $method, 'identity' => $identity, 'anonymousIdentity' => $anonymousIdentity, 'phase2' => $phase2]);
+        return $this->rebuild(['encryption' => str_contains((string) $this->encryption, 'EAP') ? $this->encryption : 'WPA2-EAP', 'eap' => $method, 'identity' => $identity, 'anonymousIdentity' => $anonymousIdentity, 'phase2' => $phase2]);
     }
 
     public function transitionDisable(int $transitionDisable): static
@@ -81,9 +83,11 @@ readonly class WiFi extends DataType
         return $this->with('transitionDisable', $transitionDisable);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        $fields = str_starts_with($payload, 'WIFI:') ? array_map(fn (array $values) => static::unmecard($values[0]), static::fields(substr($payload, 5))) : null;
+        $fields = str_starts_with($payload, 'WIFI:')
+            ? collect(static::fields(substr($payload, 5)))->map(fn (array $values, string $key) => static::unmecard(in_array($key, ['S', 'P'], true) ? static::unquoted($values[0]) : $values[0]))->all()
+            : null;
 
         if ($fields === null || ($fields['S'] ?? '') === '' || (isset($fields['R']) && preg_match('/^[0-9a-f]$/iD', $fields['R']) !== 1)) {
             return null;
@@ -106,7 +110,7 @@ readonly class WiFi extends DataType
 
     public function __toString(): string
     {
-        return 'WIFI:'.collect(array_filter([
+        return static::record('WIFI', array_values(collect([
             'T' => $this->encryption,
             'R' => $this->transitionDisable === null ? null : dechex($this->transitionDisable),
             'S' => $this->ssid,
@@ -116,16 +120,19 @@ readonly class WiFi extends DataType
             'A' => $this->anonymousIdentity,
             'I' => $this->identity,
             'PH2' => $this->phase2,
-        ], fn (?string $value) => $value !== null))
-            ->map(fn (string $value, string $key) => "{$key}:".static::mecard($value).';')
-            ->implode('').';';
+        ])->map(fn (?string $value, string $key) => [$key, $value === null ? null : static::mecard($value)])->all()));
+    }
+
+    protected static function unquoted(string $value): string
+    {
+        return (string) preg_replace('/^"((?:[^"\\\\]++|\\\\.)*+)"$/sD', '$1', $value);
     }
 
     protected static function violation(?int $transitionDisable, ?string $eap, ?string $identity): ?InvalidPayload
     {
         return match (true) {
             $transitionDisable !== null && ($transitionDisable < 0 || $transitionDisable > 15) => InvalidPayload::transitionDisable($transitionDisable),
-            $eap !== null && $identity === null => InvalidPayload::identity(),
+            $eap !== null && ($identity ?? '') === '' => InvalidPayload::identity(),
             default => null,
         };
     }

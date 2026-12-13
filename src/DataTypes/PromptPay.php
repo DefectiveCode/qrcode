@@ -9,20 +9,22 @@ use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 /** @phpstan-consistent-constructor */
 readonly class PromptPay extends DataType
 {
+    use Amounts;
+
     public const string AID = 'A000000677010111';
 
     public ?string $amount;
 
     public function __construct(public string $account, int|float|string|null $amount = null)
     {
-        $normalised = is_float($amount) ? number_format($amount, 2, '.', '') : static::string($amount);
+        $normalised = static::plain($amount);
         $violation = static::violation($account, $normalised);
 
         if ($violation !== null) {
             throw $violation;
         }
 
-        $this->amount = $normalised === null ? null : number_format((float) $normalised, 2, '.', '');
+        $this->amount = static::cents($normalised);
     }
 
     public static function account(string $account): static
@@ -35,7 +37,7 @@ readonly class PromptPay extends DataType
         return $this->with('amount', $amount);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         $tags = Emvco::parse($payload)->tags ?? [];
         $merchant = is_array($tags[29] ?? null) ? $tags[29] : [];
@@ -65,8 +67,8 @@ readonly class PromptPay extends DataType
     protected static function violation(string $account, ?string $amount): ?InvalidPayload
     {
         return match (true) {
-            preg_match('/^(0\d{9}|\d{13})$/D', $account) !== 1 => InvalidPayload::account($account),
-            $amount !== null && (preg_match('/^\d{1,10}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0) => InvalidPayload::amount($amount),
+            preg_match('/^(0(?!0{9})\d{9}|\d{13})$/D', $account) !== 1 => InvalidPayload::account($account),
+            $amount !== null && ! static::fitsCents($amount, 10) => InvalidPayload::amount($amount),
             default => null,
         };
     }

@@ -10,6 +10,8 @@ use ImagickDraw;
 use ImagickPixel;
 use ErrorException;
 use ImagickException;
+use RuntimeException;
+use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Shared\Image\Engine;
@@ -18,6 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Shared\Image\GdEngine;
 use DefectiveCode\QrCode\Exceptions\InvalidImage;
 use DefectiveCode\QrCode\Shared\Image\VipsEngine;
+use DefectiveCode\QrCode\Shared\Image\RasterFormat;
 use DefectiveCode\QrCode\Shared\Image\ImagickEngine;
 
 class ImagesTest extends TestCase
@@ -218,6 +221,83 @@ class ImagesTest extends TestCase
         $formats = ['PNG', 'JPEG', 'GIF', 'WEBP', 'TIFF', 'BMP'];
 
         $this->assertSame(array_fill_keys($formats, true), collect($formats)->mapWithKeys(fn (string $format) => [$format => (new ImagickEngine)->accepts((string) self::raster($format))])->all());
+    }
+
+    /**
+     * @param  class-string<Engine>  $engine
+     */
+    #[DataProvider('engines')]
+    public function testItRefusesAJpegWithMoreThanAHundredScans(string $engine): void
+    {
+        $jpeg = (string) self::raster('JPEG');
+        $markers = fn (int $total) => str_repeat("\xFF\xDA", $total - substr_count($jpeg, "\xFF\xDA"));
+        $scans = fn (int $total) => substr($jpeg, 0, 2)."\xFF\xFE".pack('n', strlen($markers($total)) + 2).$markers($total).substr($jpeg, 2);
+
+        $this->assertStringStartsWith("\x89PNG", (new $engine)->png($scans(100), Images::LIMIT));
+        $this->assertThrows(fn () => (new $engine)->png($scans(101), Images::LIMIT), InvalidImage::class, 'The image cannot be read.');
+        $this->assertThrows(fn () => (new $engine)->luma($scans(101), Images::LIMIT, 40), InvalidImage::class, 'The image cannot be read.');
+    }
+
+    public function testItFallsThroughWhenAnEngineCannotDecodeAFormatItAccepts(): void
+    {
+        $images = new class extends Images
+        {
+            public static function engines(?RasterFormat $format = null): Collection
+            {
+                return collect([new class extends GdEngine
+                {
+                    protected function decode(string $bytes): string
+                    {
+                        throw $this->failure(new RuntimeException("no decode delegate for this image format `HEIC'"));
+                    }
+                }, new GdEngine]);
+            }
+        };
+
+        $this->assertStringStartsWith("\x89PNG", $images::png((string) self::raster('PNG'), Images::LIMIT));
+    }
+
+    public function testItStopsAtTheFirstEngineForABrokenImage(): void
+    {
+        $images = new class extends Images
+        {
+            public static function engines(?RasterFormat $format = null): Collection
+            {
+                return collect([new class extends GdEngine
+                {
+                    protected function decode(string $bytes): string
+                    {
+                        throw $this->failure(new RuntimeException('premature end of file'));
+                    }
+                }, new GdEngine]);
+            }
+        };
+
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage('The image cannot be read.');
+
+        $images::png((string) self::raster('PNG'), Images::LIMIT);
+    }
+
+    #[DataProvider('unreadablePaths')]
+    public function testItReadsOnlyLocalFilesOfAtMostSixteenMebibytes(string $path): void
+    {
+        $this->expectException(InvalidImage::class);
+        $this->expectExceptionMessage('The image cannot be read.');
+
+        Images::read($path);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unreadablePaths(): array
+    {
+        return [
+            'UNC' => ['\\\\server\\share\\logo.png'],
+            'network' => ['//server/share/logo.png'],
+            'stream wrapper' => ['file:///etc/passwd'],
+        ];
     }
 
     public function testItRefusesMoreThanSixteenMebibytes(): void

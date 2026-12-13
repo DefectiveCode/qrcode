@@ -39,6 +39,17 @@ class OneTimePasswordTest extends TestCase
         $this->assertNull(OneTimePassword::parse('otpauth://hotp/ada?secret=JBSWY3DPEHPK3PXP'));
     }
 
+    public function testItRejectsUndecodableSecretsConflictingIssuersAndMalformedNumbers(): void
+    {
+        $this->assertSame('otpauth://totp/ada?secret=MFRGG', (string) OneTimePassword::totp('MFRGG===', 'ada'));
+        $this->assertThrows(fn () => OneTimePassword::totp('MFR', 'ada'), InvalidPayload::class);
+        $this->assertThrows(fn () => OneTimePassword::totp('MFRGG=', 'ada'), InvalidPayload::class);
+        $this->assertThrows(fn () => OneTimePassword::hotp('JBSWY3DPEHPK3PXP', 'ada', -1), InvalidPayload::class, 'counter must not be negative');
+        $this->assertNull(OneTimePassword::parse('otpauth://totp/Other:ada?secret=JBSWY3DPEHPK3PXP&issuer=Example'));
+        $this->assertNull(OneTimePassword::parse('otpauth://totp/ada?secret=JBSWY3DPEHPK3PXP&period=abc'));
+        $this->assertNull(OneTimePassword::parse('otpauth://totp/ada?secret=JBSWY3DPEHPK3PXP&digits='));
+    }
+
     public function testItRejectsAnInvalidSecretDigitsAlgorithmOrLabel(): void
     {
         $this->assertNull(OneTimePassword::parse('otpauth://totp/ada?secret=JBSWY3DPEHPK3PX1'));

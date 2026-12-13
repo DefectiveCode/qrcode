@@ -19,7 +19,7 @@ class CurrencyTest extends TestCase
                 'Litecoin' => ['litecoin', null, 8, 'amount'],
                 'Dogecoin' => ['dogecoin', null, 8, 'amount'],
                 'BitcoinCash' => ['bitcoincash', null, 8, 'amount'],
-                'Ethereum' => ['ethereum', null, 18, 'value'],
+                'Ethereum' => ['ethereum', 1, 18, 'value'],
                 'Polygon' => ['ethereum', 137, 18, 'value'],
                 'BnbSmartChain' => ['ethereum', 56, 18, 'value'],
                 'Arbitrum' => ['ethereum', 42161, 18, 'value'],
@@ -70,6 +70,10 @@ class CurrencyTest extends TestCase
         $this->assertSame('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', Currency::Bitcoin->normalised('BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4'));
         $this->assertSame('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', Currency::Bitcoin->normalised('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'));
         $this->assertSame('qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a', Currency::BitcoinCash->normalised('BITCOINCASH:QPM2QSZNHKS23Z7629MMS6S4CWEF74VCWVY22GDX6A'));
+        $this->assertTrue(Currency::BitcoinCash->valid('bitcoincash:ppm2qsznhks23z7629mms6s4cwef74vcwvn0h829pq'));
+        $this->assertFalse(Currency::BitcoinCash->valid('bitcoincash:a5a8yrhz'));
+        $this->assertFalse(Currency::BitcoinCash->valid('BITCOINCASH:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'));
+        $this->assertFalse(Currency::BitcoinCash->valid('bitcoincash:qpzry9x8gf2tvdw0s3jn54khce6mua7lcw20ayyn'));
         $this->assertSame('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', Currency::Arbitrum->normalised('0x5AAEB6053F3E94C9B9A09F33669435E7EF1BEAED'));
     }
 }

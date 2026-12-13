@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode;
 
+use Throwable;
 use DateTimeInterface;
 use BadMethodCallException;
 use Illuminate\Support\HtmlString;
+use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mode;
-use Illuminate\Support\LazyCollection;
+use DefectiveCode\QrCode\Shared\Kanji;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Encoder\Encoders;
+use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\DataTypes\Address;
 use DefectiveCode\QrCode\DataTypes\Currency;
 use DefectiveCode\QrCode\DataTypes\DataType;
@@ -25,6 +28,7 @@ use DefectiveCode\QrCode\Encoder\Render\Style;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Encoder\Render\EyeFill;
 use DefectiveCode\QrCode\Encoder\Render\Modules;
+use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidData;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
@@ -47,6 +51,8 @@ use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
 /**
+ * @phpstan-type Options array{errorCorrection: ErrorCorrection, mode: Mode, version: ?int, eci: ?int, boostErrorCorrection: bool, kanji: bool}
+ *
  * @method HtmlString|string|null meCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method HtmlString|string|null vCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method HtmlString|string|null calendar(string $summary, DateTimeInterface $start, ?DateTimeInterface $end = null, ?string $location = null, ?string $description = null, ?string $url = null)
@@ -58,7 +64,7 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
  * @method HtmlString|string|null email(?string $address = null, int|float|string|null $subject = null, int|float|string|null $body = null)
  * @method HtmlString|string|null phoneNumber(int|string $number)
  * @method HtmlString|string|null SMS(int|string|null $phoneNumber = null, int|float|string|null $message = null)
- * @method HtmlString|string|null geo(int|float|string $latitude, int|float|string $longitude)
+ * @method HtmlString|string|null geo(int|float|string $latitude, int|float|string $longitude, int|float|string|null $altitude = null, int|float|string|null $uncertainty = null)
  * @method HtmlString|string|null wiFi(array{ssid?: int|string|null, encryption?: int|string|null, password?: int|string|null, hidden?: bool|int|string|null, eap?: ?string, anonymousIdentity?: int|string|null, identity?: int|string|null, phase2?: ?string, transitionDisable?: int|string|null} $config = [])
  * @method HtmlString|string|null lightning(string $invoice, ?string $fallback = null)
  * @method HtmlString|string|null oneTimePassword(string $secret, string $account, ?string $issuer = null, string $algorithm = 'SHA1', int $digits = 6, int $period = 30, ?int $counter = null)
@@ -70,48 +76,6 @@ use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
  */
 class Generator
 {
-    public const array ECI = [
-        'ISO-8859-2' => 4,
-        'ISO-8859-3' => 5,
-        'ISO-8859-4' => 6,
-        'ISO-8859-5' => 7,
-        'ISO-8859-6' => 8,
-        'ISO-8859-7' => 9,
-        'ISO-8859-8' => 10,
-        'ISO-8859-9' => 11,
-        'ISO-8859-10' => 12,
-        'ISO-8859-11' => 13,
-        'ISO-8859-12' => 14,
-        'ISO-8859-13' => 15,
-        'ISO-8859-14' => 16,
-        'ISO-8859-15' => 17,
-        'ISO-8859-16' => 18,
-        'SJIS' => 20,
-        'SHIFT_JIS' => 20,
-        'CP1250' => 21,
-        'WINDOWS-1250' => 21,
-        'CP1251' => 22,
-        'WINDOWS-1251' => 22,
-        'CP1252' => 23,
-        'WINDOWS-1252' => 23,
-        'CP1256' => 24,
-        'WINDOWS-1256' => 24,
-        'UNICODE_BIG_UNMARKED' => 25,
-        'UTF-16BE' => 25,
-        'UNICODEBIG' => 25,
-        'UTF8' => 26,
-        'UTF-8' => 26,
-        'ASCII' => 27,
-        'US-ASCII' => 27,
-        'BIG5' => 28,
-        'GB18030' => 29,
-        'GB2312' => 29,
-        'EUC_CN' => 29,
-        'GBK' => 29,
-        'EUC_KR' => 30,
-        'EUC-KR' => 30,
-    ];
-
     protected string $format = 'svg';
 
     protected int $pixels = 100;
@@ -145,6 +109,10 @@ class Generator
 
     protected ?int $version = null;
 
+    protected ?bool $kanji = null;
+
+    protected bool $ignoreScanLimits = false;
+
     /**
      * @param  array<array-key, mixed>  $arguments
      */
@@ -154,17 +122,18 @@ class Generator
         $overlay = $type::overlay();
 
         if ($overlay !== null && $this->logo !== null) {
-            throw InvalidLogo::mandated($type);
+            throw InvalidLogo::required($type);
         }
 
         $payload = new $type(...$arguments);
+        $brand = $overlay === null ? $this->brand($payload) : null;
 
-        return $this->render((string) $payload, $type::encoding() ?? $this->encoding, $type::errorCorrection(), $overlay ?? $this->brand($payload), $overlay !== null, null);
+        return $this->render((string) $payload, $type, $overlay, $brand);
     }
 
     public function generate(string $text, ?string $filename = null): HtmlString|string|null
     {
-        return $this->render($text, $this->encoding, null, null, false, $filename);
+        return $this->render($text, DataType::class, filename: $filename);
     }
 
     public function merge(string $filepath, float $percentage = .2, bool $absolute = false): self
@@ -267,6 +236,13 @@ class Generator
         return $this;
     }
 
+    public function kanji(bool $enabled = true): self
+    {
+        $this->kanji = $enabled;
+
+        return $this;
+    }
+
     public function errorCorrection(string $errorCorrection): self
     {
         $this->errorCorrection = match (strtoupper($errorCorrection)) {
@@ -294,29 +270,43 @@ class Generator
         return $this;
     }
 
-    protected function render(string $text, string $encoding, ?ErrorCorrection $preferred, ?Logo $typeLogo, bool $mandated, ?string $filename): HtmlString|string|null
+    public function ignoreScanLimits(bool $ignore = true): self
     {
-        $bytes = @iconv('UTF-8', $encoding, $text);
+        $this->ignoreScanLimits = $ignore;
 
-        if ($bytes === false) {
-            throw InvalidData::encoding($encoding);
-        }
+        return $this;
+    }
+
+    /**
+     * @param  class-string<DataType>  $type
+     */
+    protected function render(string $text, string $type, ?Logo $overlay = null, ?Logo $brand = null, ?string $filename = null): HtmlString|string|null
+    {
+        $declared = $type::encoding();
+        $encoding = $declared ?? $this->encoding;
+        $eligible = $declared === null && $this->searchable($text, $encoding);
+        $searchKanji = $eligible && ($this->kanji ?? Config::current()->kanji);
+        $forceKanji = ! $searchKanji && $encoding === 'SHIFT-JIS' && Kanji::covers($text);
+        $data = $searchKanji || $forceKanji ? $text : $this->transcoded($text, $encoding);
 
         if ($this->logo !== null && $this->logoPercentage > 1) {
             throw InvalidLogo::percentage();
         }
 
-        $kanji = $encoding === 'SHIFT-JIS' && $this->kanji($bytes);
-        $data = $kanji ? $text : $bytes;
         $options = [
-            'errorCorrection' => ($mandated ? $preferred : $this->errorCorrection) ?? ($this->logo === null && $typeLogo === null ? $preferred ?? ErrorCorrection::Low : ErrorCorrection::High),
-            'boostErrorCorrection' => ! $mandated,
-            'mode' => $kanji ? Mode::Kanji : Mode::Auto,
-            'eci' => $encoding === $this->encoding ? self::ECI[$encoding] ?? null : null,
+            'errorCorrection' => $this->correction($type, $overlay),
+            'mode' => $forceKanji ? Mode::Kanji : Mode::Auto,
             'version' => $this->version,
+            'eci' => $declared === null && ! $searchKanji ? Eci::number($encoding) : null,
+            'boostErrorCorrection' => $type::boostErrorCorrection(),
+            'kanji' => $searchKanji,
         ];
-        $matrix = $this->grown($data, $options, $typeLogo, $mandated, Encoders::make()->encode($data, new EncodeOptions(...$options)));
-        $output = Renderers::for($this->format)->render($matrix, $this->styleFor($matrix, $typeLogo, $mandated));
+
+        $output = Rescue::from(
+            ScanLimitExceeded::class,
+            fn () => $this->output($data, $options, $type, $overlay, $brand),
+            fn (Throwable $exceeded) => throw $eligible && ! $searchKanji && $exceeded instanceof ScanLimitExceeded ? ScanLimitExceeded::kanji($exceeded) : $exceeded,
+        );
 
         if ($filename !== null) {
             file_put_contents($filename, $output);
@@ -327,29 +317,105 @@ class Generator
         return class_exists(HtmlString::class) ? new HtmlString($output) : $output;
     }
 
-    /**
-     * @param  array{errorCorrection: ErrorCorrection, boostErrorCorrection: bool, mode: Mode, eci: ?int, version: ?int}  $options
-     */
-    protected function grown(string $data, array $options, ?Logo $typeLogo, bool $mandated, Matrix $matrix): Matrix
+    protected function searchable(string $text, string $encoding): bool
     {
-        if ($this->version !== null || (! $mandated && (($this->logo === null && $typeLogo === null) || $matrix->errorCorrection !== ErrorCorrection::High))) {
-            return $matrix;
+        return ($encoding === 'ISO-8859-1' || Eci::number($encoding) === 26)
+            && Config::current()->optimizeFor === Optimize::Size
+            && Kanji::eligible($text);
+    }
+
+    protected function transcoded(string $text, string $encoding): string
+    {
+        $bytes = @iconv('UTF-8', $encoding, $text);
+
+        return $bytes === false ? throw InvalidData::encoding($encoding) : $bytes;
+    }
+
+    /**
+     * @param  class-string<DataType>  $type
+     */
+    protected function correction(string $type, ?Logo $overlay): ErrorCorrection
+    {
+        if ($overlay !== null) {
+            return $type::errorCorrection() ?? ErrorCorrection::High;
         }
 
-        return LazyCollection::range($matrix->version, max($matrix->version, $this->cap($mandated)))
-            ->map(fn (int $version) => $version === $matrix->version ? $matrix : Encoders::make()->encode($data, new EncodeOptions(...[...$options, 'version' => $version])))
-            ->first(fn (Matrix $candidate) => Rescue::from([ScanLimitExceeded::class, InvalidLogo::class], fn () => (bool) (new Composer)->compose($candidate, $this->styleFor($candidate, $typeLogo, $mandated)), false))
-            ?? $matrix;
+        if ($this->errorCorrection !== null) {
+            return $this->errorCorrection;
+        }
+
+        if ($this->logo !== null) {
+            return ErrorCorrection::High;
+        }
+
+        return $type::errorCorrection() ?? ErrorCorrection::Low;
     }
 
-    protected function cap(bool $mandated): int
+    /**
+     * @param  Options  $options
+     * @param  class-string<DataType>  $type
+     */
+    protected function output(string $data, array $options, string $type, ?Logo $overlay, ?Logo $brand): string
     {
-        $module = $this->module();
+        $layout = null;
 
-        return $mandated ? 40 : min(Composer::LOGO_SCAN_LIMITS[$module::class] ?? 40, Composer::SCAN_LIMITS[$module::class] ?? 40);
+        if ($brand !== null) {
+            $branded = [...$options, 'errorCorrection' => ErrorCorrection::High];
+            $layout = Rescue::from(
+                DataTooLong::class,
+                fn () => $this->layout($data, $branded, $type, $brand, optional: true),
+            );
+        }
+
+        [$matrix, $style] = $layout ?? $this->layout($data, $options, $type, $overlay);
+
+        return Renderers::for($this->format)->render($matrix, $style);
     }
 
-    protected function styleFor(Matrix $matrix, ?Logo $typeLogo, bool $mandated): Style
+    /**
+     * @param  Options  $options
+     * @param  class-string<DataType>  $type
+     * @return ($optional is true ? array{Matrix, Style}|null : array{Matrix, Style})
+     */
+    protected function layout(string $data, array $options, string $type, ?Logo $typeLogo, bool $optional = false): ?array
+    {
+        $encoder = Encoders::make();
+        $matrix = $encoder->encode($data, new EncodeOptions(...$options));
+        $style = $this->styleFor($matrix, $type, $typeLogo);
+        $natural = [$matrix, $style];
+        $canGrow = $this->version === null && ($style->ignoreScanLimits || $matrix->errorCorrection === ErrorCorrection::High);
+
+        if ($style->logo === null || (! $canGrow && ! $optional)) {
+            return $natural;
+        }
+
+        $composer = new Composer;
+        $limit = $canGrow ? $composer->maximumVersion($style) : $matrix->version;
+
+        for ($version = $matrix->version; $version <= $limit; $version++) {
+            if ($version > $matrix->version) {
+                $options['version'] = $version;
+                $matrix = $encoder->encode($data, new EncodeOptions(...$options));
+                $style = $this->logo === null ? $style : $this->styleFor($matrix, $type, $typeLogo);
+            }
+
+            $knockout = Rescue::from(
+                [ScanLimitExceeded::class, InvalidLogo::class],
+                fn () => $composer->check($matrix, $style),
+            );
+
+            if ($knockout !== null) {
+                return [$matrix, $style];
+            }
+        }
+
+        return $optional ? null : $natural;
+    }
+
+    /**
+     * @param  class-string<DataType>  $type
+     */
+    protected function styleFor(Matrix $matrix, string $type, ?Logo $typeLogo): Style
     {
         $module = $this->module();
 
@@ -366,7 +432,7 @@ class Generator
                 bottomLeft: $this->eyeColors[2] ?? null,
             ),
             logo: $typeLogo ?? $this->scaledLogo($matrix),
-            mandatedLogo: $mandated,
+            ignoreScanLimits: $this->ignoreScanLimits || $type::ignoreScanLimits(),
         );
     }
 
@@ -396,11 +462,7 @@ class Generator
 
     protected function scaledLogo(Matrix $matrix): ?Logo
     {
-        if ($this->logo === null) {
-            return null;
-        }
-
-        return new Logo($this->logo->image, scale: $this->logoPercentage * ($matrix->size + 2 * $this->margin) / $matrix->size / min(1, $this->logo->aspect()));
+        return $this->logo?->scaled($this->logoPercentage * ($matrix->size + 2 * $this->margin) / $matrix->size / min(1, $this->logo->aspect()));
     }
 
     protected function rgba(int $red, int $green, int $blue, ?int $alpha = null): Color
@@ -410,10 +472,5 @@ class Generator
         }
 
         return new Color($red, $green, $blue, $alpha === null ? 255 : (int) round($alpha * 255 / 100));
-    }
-
-    protected function kanji(string $bytes): bool
-    {
-        return preg_match('/^(?:[\x81-\x9F\xE0-\xEB].)+$/sD', $bytes) === 1;
     }
 }

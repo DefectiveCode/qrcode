@@ -45,6 +45,13 @@ class EPCTest extends TestCase
         $this->assertSame('12.30', EPC::payee('Ada', 'FR1420041010050500013M02606')->amount('12.3')->amount);
     }
 
+    public function testItDoesNotReadAVersion1CodeWithoutABicOrUntranscodedText(): void
+    {
+        $this->assertNull(EPC::parse("BCD\n001\n1\nSCT\n\nAda\nFR1420041010050500013M02606"));
+        $this->assertNull(EPC::parse("BCD\n002\n2\nSCT\n\nAdé\nFR1420041010050500013M02606"));
+        $this->assertNotNull(EPC::parse("BCD\n002\n2\nSCT\n\nAda\nFR1420041010050500013M02606"));
+    }
+
     public function testItNormalisesAFloatAmountAndValidatesInTheSetter(): void
     {
         $this->assertSame('0.30', EPC::payee('Ada', 'FR1420041010050500013M02606')->amount(0.1 + 0.2)->amount);
@@ -82,7 +89,10 @@ class EPCTest extends TestCase
             'bic country' => [['bic' => 'BHBLD3HH'], 'The BIC "BHBLD3HH" is not a valid 8 or 11 character BIC.'],
             'amount 0.001' => [['amount' => '0.001'], 'The amount "0.001" is out of range or has more than 2 decimals.'],
             'amount 1000000000' => [['amount' => '1000000000'], 'The amount "1000000000" is out of range or has more than 2 decimals.'],
-            'amount 1e-7' => [['amount' => 1e-7], 'The amount "0.00" is out of range or has more than 2 decimals.'],
+            'amount 1e-7' => [['amount' => 1e-7], 'The amount "0.0000001" is out of range or has more than 2 decimals.'],
+            'bic unknown country' => [['bic' => 'BHBLZZHH'], 'The BIC "BHBLZZHH" is not a valid 8 or 11 character BIC.'],
+            'purpose code' => [['purpose' => 'gd s'], 'The purpose code "gd s" must be 1 to 4 uppercase letters or digits.'],
+            'rf checksum' => [['reference' => 'RF18539007547035'], 'The creditor reference "RF18539007547035" fails its ISO 11649 check.'],
             'name over 70' => [['name' => str_repeat('a', 71)], 'The name must be 1 to 70 characters on one line.'],
             'reference and text' => [['reference' => 'RF18539007547034', 'text' => 'x'], 'An EPC payment carries either a structured reference or unstructured text, not both.'],
             'over 331 bytes' => [['name' => str_repeat('é', 70), 'text' => str_repeat('é', 140), 'information' => str_repeat('é', 70)], 'The EPC payload must be at most 331 bytes.'],

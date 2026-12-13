@@ -22,7 +22,7 @@ def write_padding_bits(buff, version, length):
 
 encoder.write_padding_bits = write_padding_bits
 
-FIXTURES = Path(__file__).resolve().parent.parent / 'tests' / 'Fixtures'
+FIXTURES = Path(__file__).resolve().parent
 HEADER = 'data_hex\tmode\tkanji\toptimize_for\tsegments\tecl\tversion\tmask\teci\treferences\tmodules_sha256'
 LEVELS = 'LMQH'
 SEGNO_MODES = {'N': consts.MODE_NUMERIC, 'A': consts.MODE_ALPHANUMERIC, 'B': consts.MODE_BYTE, 'K': consts.MODE_KANJI}
@@ -32,7 +32,7 @@ GRID_MODES = {1: 'N', 2: 'A', 3: 'B', 4: 'K'}
 NUMERIC = '0123456789'
 ALPHANUMERIC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:'
 BYTES = b'Defective Code \xe2\x9c\x93 \x00\x7f\x80\xfe\xff'
-KANJI = '点茗漢字亜腕弌熙①㈱Ⅰ㍉'
+KANJI = '点茗漢字亜腕弌熙■※−￥'
 WIDTHS = {'N': (10, 12, 14), 'A': (9, 11, 13), 'B': (8, 16, 16), 'K': (8, 10, 12)}
 
 

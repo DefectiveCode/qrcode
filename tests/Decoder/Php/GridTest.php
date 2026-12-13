@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Decoder\Php;
 
 use DefectiveCode\QrCode\Shared\Matrix;
+use DefectiveCode\QrCode\Shared\Symbol;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Decoder\Php\Grid;
 use DefectiveCode\QrCode\Encoder\Php\Segment;
@@ -49,6 +50,20 @@ class GridTest extends TestCase
 
         $this->assertSame(27, self::flipped(self::grid($matrix), [[$first, 0], [$first + 1, 0], [$first + 2, 0], [0, $first], [0, $first + 1], [0, $first + 2]])->version());
         $this->assertNull(self::flipped(self::grid($matrix), [[$first, 0], [$first + 1, 0], [$first + 2, 0], [$first, 1], [0, $first], [0, $first + 1], [0, $first + 2], [1, $first]])->version());
+    }
+
+    public function testItPrefersADamagedVersionCopyThatMatchesTheSizeOverAnExactOneThatDoesNot(): void
+    {
+        $matrix = self::matrix(self::symbols()['v27-Medium'][0]);
+        $first = $matrix->size - 11;
+        $other = Symbol::versionBits(28) ^ Symbol::versionBits(27);
+        $positions = array_values(collect(range(0, 17))
+            ->filter(fn (int $bit) => ($other >> $bit & 1) === 1)
+            ->map(fn (int $bit) => [$first + $bit % 3, intdiv($bit, 3)])
+            ->push([0, $first])
+            ->all());
+
+        $this->assertSame(27, self::flipped(self::grid($matrix), $positions)->version());
     }
 
     public function testItReadsAMirroredSymbolOnceTransposed(): void

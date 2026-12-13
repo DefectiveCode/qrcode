@@ -17,7 +17,7 @@ readonly class Color implements Paint
 
     public static function hex(string $hex): self
     {
-        if (preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i', $hex, $matches) !== 1) {
+        if (preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})\z/i', $hex, $matches) !== 1) {
             throw InvalidColor::hex($hex);
         }
 
@@ -49,6 +49,15 @@ readonly class Color implements Paint
     public static function ratio(float $lighter, float $darker): float
     {
         return ($lighter + 0.05) / ($darker + 0.05);
+    }
+
+    public function over(Color $under): self
+    {
+        return new self(...array_map(
+            fn (int $channel, int $below) => (int) round(($channel * $this->alpha + $below * (255 - $this->alpha)) / 255),
+            [$this->red, $this->green, $this->blue],
+            [$under->red, $under->green, $under->blue],
+        ));
     }
 
     /**

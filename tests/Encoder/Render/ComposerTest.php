@@ -6,18 +6,20 @@ namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Tests\TestCase;
-use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\Shared\ModuleType;
 use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
+use DefectiveCode\QrCode\Encoder\Render\Paint;
+use DefectiveCode\QrCode\Encoder\Render\Space;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use PHPUnit\Framework\Attributes\DataProvider;
-use DefectiveCode\QrCode\DataTypes\SwissQrBill;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
+use DefectiveCode\QrCode\Encoder\Render\Module;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
 use DefectiveCode\QrCode\Encoder\Render\EyeBall;
@@ -27,6 +29,7 @@ use DefectiveCode\QrCode\Tests\Fixtures\SvgPath;
 use DefectiveCode\QrCode\Encoder\Render\Composer;
 use DefectiveCode\QrCode\Encoder\Render\Knockout;
 use DefectiveCode\QrCode\Encoder\Render\DotModule;
+use DefectiveCode\QrCode\Encoder\Render\ModuleEye;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
 use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
 use DefectiveCode\QrCode\Encoder\Render\LeafModule;
@@ -35,8 +38,11 @@ use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
 use DefectiveCode\QrCode\Encoder\Render\SquareModule;
 use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 use DefectiveCode\QrCode\Encoder\Render\DiamondModule;
+use DefectiveCode\QrCode\Encoder\Render\RoundedModule;
 use DefectiveCode\QrCode\Exceptions\ScanLimitExceeded;
+use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\VariedDotsModule;
+use DefectiveCode\QrCode\Encoder\Render\ConnectedDotsModule;
 
 class ComposerTest extends TestCase
 {
@@ -59,6 +65,29 @@ class ComposerTest extends TestCase
         $paths = collect((new Composer)->compose($matrix, $style)->layers)->map(fn (Layer $layer) => SvgPath::of($layer->path));
 
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), SvgPath::rasterize($paths, $style->margin, $matrix->size));
+    }
+
+    #[DataProvider('connected')]
+    public function testItPaintsEachConnectedPieceAsOneShapeInShapeSpace(ModuleShape $module): void
+    {
+        $matrix = $this->matrix(1);
+        $gradient = new LinearGradient([new Stop(0.0, Color::black()), new Stop(1.0, Color::black())], space: Space::Shape);
+        $grid = ModuleGrid::withoutFinders($matrix);
+        $pieces = $grid->pieces();
+        $expected = $grid->darkModules()->map(fn (Module $dark) => $pieces((new Path)->rectangle($dark->x, $dark->y, 1, 1)))->unique()->count();
+        $layers = (new Composer)->compose($matrix, new Style(module: $module, eye: new ModuleEye($module), fill: new Fill($gradient)))->layers;
+
+        $this->assertGreaterThan(1, $expected);
+        $this->assertSame($expected, $layers[0]->path->shapes()->count());
+        $this->assertSame([1, 1, 1, 1, 1, 1], array_map(fn (Layer $layer) => $layer->path->shapes()->count(), array_slice($layers, -6)));
+    }
+
+    /**
+     * @return array<string, array{ModuleShape}>
+     */
+    public static function connected(): array
+    {
+        return ['squares' => [new SquareModule], 'rounded' => [new RoundedModule], 'connected dots' => [new ConnectedDotsModule]];
     }
 
     public function testItTurnsEachEyeToFaceItsCorner(): void
@@ -136,25 +165,25 @@ class ComposerTest extends TestCase
         $paint = new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone);
         $style = new Style(fill: new Fill($paint, Color::hex('#fffbeb')));
         $layers = (new Composer)->compose($matrix, $style)->layers;
-        [$light, $dark, $black, $background] = array_map(fn (Layer $layer) => SvgPath::of($layer->path), array_slice($layers, 0, 4));
+        [$light, $dark, $black] = array_map(fn (Layer $layer) => SvgPath::of($layer->path), array_slice($layers, 0, 3));
         $sample = fn (SvgPath $path, float $x, float $y) => Raster::grid($matrix->size, fn (int $column, int $row) => $path->contains($column + $style->margin + $x, $row + $style->margin + $y));
         $empty = Raster::grid($matrix->size, fn () => false);
 
-        $this->assertEquals([$paint->light(), $paint, Color::black(), Color::hex('#fffbeb'), ...array_fill(0, 6, $paint)], array_map(fn (Layer $layer) => $layer->paint, $layers));
+        $this->assertEquals([$paint->light(), $paint, Color::black(), ...array_fill(0, 6, $paint)], array_map(fn (Layer $layer) => $layer->paint, $layers));
         $this->assertSame($this->modules($matrix, false), $sample($light, 0.1, 0.9));
         $this->assertSame($this->modules($matrix, true), $sample($dark, 0.1, 0.9));
         $this->assertSame([$this->modules($matrix, true), $this->modules($matrix, true), $empty, $empty], [$sample($black, 0.3, 0.3), $sample($black, 0.7, 0.7), $sample($black, 0.2, 0.5), $sample($black, 0.5, 0.8)]);
-        $this->assertSame([$this->modules($matrix, false), $this->modules($matrix, false), $empty, $empty], [$sample($background, 0.3, 0.7), $sample($background, 0.7, 0.3), $sample($background, 0.8, 0.5), $sample($background, 0.5, 0.2)]);
+        $this->assertSame([$empty, $empty, $this->modules($matrix, false), $this->modules($matrix, false)], [$sample($light, 0.3, 0.7), $sample($light, 0.7, 0.3), $sample($light, 0.8, 0.5), $sample($light, 0.5, 0.2)]);
     }
 
     public function testItRejectsHalftoneAboveTheCap(): void
     {
         $paint = new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone);
 
-        $this->assertCount(10, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP), new Style(fill: new Fill($paint)))->layers);
+        $this->assertCount(9, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP), new Style(fill: new Fill($paint)))->layers);
 
         $this->expectException(ScanLimitExceeded::class);
-        $this->expectExceptionMessage(sprintf('The Halftone image style scans reliably up to version %d (version %d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(fill: new Fill(ImagePaint::fromPath($path, ImageStyle::Halftone)), ignoreScanLimits: true).', Composer::HALFTONE_CAP, Composer::HALFTONE_CAP + 1));
+        $this->expectExceptionMessage(sprintf('The Halftone image style scans reliably up to version %d (version %d given). ', Composer::HALFTONE_CAP, Composer::HALFTONE_CAP + 1).'To render it anyway, call ignoreScanLimits() on the builder, or add ignoreScanLimits: true to the Style: new Style(fill: new Fill(ImagePaint::fromPath($path, ImageStyle::Halftone)), ignoreScanLimits: true).');
 
         (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP + 1), new Style(fill: new Fill($paint)));
     }
@@ -163,7 +192,7 @@ class ComposerTest extends TestCase
     {
         $paint = new ImagePaint(Raster::picture('logo'), ImageStyle::Halftone);
 
-        $this->assertCount(10, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP + 1), new Style(fill: new Fill($paint), ignoreScanLimits: true))->layers);
+        $this->assertCount(9, (new Composer)->compose($this->matrix(Composer::HALFTONE_CAP + 1), new Style(fill: new Fill($paint), ignoreScanLimits: true))->layers);
     }
 
     #[DataProvider('halftoneShapeVersions')]
@@ -198,26 +227,61 @@ class ComposerTest extends TestCase
         $limit = Composer::SCAN_LIMITS[$shape::class];
 
         $this->expectException(ScanLimitExceeded::class);
-        $this->expectExceptionMessage(sprintf('%1$s scans reliably on iPhone cameras up to version %2$d (version %3$d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new %1$s, ignoreScanLimits: true).', class_basename($shape), $limit, $limit + 1));
+        $this->expectExceptionMessage(sprintf('%1$s scans reliably on iPhone cameras up to version %2$d (version %3$d given). To render it anyway, call ignoreScanLimits() on the builder, or add ignoreScanLimits: true to the Style: new Style(module: new %1$s, ignoreScanLimits: true).', class_basename($shape), $limit, $limit + 1));
 
-        (new Composer)->compose($this->matrix($limit + 1), new Style(module: $shape));
+        (new Composer)->compose($this->matrix($limit + 1), new Style(module: $shape, fill: new Fill(Color::hex('#1e3a8a'))));
     }
 
     #[DataProvider('capped')]
     public function testItComposesAShapeAboveItsScanLimitWhenScanLimitsAreIgnored(ModuleShape $shape): void
     {
-        $this->assertCount(7, (new Composer)->compose($this->matrix(Composer::SCAN_LIMITS[$shape::class] + 1), new Style(module: $shape, ignoreScanLimits: true))->layers);
+        $this->assertCount(7, (new Composer)->compose($this->matrix(Composer::SCAN_LIMITS[$shape::class] + 1), new Style(module: $shape, fill: new Fill(Color::hex('#1e3a8a')), ignoreScanLimits: true))->layers);
     }
 
     #[DataProvider('capped')]
     public function testItComposesAShapeAtItsScanLimit(ModuleShape $shape): void
     {
-        $this->assertCount(7, (new Composer)->compose($this->matrix(Composer::SCAN_LIMITS[$shape::class]), new Style(module: $shape))->layers);
+        $this->assertCount(7, (new Composer)->compose($this->matrix(Composer::SCAN_LIMITS[$shape::class]), new Style(module: $shape, fill: new Fill(Color::hex('#1e3a8a'))))->layers);
     }
 
     public function testItCapsEveryBuiltInShape(): void
     {
-        $this->assertEqualsCanonicalizing(collect(Raster::shapes())->map(fn (array $shape) => $shape[0]::class)->push(SquareModule::class)->unique()->values()->all(), array_keys(Composer::SCAN_LIMITS));
+        $shapes = collect(Raster::shapes())->map(fn (array $shape) => $shape[0]::class)->push(SquareModule::class)->unique()->values()->all();
+
+        $this->assertEqualsCanonicalizing($shapes, array_keys(Composer::SCAN_LIMITS));
+        $this->assertEqualsCanonicalizing($shapes, array_keys(Composer::BLACK_SCAN_LIMITS));
+        $this->assertSame([], array_filter(array_keys(Composer::SCAN_LIMITS), fn (string $shape) => Composer::BLACK_SCAN_LIMITS[$shape] < Composer::SCAN_LIMITS[$shape]));
+    }
+
+    /**
+     * @param  array{foreground?: Paint, background?: Color, eye?: EyeFill, topRight?: EyeFill}  $fill
+     */
+    #[DataProvider('blackness')]
+    public function testOnlyOpaqueBlackOnWhiteTakesTheBlackLimit(array $fill, bool $plain): void
+    {
+        $style = new Style(fill: new Fill(...$fill));
+        $composer = new Composer;
+
+        $this->assertSame($plain ? 40 : 19, $composer->maximumVersion($style));
+    }
+
+    /**
+     * @return array<string, array{array{foreground?: Paint, background?: Color, eye?: EyeFill, topRight?: EyeFill}, bool}>
+     */
+    public static function blackness(): array
+    {
+        $navy = Color::hex('#1e3a8a');
+        $stops = [new Stop(0.0, Color::black()), new Stop(1.0, Color::black())];
+
+        return [
+            'black on white' => [[], true],
+            'explicit black eyes' => [['eye' => new EyeFill(Color::black(), Color::black())], true],
+            'a colour' => [['foreground' => $navy], false],
+            'translucent black' => [['foreground' => new Color(0, 0, 0, 254)], false],
+            'a black gradient' => [['foreground' => new LinearGradient($stops)], false],
+            'an off-white background' => [['background' => Color::hex('#fffbeb')], false],
+            'one coloured eye ball' => [['topRight' => new EyeFill(ball: $navy)], false],
+        ];
     }
 
     public function testItSetsNoScanLimitForACustomShape(): void
@@ -284,31 +348,9 @@ class ComposerTest extends TestCase
         $this->assertCount(8, (new Composer)->compose($this->encode(8, ErrorCorrection::High), new Style(module: new DiamondModule, logo: $logo))->layers);
         $this->assertCount(8, (new Composer)->compose($this->encode(9, ErrorCorrection::High), new Style(module: new DiamondModule, logo: $logo, ignoreScanLimits: true))->layers);
         $this->expectException(ScanLimitExceeded::class);
-        $this->expectExceptionMessage('DiamondModule with a logo scans reliably on iPhone cameras up to version 8 (version 9 given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new DiamondModule, logo: Logo::fromPath($path), ignoreScanLimits: true).');
+        $this->expectExceptionMessage('DiamondModule with a logo scans reliably on iPhone cameras up to version 8 (version 9 given). To render it anyway, call ignoreScanLimits() on the builder, or add ignoreScanLimits: true to the Style: new Style(module: new DiamondModule, logo: Logo::fromPath($path), ignoreScanLimits: true).');
 
         (new Composer)->compose($this->encode(9, ErrorCorrection::High), new Style(module: new DiamondModule, logo: $logo));
-    }
-
-    public function testItExemptsAMandatedLogoFromTheHighRuleAndTheShapeCaps(): void
-    {
-        $this->assertCount(8, (new Composer)->compose($this->encode(25, ErrorCorrection::Medium), new Style(logo: SwissQrBill::overlay(), mandatedLogo: true))->layers);
-        $this->assertCount(8, (new Composer)->compose($this->encode(25, ErrorCorrection::Medium), new Style(module: new DotModule, logo: SwissQrBill::overlay(), mandatedLogo: true))->layers);
-    }
-
-    public function testItStillChecksTheDamageOfAMandatedLogo(): void
-    {
-        $this->expectException(ScanLimitExceeded::class);
-        $this->expectExceptionMessage('A logo scans reliably when it damages at most 12 codewords in each error correction block (17 in block 2 of version 5).');
-
-        (new Composer)->compose($this->encode(5, ErrorCorrection::Medium), new Style(logo: Logo::fromSvg(Brand::SwissCross->svg(), 0.3, 0), mandatedLogo: true));
-    }
-
-    public function testItCapsAnOverlayThatIsNotMandated(): void
-    {
-        $this->expectException(ScanLimitExceeded::class);
-        $this->expectExceptionMessage('SquareModule scans reliably on iPhone cameras up to version 19 (version 25 given).');
-
-        (new Composer)->compose($this->encode(25, ErrorCorrection::Medium), new Style(logo: SwissQrBill::overlay()));
     }
 
     public function testItComposesALogoBeyondTheMarginWhenScanLimitsAreIgnored(): void
@@ -349,8 +391,8 @@ class ComposerTest extends TestCase
     public static function overLimit(): array
     {
         return [
-            'below High' => [2, ErrorCorrection::Medium, Logo::fromBytes(Raster::picture('logo'), scale: 0.1, padding: 0), 'Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::Medium given). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High). To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
-            'damage at High' => [3, ErrorCorrection::High, Logo::fromBytes(Raster::picture('logo'), padding: 2), 'A logo scans reliably when it damages at most 11 codewords in each error correction block (12 in block 2 of version 3). Use a smaller logo scale or padding. To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
+            'below High' => [2, ErrorCorrection::Medium, Logo::fromBytes(Raster::picture('logo'), scale: 0.1, padding: 0), 'Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::Medium given). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High). To render it anyway, call ignoreScanLimits() on the builder, or add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
+            'damage at High' => [3, ErrorCorrection::High, Logo::fromBytes(Raster::picture('logo'), padding: 2), 'A logo may damage at most 11 codewords in each error correction block, the codeword budget (12 in block 2 of version 3). Use a smaller logo scale or padding. To render it anyway, call ignoreScanLimits() on the builder, or add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).'],
         ];
     }
 

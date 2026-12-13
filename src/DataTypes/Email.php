@@ -45,10 +45,10 @@ readonly class Email extends DataType
         return $this->with('body', $body);
     }
 
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
         $arguments = match (true) {
-            preg_match('/^mailto:([^?]*)\??(.*)$/isD', $payload, $matches) === 1 => static::mailto($matches[1], static::parameters($matches[2])),
+            preg_match('/^mailto:([^?]*)\??(.*)$/isD', $payload, $matches) === 1 => static::mailto($matches[1], static::parameters($matches[2], form: false)),
             preg_match('/^MATMSG:(.*)$/isD', $payload, $matches) === 1 => static::matmsg(static::fields($matches[1])),
             preg_match('/^SMTP:(.*)$/isD', $payload, $matches) === 1 => static::smtp(explode(':', $matches[1], 3)),
             default => null,
@@ -59,7 +59,9 @@ readonly class Email extends DataType
 
     public function __toString(): string
     {
-        return 'mailto:'.$this->address.($this->subject === null && $this->body === null ? '' : '?'.http_build_query(['subject' => $this->subject, 'body' => $this->body], '', '&', PHP_QUERY_RFC3986));
+        $body = $this->body === null ? null : preg_replace('/\r\n?|\n/', "\r\n", $this->body);
+
+        return 'mailto:'.static::uri((string) $this->address).($this->subject === null && $body === null ? '' : '?'.http_build_query(['subject' => $this->subject, 'body' => $body], '', '&', PHP_QUERY_RFC3986));
     }
 
     protected static function violation(?string $address): ?InvalidPayload
@@ -68,12 +70,16 @@ readonly class Email extends DataType
     }
 
     /**
-     * @param  array<array-key, string>  $query
-     * @return array{?string, ?string, ?string}
+     * @param  array<array-key, string>|null  $query
+     * @return array{?string, ?string, ?string}|null
      */
-    protected static function mailto(string $address, array $query): array
+    protected static function mailto(string $address, ?array $query): ?array
     {
-        return [$address === '' ? null : rawurldecode($address), $query['subject'] ?? null, $query['body'] ?? null];
+        if ($query === null) {
+            return null;
+        }
+
+        return [$address === '' ? null : rawurldecode($address), $query['subject'] ?? null, isset($query['body']) ? str_replace("\r\n", "\n", $query['body']) : null];
     }
 
     /**

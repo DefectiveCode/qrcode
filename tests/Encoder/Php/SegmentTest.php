@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder\Php;
 
+use Random\Randomizer;
+use Random\Engine\Mt19937;
 use DefectiveCode\QrCode\Shared\Mode;
+use DefectiveCode\QrCode\Shared\Kanji;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\Php\Segment;
@@ -62,7 +65,29 @@ class SegmentTest extends TestCase
 
     public function testItUnwindsThousandsOfRunsInOrder(): void
     {
-        $this->assertCount(1000, Segment::for(str_repeat('a1234567', 500), new EncodeOptions, 1));
+        $segments = Segment::for(str_repeat('a1234567', 500), new EncodeOptions, 1);
+
+        $this->assertSame(array_merge(...array_fill(0, 500, ['B1', 'N7'])), array_map(fn (Segment $segment) => self::describe($segment->encode(1), 1), $segments));
+    }
+
+    public function testItMatchesAnExactSolverOnSeededStrings(): void
+    {
+        $alphabet = ['0', '7', 'A', 'Z', ' ', ':', 'a', '~', 'é', 'Я', 'α', '§', '点', 'ア', 'ﾂ', '€', '😀'];
+        $random = new Randomizer(new Mt19937(20261129));
+        $cases = collect(range(1, 300))->map(function () use ($alphabet, $random): array {
+            $palette = array_map(fn () => $alphabet[$random->getInt(0, count($alphabet) - 1)], range(1, $random->getInt(1, 4)));
+
+            return [
+                implode(array_map(fn () => $palette[$random->getInt(0, count($palette) - 1)], range(1, $random->getInt(1, 30)))),
+                [1, 10, 27][$random->getInt(0, 2)],
+                $random->getInt(0, 1) === 1,
+            ];
+        });
+
+        $this->assertSame(
+            $cases->map(fn (array $case) => [...$case, self::exact(...$case)])->all(),
+            $cases->map(fn (array $case) => [...$case, collect(Segment::for($case[0], new EncodeOptions(kanji: $case[2]), $case[1]))->sum(fn (Segment $segment) => $segment->length($case[1]))])->all(),
+        );
     }
 
     public function testItRejectsCharactersOutsideAForcedMode(): void
@@ -90,6 +115,7 @@ class SegmentTest extends TestCase
     public static function segmentations(): array
     {
         $speed = ['optimizeFor' => Optimize::Speed];
+        $kanji = ['kanji' => true];
 
         return [
             'AAAAAAa' => ['AAAAAAa', [], 1, 'A6,B1'],
@@ -101,24 +127,86 @@ class SegmentTest extends TestCase
             'alphanumeric' => ['HELLO WORLD', [], 1, 'A11'],
             'url' => ['https://defectivecode.com', [], 1, 'B25'],
             'empty' => ['', [], 1, ''],
-            'kanji and ascii' => ['点茗abc', [], 1, 'K2,B3'],
-            'kanji off' => ['点茗abc', ['kanji' => false], 1, 'B9'],
-            'kanji between ascii runs' => ['Tokyo Tower 東京タワー 333m', [], 1, 'B12,K5,B5'],
-            'kanji beside other non-ascii' => ['東京 café', [], 1, 'B12'],
-            'utf-8 strictly cheaper' => ['a点b', [], 1, 'B5'],
-            'one kanji' => ['点', [], 1, 'K1'],
+            'kanji off by default' => ['点茗abc', [], 1, 'B9'],
+            'kanji and ascii' => ['点茗abc', $kanji, 1, 'K2,B3'],
+            'kanji between ascii runs' => ['Tokyo Tower 東京タワー 333m', $kanji, 1, 'B12,K5,B5'],
+            'kanji beside other non-ascii' => ['東京 café', $kanji, 1, 'B12'],
+            'utf-8 strictly cheaper' => ['a点b', $kanji, 1, 'B5'],
+            'one kanji' => ['点', $kanji, 1, 'K1'],
             'one digit' => ['1', [], 1, 'N1'],
-            'kanji at the end' => ['abc点茗', [], 1, 'B3,K2'],
+            'kanji at the end' => ['abc点茗', $kanji, 1, 'B3,K2'],
             'speed keeps one segment' => ['a1234567b', $speed, 1, 'B9'],
-            'speed never uses kanji' => ['漢字テスト', $speed, 1, 'B15'],
-            'pure kanji' => ['漢字テスト', [], 1, 'K5'],
-            'eci 26 without kanji' => ['漢字テスト', ['eci' => 26], 1, 'E26,B15'],
-            'pure kanji with kanji off' => ['漢字テスト', ['kanji' => false], 1, 'B15'],
+            'speed never uses kanji' => ['漢字テスト', $speed + $kanji, 1, 'B15'],
+            'pure kanji' => ['漢字テスト', $kanji, 1, 'K5'],
+            'eci 26 without kanji' => ['漢字テスト', ['eci' => 26] + $kanji, 1, 'E26,B15'],
+            'pure kanji with kanji off' => ['漢字テスト', [], 1, 'B15'],
             'invalid utf-8 at v1' => ["\xff1234567890", [], 1, 'B11'],
             'invalid utf-8 at v27' => ["\xff1234567890", [], 27, 'B11'],
             'other eci keeps one segment' => ['a1234567b', ['eci' => 3], 1, 'E3,B9'],
             'forced byte' => ['12345', ['mode' => Mode::Byte], 1, 'B5'],
         ];
+    }
+
+    protected static function exact(string $text, int $version, bool $kanji): int
+    {
+        $characters = mb_str_split($text, 1, 'UTF-8');
+        $utf8 = self::cheapest($characters, $version, false);
+
+        return $kanji && Kanji::eligible($text) ? min($utf8, self::cheapest($characters, $version, true)) : $utf8;
+    }
+
+    /**
+     * @param  list<string>  $characters
+     */
+    protected static function cheapest(array $characters, int $version, bool $kanji): int
+    {
+        $best = [0];
+
+        foreach (range(1, count($characters)) as $end) {
+            /** @var int $cheapest */
+            $cheapest = collect(range(0, $end - 1))
+                ->flatMap(function (int $start) use ($characters, $end, $version, $kanji, $best): array {
+                    $run = array_slice($characters, $start, $end - $start);
+
+                    return array_map(fn (int $bits, Mode $mode) => $best[$start] + 4 + $mode->countBits($version) + $bits, self::payloads($run, $kanji), self::modes($run, $kanji));
+                })
+                ->min();
+            $best[$end] = $cheapest;
+        }
+
+        return $best[count($characters)];
+    }
+
+    /**
+     * @param  list<string>  $run
+     * @return list<Mode>
+     */
+    protected static function modes(array $run, bool $kanji): array
+    {
+        $text = implode($run);
+
+        return array_values(array_filter([
+            ! $kanji || strlen($text) === count($run) ? Mode::Byte : null,
+            preg_match('/\A[0-9A-Z $%*+\-.\/:]+\z/', $text) === 1 ? Mode::Alphanumeric : null,
+            preg_match('/\A[0-9]+\z/', $text) === 1 ? Mode::Numeric : null,
+            $kanji && Kanji::covers($text) ? Mode::Kanji : null,
+        ]));
+    }
+
+    /**
+     * @param  list<string>  $run
+     * @return list<int>
+     */
+    protected static function payloads(array $run, bool $kanji): array
+    {
+        $count = count($run);
+
+        return array_map(fn (Mode $mode) => match ($mode) {
+            Mode::Numeric => intdiv($count, 3) * 10 + [0, 4, 7][$count % 3],
+            Mode::Alphanumeric => intdiv($count, 2) * 11 + $count % 2 * 6,
+            Mode::Kanji => $count * 13,
+            default => strlen(implode($run)) * 8,
+        }, self::modes($run, $kanji));
     }
 
     protected static function describe(string $bits, int $version): string

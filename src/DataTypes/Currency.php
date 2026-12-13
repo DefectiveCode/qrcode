@@ -35,6 +35,7 @@ enum Currency: string
     public function chainId(): ?int
     {
         return match ($this) {
+            self::Ethereum => 1,
             self::Polygon => 137,
             self::BnbSmartChain => 56,
             self::Arbitrum => 42161,
@@ -47,7 +48,12 @@ enum Currency: string
 
     public function evm(): bool
     {
-        return in_array($this, [self::Ethereum, self::Polygon, self::BnbSmartChain, self::Arbitrum, self::Optimism, self::Base, self::Avalanche], true);
+        return $this->chainId() !== null;
+    }
+
+    public function maximum(): ?string
+    {
+        return $this === self::Monero || $this === self::Solana ? '18446744073709551615' : null;
     }
 
     public function decimals(): int
@@ -78,10 +84,10 @@ enum Currency: string
             self::Bitcoin => self::base58($address, [0x00, 0x05]) || Bech32::witness('bc', $address) !== null,
             self::Litecoin => self::base58($address, [48, 50, 5]) || Bech32::witness('ltc', $address) !== null,
             self::Dogecoin => self::base58($address, [30, 22]),
-            self::BitcoinCash => strlen($address) <= 128 && CashAddr::valid('bitcoincash', (string) preg_replace('/^bitcoincash:/i', '', $address)),
+            self::BitcoinCash => strlen($address) <= 128 && (strtolower($address) === $address || strtoupper($address) === $address) && CashAddr::valid('bitcoincash', (string) preg_replace('/^bitcoincash:/i', '', $address)),
             self::Monero => self::monero($address),
             self::Solana => strlen($address) <= 44 && strlen((string) Base58::decode($address)) === 32,
-            self::Ethereum, self::Polygon, self::BnbSmartChain, self::Arbitrum, self::Optimism, self::Base, self::Avalanche => self::hex($address),
+            default => self::hex($address),
         };
     }
 
@@ -91,8 +97,7 @@ enum Currency: string
             self::Bitcoin => Bech32::witness('bc', $address) === null ? $address : strtolower($address),
             self::Litecoin => Bech32::witness('ltc', $address) === null ? $address : strtolower($address),
             self::BitcoinCash => strtolower((string) preg_replace('/^bitcoincash:/i', '', $address)),
-            self::Ethereum, self::Polygon, self::BnbSmartChain, self::Arbitrum, self::Optimism, self::Base, self::Avalanche => self::eip55($address),
-            default => $address,
+            default => $this->evm() ? self::eip55($address) : $address,
         };
     }
 

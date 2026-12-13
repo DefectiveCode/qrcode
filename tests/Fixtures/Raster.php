@@ -175,13 +175,16 @@ class Raster
     {
         Assert::assertSame([imagesx($first), imagesy($first)], [imagesx($second), imagesy($second)]);
 
-        return (int) LazyCollection::range(0, imagesx($first) * imagesy($first) - 1)
+        /** @var int $difference */
+        $difference = LazyCollection::range(0, imagesx($first) * imagesy($first) - 1)
             ->map(fn (int $index) => max(array_map(
                 fn (int $one, int $other) => abs($one - $other),
                 array_values(self::color($first, $index % imagesx($first), intdiv($index, imagesx($first)))),
                 array_values(self::color($second, $index % imagesx($first), intdiv($index, imagesx($first)))),
             )))
             ->max();
+
+        return $difference;
     }
 
     public static function isDark(GdImage $image, int $x, int $y): bool

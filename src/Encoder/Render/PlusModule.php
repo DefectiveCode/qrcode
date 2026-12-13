@@ -15,13 +15,13 @@ class PlusModule implements ModuleShape
         }
 
         if (! ($arm >= 1 / 3 && $arm < 1)) {
-            throw InvalidShape::between('arm', $arm, 1 / 3, 1);
+            throw InvalidShape::below('arm', $arm, '1/3', 1);
         }
     }
 
     public function path(ModuleGrid $grid): Path
     {
-        return new Path($grid->darkModules()->flatMap(fn (Module $module) => $this->plus($module->x + 0.5, $module->y + 0.5, $this->size / 2, $this->size / 2 * $this->arm)->operations())->all());
+        return $grid->cells(fn (Module $module) => $this->plus($module->x + 0.5, $module->y + 0.5, $this->size / 2, $this->size / 2 * $this->arm));
     }
 
     protected function plus(float $x, float $y, float $reach, float $arm): Path

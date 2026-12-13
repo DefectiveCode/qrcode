@@ -1,6 +1,6 @@
 # Bundled logos
 
-These files are not covered by the package's MIT licence. Each keeps the licence and attribution of its source. Every `<name>.png` is rendered from `<name>.svg` by `tools/logos.php` (1024 px on the longest side, with alpha) and carries the same terms.
+These files are not covered by the package's MIT licence. Each keeps the licence and attribution of its source. Every `<name>.png` is rendered from `<name>.svg` (1024 px on the longest side, with alpha) and carries the same terms.
 
 | File | Title | Author | Source | Licence | Attribution |
 | --- | --- | --- | --- | --- | --- |

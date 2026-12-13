@@ -60,6 +60,16 @@ class LumaTest extends TestCase
     }
 
     #[DataProvider('engines')]
+    public function testItKeepsASeparateScaleForEachAxis(Engine $engine): void
+    {
+        $image = new Imagick;
+        $image->newImage(257, 8192, 'white', 'png');
+        $luma = $engine->luma($image->getImageBlob(), 8192, 1280);
+
+        $this->assertSame([40, 1280, 257 / 40, 6.4], [$luma->width, $luma->height, $luma->scale, $luma->scaleY]);
+    }
+
+    #[DataProvider('engines')]
     public function testItReadsOnlyTheFirstFrameOfAnAnimation(Engine $engine): void
     {
         $frame = new Imagick;
@@ -97,7 +107,7 @@ class LumaTest extends TestCase
         $chunk = fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
 
         $this->expectException(InvalidImage::class);
-        $this->expectExceptionMessageMatches('/^GD needs about 494 MB to read this image \(8000 x 8000\) and memory_limit leaves \d+ MB; install Imagick or enable FFI, or raise memory_limit\.$/');
+        $this->expectExceptionMessageMatches('/^Reading this image \(8000 x 8000\) needs about 500 MB and memory_limit leaves \d+ MB; raise memory_limit\.$/');
 
         (new GdEngine)->luma("\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 8000, 8000, 8, 0, 0, 0, 0)).$chunk('IDAT', (string) gzcompress(str_repeat("\0", 64))).$chunk('IEND', ''), 8192, 1280);
     }

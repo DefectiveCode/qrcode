@@ -27,13 +27,22 @@ class CashAddrTest extends TestCase
             'bitcoincash:qpzry9x8gf2tvdw0s3jn54khce6mua7lcw20ayyn',
             'bchtest:testnetaddress4d6njnut',
             'bchreg:555555555555555555555555555555555555555555555udxmlmrz',
-        ])->each(fn (string $address) => $this->assertTrue(CashAddr::valid(...explode(':', strtolower(strstr($address, ':', true) ?: '').strstr($address, ':'), 2)), $address));
+        ])->each(fn (string $address) => $this->assertTrue(CashAddr::checksum(...explode(':', strtolower(strstr($address, ':', true) ?: '').strstr($address, ':'), 2)), $address));
     }
 
     public function testItRejectsATypoMixedCaseOrTheWrongPrefix(): void
     {
-        $this->assertFalse(CashAddr::valid('bitcoincash', 'qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6b'));
-        $this->assertFalse(CashAddr::valid('bitcoincash', 'qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdX6a'));
-        $this->assertFalse(CashAddr::valid('bchtest', 'qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'));
+        $this->assertFalse(CashAddr::checksum('bitcoincash', 'qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6b'));
+        $this->assertFalse(CashAddr::checksum('bitcoincash', 'qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdX6a'));
+        $this->assertFalse(CashAddr::checksum('bchtest', 'qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'));
+    }
+
+    public function testItValidatesTheVersionByteAndHashLengthOfAnAddress(): void
+    {
+        $this->assertTrue(CashAddr::valid('bitcoincash', 'qr95sy3j9xwd2ap32xkykttr4cvcu7as4y0qverfuy'));
+        $this->assertTrue(CashAddr::valid('bitcoincash', 'pqq3728yw0y47sqn6l2na30mcw6zm78dzq5ucqzc37'));
+        $this->assertFalse(CashAddr::valid('prefix', 'x64nx6hz'));
+        $this->assertFalse(CashAddr::valid('bitcoincash', 'qpzry9x8gf2tvdw0s3jn54khce6mua7lcw20ayyn'));
+        $this->assertFalse(CashAddr::valid('bchtest', 'testnetaddress4d6njnut'));
     }
 }

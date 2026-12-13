@@ -40,11 +40,11 @@ $png = (new Generator)->format('png')->size(300)->margin(4)->generate('https://d
 composer require defectivecode/qrcode
 ```
 
-Upgrading from simple-qrcode 4.x? Read the [Upgrade Guide](UPGRADE.md).
+It needs 64-bit PHP 8.5 or newer. Upgrading from simple-qrcode 4.x? Read the [Upgrade Guide](UPGRADE.md).
 
 # Documentation
 
-You may read the [documentation on our website](https://www.defectivecode.com/packages/qrcode/en).
+You may read the [documentation on our website](https://www.defectivecode.com/packages/qrcode/en). It covers every option, including the optional [native library](https://www.defectivecode.com/packages/qrcode/en) and image engines.
 
 # Support Guidelines
 

@@ -9,24 +9,30 @@ use Throwable;
 use Illuminate\Filesystem\Filesystem;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Tests\TestCase;
-use DefectiveCode\QrCode\Shared\Native\Binary;
 use DefectiveCode\QrCode\Shared\Native\Platform;
+use DefectiveCode\QrCode\Shared\Native\PullBinary;
 use DefectiveCode\QrCode\Exceptions\BinaryUnavailable;
 
-class BinaryTest extends TestCase
+class PullBinaryTest extends TestCase
 {
     protected const string BYTES = "\x7fELF native library";
 
     protected string $root;
 
-    protected Binary $binary;
+    protected PullBinary $binary;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->root = sys_get_temp_dir().'/qrcode-binary-'.uniqid('', true);
-        $this->binary = new Binary($this->root, 'file://'.$this->root.'/cdn/');
+        $this->root = sys_get_temp_dir().'/qrcode-pull-'.uniqid('', true);
+        $this->binary = new class($this->root) extends PullBinary
+        {
+            protected function url(): string
+            {
+                return 'file://'.$this->root.'/cdn/';
+            }
+        };
         $this->release('1.0.0', self::BYTES);
     }
 
@@ -39,6 +45,8 @@ class BinaryTest extends TestCase
 
     public function testItWritesADownloadThatMatchesThePin(): void
     {
+        $this->expectOutputRegex('/QR code library for linux-x64-musl/');
+
         $this->assertSame($this->root.'/bin/qrcode-linux-x64-musl.so', $this->binary->pull(Platform::LinuxX64Musl));
         $this->assertSame([$this->root.'/bin/qrcode-linux-x64-musl.so'], glob($this->root.'/bin/*'));
         $this->assertStringEqualsFile($this->root.'/bin/qrcode-linux-x64-musl.so', self::BYTES);
@@ -46,11 +54,15 @@ class BinaryTest extends TestCase
 
     public function testItWritesALibraryEveryUserCanRead(): void
     {
+        $this->expectOutputRegex('/QR code library for linux-x64-musl/');
+
         $this->assertSame(0644, fileperms($this->binary->pull(Platform::LinuxX64Musl)) & 0777);
     }
 
     public function testItRejectsADownloadThatDoesNotMatchThePin(): void
     {
+        $this->expectOutputRegex('/QR code library for linux-x64-musl/');
+
         file_put_contents($this->root.'/cdn/1.0.0/qrcode-linux-x64-musl.so', "\x7fELF native librarz");
 
         $this->assertSame(BinaryUnavailable::checksum(Platform::LinuxX64Musl)->getMessage(), $this->failure(fn () => $this->binary->pull(Platform::LinuxX64Musl)));
@@ -59,6 +71,8 @@ class BinaryTest extends TestCase
 
     public function testItKeepsAVerifiedFileWithoutDownloading(): void
     {
+        $this->expectOutputString("Downloading the QR code library for linux-x64-musl.\nThe QR code library for linux-x64-musl is up to date.\n");
+
         $this->binary->pull(Platform::LinuxX64Musl);
         unlink($this->root.'/cdn/1.0.0/qrcode-linux-x64-musl.so');
 
@@ -67,6 +81,8 @@ class BinaryTest extends TestCase
 
     public function testItReplacesAFileFromAnOlderPin(): void
     {
+        $this->expectOutputRegex('/QR code library for linux-x64-musl/');
+
         $this->binary->pull(Platform::LinuxX64Musl);
         $this->release('1.1.0', "\x7fELF newer library");
 
@@ -77,6 +93,8 @@ class BinaryTest extends TestCase
 
     public function testItRefusesAnUnwritableDirectoryBeforeDownloadingAndAFileTheCdnLacks(): void
     {
+        $this->expectOutputString("Downloading the QR code library for linux-x64-musl.\n");
+
         rmdir($this->root.'/bin');
         $unwritable = $this->failure(fn () => $this->binary->pull(Platform::LinuxX64Musl));
         mkdir($this->root.'/bin');
@@ -92,25 +110,30 @@ class BinaryTest extends TestCase
     {
         $unpinned = BinaryUnavailable::unpinned(Platform::LinuxX64Musl)->getMessage();
         $windows = $this->failure(fn () => $this->binary->pull(Platform::WindowsX64));
-        $windowsOnce = $this->binary->once(Platform::WindowsX64);
         unlink($this->root.'/VERSION');
         unlink($this->root.'/SHA256SUMS');
 
         $this->assertSame(
-            [BinaryUnavailable::unpinned(Platform::WindowsX64)->getMessage(), false, $unpinned, false, []],
-            [$windows, $windowsOnce, $this->failure(fn () => $this->binary->pull(Platform::LinuxX64Musl)), $this->binary->once(Platform::LinuxX64Musl), glob($this->root.'/bin/*')],
+            [BinaryUnavailable::unpinned(Platform::WindowsX64)->getMessage(), $unpinned, []],
+            [$windows, $this->failure(fn () => $this->binary->pull(Platform::LinuxX64Musl)), glob($this->root.'/bin/*')],
         );
     }
 
-    public function testItTriesTheFirstUseDownloadOncePerVersion(): void
+    public function testItThrowsWhenTheDownloadCannotBeMovedIntoPlace(): void
     {
-        rename($this->root.'/cdn/1.0.0/qrcode-linux-x64-musl.so', $this->root.'/held.so');
-        $failed = $this->binary->once(Platform::LinuxX64Musl);
-        rename($this->root.'/held.so', $this->root.'/cdn/1.0.0/qrcode-linux-x64-musl.so');
-        $retried = $this->binary->once(Platform::LinuxX64Musl);
-        $this->release('1.1.0', "\x7fELF newer library");
+        $this->expectOutputRegex('/QR code library for linux-x64-musl/');
 
-        $this->assertSame([false, false, true], [$failed, $retried, $this->binary->once(Platform::LinuxX64Musl)]);
+        mkdir($this->root.'/bin/qrcode-linux-x64-musl.so');
+
+        $this->assertSame(BinaryUnavailable::unwritable($this->root.'/bin')->getMessage(), $this->failure(fn () => $this->binary->pull(Platform::LinuxX64Musl)));
+    }
+
+    public function testItRejectsAnUnknownComposerScript(): void
+    {
+        $this->expectException(BinaryUnavailable::class);
+        $this->expectExceptionMessage('No native QR code library is built for [sparc].');
+
+        PullBinary::__callStatic('sparc', []);
     }
 
     protected function release(string $version, string $bytes): void

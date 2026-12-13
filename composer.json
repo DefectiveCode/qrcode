@@ -21,11 +21,11 @@
   ],
   "require": {
     "php": ">=8.5",
+    "php-64bit": ">=8.5",
     "composer-runtime-api": "^2.0",
-    "ext-curl": "*",
     "ext-iconv": "*",
     "ext-mbstring": "*",
-    "illuminate/collections": "^13.0"
+    "illuminate/collections": "^12.0|^13.0"
   },
   "require-dev": {
     "ext-zip": "*",
@@ -34,15 +34,22 @@
     "phpunit/phpunit": "^13.3.6",
     "laravel/pint": "^1.32.1",
     "phpstan/phpstan": "^2.2.16",
-    "jcupitt/vips": "^2.6"
+    "jcupitt/vips": "^2.6",
+    "symfony/http-client": "^7.4|^8.0",
+    "symfony/http-foundation": "^7.4|^8.0"
+  },
+  "conflict": {
+    "lib-imagick-imagemagick": "<7"
   },
   "suggest": {
     "ext-ffi": "Uses the native Rust encoder and the native zxing-cpp reader when FFI can load them; without it, reading falls back to the slower, less accurate PHP reader.",
     "ext-gd": "Fallback engine for PNG, GIF and BMP, plus JPEG, WebP and AVIF when built with them.",
-    "ext-imagick": "Optional engine for PNG, JPEG, GIF, WebP, TIFF and BMP, plus AVIF with a libheif AV1 encoder plugin.",
+    "ext-imagick": "Optional engine for PNG, JPEG, GIF, WebP, TIFF and BMP, plus AVIF with a libheif AV1 encoder plugin; needs ImageMagick 7.",
     "ext-dom": "Normalises SVG logos.",
     "ext-simplexml": "Reads the size of SVG logos.",
     "illuminate/support": "Allows for use within Laravel.",
+    "symfony/http-client": "Needed to merge() a logo from a URL, together with symfony/http-foundation.",
+    "symfony/http-foundation": "Needed with symfony/http-client to merge() a logo from a URL.",
     "jcupitt/vips": "Optional, fastest engine for PNG, JPEG, GIF, WebP and TIFF, plus AVIF with a libheif AV1 encoder plugin; needs ffi.enable=1 and libvips."
   },
   "extra": {
@@ -61,16 +68,6 @@
     ],
     "test": "vendor/bin/phpunit",
     "lint": "vendor/bin/pint",
-    "analyse": "vendor/bin/phpstan analyse --memory-limit=1G",
-    "gallery": [
-      "Composer\\Config::disableProcessTimeout",
-      "@php tools/gallery.php"
-    ],
-    "decoder-bench": [
-      "Composer\\Config::disableProcessTimeout",
-      "@php tools/decoder-bench.php"
-    ],
-    "capabilities": "@php tools/capabilities.php",
-    "logos": "@php tools/logos.php"
+    "analyse": "vendor/bin/phpstan analyse --memory-limit=1G"
   }
 }

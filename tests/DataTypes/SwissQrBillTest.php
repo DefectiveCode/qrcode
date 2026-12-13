@@ -101,6 +101,16 @@ class SwissQrBillTest extends TestCase
         $this->assertSame('EUR', $bill->currency('EUR')->message('Rechnung €')->currency);
     }
 
+    public function testItEnforcesTheByteLimitTheReferenceAndTheBillInformationPrefix(): void
+    {
+        $wide = fn (string $character) => new Address(str_repeat($character, 70), str_repeat($character, 70), str_repeat('1', 16), str_repeat('9', 16), str_repeat($character, 35), 'CH');
+        $creditor = new Address('Max Muster', null, null, '8000', 'Seldwyla', 'CH');
+
+        $this->assertThrows(fn () => SwissQrBill::creditor('CH5204835012345671000', $wide('€'))->debtor($wide('€')), InvalidPayload::class, 'at most 997 bytes');
+        $this->assertThrows(fn () => SwissQrBill::creditor('CH4431999123000889012', $creditor, str_repeat('0', 27)), InvalidPayload::class, 'The reference');
+        $this->assertThrows(fn () => SwissQrBill::creditor('CH5204835012345671000', $creditor)->billInformation('S1/10/1234'), InvalidPayload::class, 'must start with //');
+    }
+
     public function testItParsesStrictly(): void
     {
         $lines = explode("\n", (string) SwissQrBill::creditor('CH5800791123000889012', new Address('Max Muster', null, null, '8000', 'Seldwyla', 'CH'))->reference('RF18539007547034'));

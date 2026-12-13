@@ -25,11 +25,13 @@ class VariedDotsModule implements ModuleShape
 
     public function path(ModuleGrid $grid): Path
     {
-        return new Path($grid->darkModules()->flatMap(fn (Module $module) => (new Path)->circle($module->x + 0.5, $module->y + 0.5, $this->size($module) / 2)->operations())->all());
+        return $grid->cells(fn (Module $module) => (new Path)->circle($module->x + 0.5, $module->y + 0.5, $this->size($module) / 2));
     }
 
     protected function size(Module $module): float
     {
-        return round($this->min + ($this->max - $this->min) * hexdec(substr(hash('xxh3', "{$this->seed}:{$module->x}:{$module->y}"), 0, 8)) / 0xFFFFFFFF, 2);
+        $size = round($this->min + ($this->max - $this->min) * hexdec(substr(hash('xxh3', "{$this->seed}:{$module->x}:{$module->y}"), 0, 8)) / 0xFFFFFFFF, 2);
+
+        return max($this->min, min($this->max, $size));
     }
 }

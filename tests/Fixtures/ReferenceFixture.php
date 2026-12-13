@@ -54,7 +54,7 @@ readonly class ReferenceFixture
             eci: (int) $eci ?: null,
             boostErrorCorrection: false,
             kanji: $kanji === '1',
-            optimizeFor: Optimize::cases()[(int) $optimizeFor],
+            optimizeFor: [Optimize::Size, Optimize::Speed][(int) $optimizeFor],
         );
         $name = sprintf('%s v%d %s mask %d %s #%d', strtolower($options->mode->name), $version, $options->errorCorrection->name[0], $mask, $references, $index);
 

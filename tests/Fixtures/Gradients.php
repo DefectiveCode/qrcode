@@ -74,7 +74,7 @@ class Gradients
     {
         [$red, $green, $blue, $alpha] = self::mix($gradient->stops, match (true) {
             $gradient instanceof LinearGradient => self::linear($gradient, $u, $v),
-            $gradient instanceof RadialGradient => min(1.0, hypot($u - $gradient->centerX, $v - $gradient->centerY) / $gradient->radius),
+            $gradient instanceof RadialGradient => min(1.0, hypot($u - $gradient->centreX, $v - $gradient->centreY) / $gradient->radius),
             default => Assert::fail(sprintf('No analytic colour for %s.', $gradient::class)),
         });
 

@@ -136,12 +136,21 @@ class LogoTest extends TestCase
      */
     public static function unsafeSvgs(): array
     {
+        $unsized = 'The SVG logo needs a viewBox of four finite numbers, or a width and height in pixels, each above 0.';
+        $unreadable = 'The SVG logo must be well-formed XML of at most 16 MiB with an svg root element in the http://www.w3.org/2000/svg namespace.';
+
         return [
             'DOCTYPE' => ['<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
             'ENTITY' => ['<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&x;</svg>', 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
             'UTF-16 ENTITY' => [(string) mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">&x;</svg>', 'UTF-16BE', 'UTF-8'), 'The SVG logo must not contain a DOCTYPE or ENTITY declaration.'],
-            'non-svg root' => ['<html viewBox="0 0 1 1"/>', 'The SVG logo must be well-formed XML with an svg root element.'],
-            'neither viewBox nor size' => ['<svg xmlns="http://www.w3.org/2000/svg"/>', 'The SVG logo needs a viewBox or a width and height above 0.'],
+            'non-svg root' => ['<html viewBox="0 0 1 1"/>', $unreadable],
+            'neither viewBox nor size' => ['<svg xmlns="http://www.w3.org/2000/svg"/>', $unsized],
+            'no namespace' => ['<svg viewBox="0 0 1 1"/>', $unreadable],
+            'a foreign namespace' => ['<svg xmlns="urn:nope" viewBox="0 0 1 1"/>', $unreadable],
+            'a three-number viewBox' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1" width="1" height="1"/>', $unsized],
+            'a non-finite viewBox' => ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1e400 1"/>', $unsized],
+            'inches' => ['<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="0.5in"/>', $unsized],
+            'mixed units' => ['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="50%"/>', $unsized],
         ];
     }
 
@@ -200,6 +209,41 @@ class LogoTest extends TestCase
         $this->assertSame([1024, 2], array_slice(getimagesizefromstring((string) $restored->fallback) ?: [], 0, 2));
         $this->assertThrows(fn () => new OfflineLogo('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>', true, fallback: '<svg/>')->raster(), InvalidImage::class);
         $this->assertThrows(fn () => unserialize(str_replace(serialize($logo->fallback), serialize('not an image'), serialize($logo))), InvalidImage::class);
+    }
+
+    public function testItLoadsAnSvgPathAsAVectorLogo(): void
+    {
+        $path = sys_get_temp_dir().'/'.uniqid('qr').'.SVG';
+        file_put_contents($path, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 1"/>');
+
+        try {
+            $logo = Logo::fromPath($path, 0.3, 2);
+
+            $this->assertSame([true, 3.0, 0.3, 2], [$logo->svg, $logo->aspect(), $logo->scale, $logo->padding]);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testItStoresARasterAndItsFallbackWithoutGd(): void
+    {
+        $logo = new readonly class(self::halves(2000, 100, 'imagejpeg')) extends Logo
+        {
+            protected static function gdLoaded(): bool
+            {
+                return false;
+            }
+        };
+
+        $this->assertSame([2000, 100, IMAGETYPE_PNG], array_slice(getimagesizefromstring($logo->png()) ?: [], 0, 3));
+        $this->assertSame(20.0, $logo->aspect());
+    }
+
+    public function testItRejectsAFallbackThatIsNotAnImageWhenItIsBuilt(): void
+    {
+        $this->expectException(InvalidImage::class);
+
+        Logo::fromSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>', fallback: 'not a png');
     }
 
     public function testItStoresAnyRasterPassedToTheConstructorAsAPng(): void

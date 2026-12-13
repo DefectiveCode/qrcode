@@ -38,17 +38,19 @@ docker compose run --rm -w /app/native dev sh -c 'cargo test && cargo clippy --a
 docker compose run --rm dev cargo run --release --manifest-path native/Cargo.toml --bin fixtures
 ```
 
-`QRCODE_NATIVE_LIBRARY` overrides the library path. Without it, a build in `native/target/release/` wins over a downloaded library in `bin/`, and the first-use download is skipped. A development checkout has to rebuild `native/` after every change to the reader or the encoder.
+`QRCODE_NATIVE_LIBRARY` overrides the library path. Without it, a build in `native/target/release/` wins over a pulled library in `bin/`. A development checkout has to rebuild `native/` after every change to the reader or the encoder. A local build reports the hash of `native/qrcode.h`, and the package ignores a library built from a different header.
+
+Releases are built with `build/build.sh`, which refuses a dirty tree or an already published version, then commits `VERSION` and `SHA256SUMS`.
 
 ## Fixtures
 
 The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`, which both encoders must match, and `tests/Fixtures/kanji.tsv`, the Kanji value of every character the native encoder accepts. After it, regenerate `tests/Fixtures/reference.tsv`:
 
 ```sh
-docker run --rm -v "$PWD":/app -w /app python:3.13-slim sh -c 'pip install --no-cache-dir segno==1.6.6 qrcode==8.2 && python tools/reference.py'
+docker run --rm -v "$PWD":/app -w /app python:3.13-slim sh -c 'pip install --no-cache-dir segno==1.6.6 qrcode==8.2 && python tests/Fixtures/reference.py'
 ```
 
-`tools/reference.py` checks every mode and error correction level at all 40 versions, and every encoded fixture row except those under an ECI other than 26, ECI 26 rows with more than one data segment or a non-Byte one, and rows with no data or an empty forced-mode segment, which stay covered by encoder parity only. Each row runs through segno 1.6.6 with its padding fix, and through python-qrcode 8.2 too when it has no Kanji or ECI, and the script stops on any disagreement. Both encoders must match the version, error correction, mask and module hash of every row.
+`tests/Fixtures/reference.py` checks every mode and error correction level at all 40 versions, and every encoded fixture row except those under an ECI other than 26, ECI 26 rows with more than one data segment or a non-Byte one, and rows with no data or an empty forced-mode segment, which stay covered by encoder parity only. Each row runs through segno 1.6.6 with its padding fix, and through python-qrcode 8.2 too when it has no Kanji or ECI, and the script stops on any disagreement. Both encoders must match the version, error correction, mask and module hash of every row.
 
 ## Test groups
 
@@ -60,10 +62,8 @@ docker compose run --rm dev composer test -- --group imagick --group vips --grou
 
 The host can't load the container's Linux library, the optional engines or Ghostscript, so run host tests with `composer test -- --exclude-group imagick --exclude-group vips --exclude-group eps --exclude-group native`.
 
-Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5, with randomized test order.
+The `scan-limits` group renders every module shape, paint and engine at its scan limit and decodes it, and checks that one version higher throws unless limits are ignored. It runs with `composer test`, and its decoding half needs the native library and the optional engines. `tests/CapabilitiesTest.php` checks which engine writes each format.
 
-## Tools
+The reader's real-world photo test downloads its corpus into `.cache/corpus` the first time it runs.
 
-- `composer capabilities` prints which engine writes each format on the current system.
-- `composer gallery` renders every module shape with every eye, the scan, image and logo probes, and the encoding examples as SVG and PNG on each engine, each with a description of what it shows.
-- `composer logos` regenerates the bundled logos' PNG fallbacks from their SVGs.
+Replay random test order with the reported seed by adding `--random-order-seed <seed>`. CI checks both lowest and stable Composer dependency resolutions on PHP 8.5 against Laravel 12 and 13, with randomized test order.

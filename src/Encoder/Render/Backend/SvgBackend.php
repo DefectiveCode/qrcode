@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
+use UnhandledMatchError;
+use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Encoder\Render\Line;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Move;
 use DefectiveCode\QrCode\Encoder\Render\Path;
 use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
+use DefectiveCode\QrCode\Encoder\Render\Close;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Curve;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
@@ -42,25 +45,30 @@ class SvgBackend implements Backend
             throw UnsupportedFormat::on($this, $format);
         }
 
+        $definitions = $this->definitions($canvas);
+
         return sprintf(
             '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">%s<rect width="100%%" height="100%%" %s/>%s</svg>',
             $canvas->size,
             $canvas->size,
             $canvas->extent,
             $canvas->extent,
-            $this->definitions($canvas),
-            $this->paint($canvas->background, $canvas),
-            collect($canvas->layers)->map(fn (Layer $layer) => $this->layer($layer, $canvas))->implode(''),
+            $definitions->isEmpty() ? '' : "<defs>{$definitions->unique('id')->implode('markup')}</defs>",
+            $this->paint($canvas->background, $definitions),
+            collect($canvas->layers)->map(fn (Layer $layer) => $this->layer($layer, $definitions))->implode(''),
         );
     }
 
-    protected function layer(Layer $layer, Canvas $canvas): string
+    /**
+     * @param  Collection<int, array{id: string, markup: string}>  $definitions
+     */
+    protected function layer(Layer $layer, Collection $definitions): string
     {
         if ($layer->paint instanceof Logo) {
             return $this->logo($layer->path, $layer->paint);
         }
 
-        $fill = $this->paint($layer->paint, $canvas);
+        $fill = $this->paint($layer->paint, $definitions);
 
         return $layer->paint instanceof Gradient && $layer->paint->space === Space::Shape
             ? $layer->path->shapes()->map(fn (Path $shape) => $this->element($shape, $fill))->implode('')
@@ -72,14 +80,18 @@ class SvgBackend implements Backend
         [$left, $top, $right, $bottom] = $path->bounds();
 
         return sprintf(
-            '<image x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="none" href="data:%s;base64,%s"/>',
+            '<image x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="none" href="%s"/>',
             $this->numbers($left),
             $this->numbers($top),
             $this->numbers($right - $left),
             $this->numbers($bottom - $top),
-            $logo->svg ? 'image/svg+xml' : 'image/png',
-            base64_encode($logo->image),
+            $this->data($logo->svg ? 'image/svg+xml' : 'image/png', $logo->image),
         );
+    }
+
+    protected function data(string $type, string $bytes): string
+    {
+        return sprintf('data:%s;base64,%s', $type, base64_encode($bytes));
     }
 
     protected function element(Path $path, string $fill): string
@@ -87,22 +99,40 @@ class SvgBackend implements Backend
         return sprintf('<path d="%s" %s/>', $this->commands($path), $fill);
     }
 
-    protected function definitions(Canvas $canvas): string
+    /**
+     * @return Collection<int, array{id: string, markup: string}>
+     */
+    protected function definitions(Canvas $canvas): Collection
     {
-        $definitions = collect($canvas->layers)
-            ->mapWithKeys(fn (Layer $layer) => $layer->paint instanceof Gradient ? [$this->id($layer->paint) => $this->gradient($layer->paint, $canvas)] : [])
-            ->merge($canvas->images()->mapWithKeys(fn (ImagePaint $paint) => [$this->imageId($paint, $canvas) => $this->pattern($paint, $canvas)]));
-
-        return $definitions->isEmpty() ? '' : "<defs>{$definitions->implode('')}</defs>";
+        return collect($canvas->layers)
+            ->map(fn (Layer $layer) => $layer->paint)
+            ->keyBy(fn (Paint $paint) => spl_object_id($paint))
+            ->mapWithKeys(fn (Paint $paint, int $id) => match (true) {
+                $paint instanceof Gradient => [$id => $this->identified('gradient', ...$this->gradient($paint, $canvas))],
+                $paint instanceof ImagePaint => [$id => $this->identified('image', ...$this->pattern($paint, $canvas))],
+                default => [],
+            });
     }
 
-    protected function pattern(ImagePaint $paint, Canvas $canvas): string
+    /**
+     * @return array{id: string, markup: string}
+     */
+    protected function identified(string $prefix, string $tag, string $rest): array
+    {
+        $id = $prefix.'-'.hash('xxh3', "{$tag} {$rest}");
+
+        return ['id' => $id, 'markup' => sprintf('<%s id="%s" %s</%s>', $tag, $id, $rest, $tag)];
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    protected function pattern(ImagePaint $paint, Canvas $canvas): array
     {
         [$x, $y, $size] = $canvas->symbol();
 
-        return sprintf(
-            '<pattern id="%s" patternUnits="userSpaceOnUse" x="%d" y="%d" width="%d" height="%d"><image width="%d" height="%d" preserveAspectRatio="none"%s href="data:image/png;base64,%s"/></pattern>',
-            $this->imageId($paint, $canvas),
+        return ['pattern', sprintf(
+            'patternUnits="userSpaceOnUse" x="%d" y="%d" width="%d" height="%d"><image width="%d" height="%d" preserveAspectRatio="none"%s href="%s"/>',
             $x,
             $y,
             $size,
@@ -110,49 +140,44 @@ class SvgBackend implements Backend
             $size,
             $size,
             $paint->style === ImageStyle::Mosaic ? ' image-rendering="pixelated"' : '',
-            base64_encode(Bitmap::png($paint->texture($canvas->background, $canvas->modules()))),
-        );
+            $this->data('image/png', Bitmap::png($paint->texture($canvas->background, $canvas->modules()))),
+        )];
     }
 
-    protected function gradient(Gradient $gradient, Canvas $canvas): string
+    /**
+     * @return array{string, string}
+     */
+    protected function gradient(Gradient $gradient, Canvas $canvas): array
     {
         [$units, $x, $y, $size] = $gradient->space === Space::Symbol
             ? ['userSpaceOnUse', ...$canvas->symbol()]
             : ['objectBoundingBox', 0, 0, 1];
 
         return match (true) {
-            $gradient instanceof LinearGradient => sprintf(
-                '<linearGradient id="%s" gradientUnits="%s" %s>%s</linearGradient>',
-                $this->id($gradient),
+            $gradient instanceof LinearGradient => ['linearGradient', sprintf('gradientUnits="%s" %s>%s', $units, $this->line($gradient, $x, $y, $size), $this->stops($gradient))],
+            $gradient instanceof RadialGradient => ['radialGradient', sprintf(
+                'gradientUnits="%s" cx="%s" cy="%s" r="%s">%s',
                 $units,
-                $this->line($gradient, $x, $y, $size),
-                $this->stops($gradient),
-            ),
-            $gradient instanceof RadialGradient => sprintf(
-                '<radialGradient id="%s" gradientUnits="%s" cx="%s" cy="%s" r="%s">%s</radialGradient>',
-                $this->id($gradient),
-                $units,
-                $this->numbers($x + $gradient->centerX * $size),
-                $this->numbers($y + $gradient->centerY * $size),
+                $this->numbers($x + $gradient->centreX * $size),
+                $this->numbers($y + $gradient->centreY * $size),
                 $this->numbers($gradient->radius * $size),
                 $this->stops($gradient),
-            ),
+            )],
             default => throw UnsupportedPaint::for($gradient),
         };
     }
 
     protected function line(LinearGradient $gradient, float $x, float $y, float $size): string
     {
-        $cos = cos(deg2rad($gradient->angle));
-        $sin = sin(deg2rad($gradient->angle));
-        $half = (abs($cos) + abs($sin)) / 2;
+        [$length, $directionX, $directionY] = $gradient->axis(1, 1);
+        [$halfX, $halfY] = [$directionX * $length / 2, $directionY * $length / 2];
 
         return sprintf(
             'x1="%s" y1="%s" x2="%s" y2="%s"',
-            $this->numbers($x + (0.5 - $cos * $half) * $size),
-            $this->numbers($y + (0.5 - $sin * $half) * $size),
-            $this->numbers($x + (0.5 + $cos * $half) * $size),
-            $this->numbers($y + (0.5 + $sin * $half) * $size),
+            $this->numbers($x + (0.5 - $halfX) * $size),
+            $this->numbers($y + (0.5 - $halfY) * $size),
+            $this->numbers($x + (0.5 + $halfX) * $size),
+            $this->numbers($y + (0.5 + $halfY) * $size),
         );
     }
 
@@ -163,32 +188,25 @@ class SvgBackend implements Backend
             ->implode('');
     }
 
-    protected function id(Gradient $gradient): string
-    {
-        return 'gradient-'.hash('xxh3', serialize($gradient));
-    }
-
-    protected function imageId(ImagePaint $paint, Canvas $canvas): string
-    {
-        return 'image-'.hash('xxh3', serialize([$paint, $canvas->background, $canvas->symbol()[2]]));
-    }
-
     protected function commands(Path $path): string
     {
         return implode('', array_map(fn (Operation $operation) => match (true) {
             $operation instanceof Move => 'M'.$this->numbers($operation->x, $operation->y),
             $operation instanceof Line => 'L'.$this->numbers($operation->x, $operation->y),
             $operation instanceof Curve => 'C'.$this->numbers($operation->x1, $operation->y1, $operation->x2, $operation->y2, $operation->x, $operation->y),
-            default => 'Z',
+            $operation instanceof Close => 'Z',
+            default => throw new UnhandledMatchError,
         }, $path->operations()));
     }
 
-    protected function paint(Paint $paint, Canvas $canvas): string
+    /**
+     * @param  Collection<int, array{id: string, markup: string}>  $definitions
+     */
+    protected function paint(Paint $paint, Collection $definitions): string
     {
         return match (true) {
             $paint instanceof Color => sprintf('fill="%s" fill-opacity="%s"', $this->hex($paint), $this->numbers($paint->alpha / 255)),
-            $paint instanceof Gradient => sprintf('fill="url(#%s)"', $this->id($paint)),
-            $paint instanceof ImagePaint => sprintf('fill="url(#%s)"', $this->imageId($paint, $canvas)),
+            $paint instanceof Gradient, $paint instanceof ImagePaint => sprintf('fill="url(#%s)"', $definitions[spl_object_id($paint)]['id']),
             default => throw UnsupportedPaint::for($paint),
         };
     }

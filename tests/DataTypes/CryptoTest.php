@@ -34,7 +34,9 @@ class CryptoTest extends TestCase
         $ethereum = new Crypto(Currency::Ethereum, strtolower(self::EIP55), 1.5);
         $polygon = Crypto::polygon(strtolower(self::EIP55))->amount('1.5');
 
-        $this->assertSame('ethereum:0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed?value=1500000000000000000', (string) $ethereum);
+        $this->assertSame('ethereum:0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed@1?value=1500000000000000000', (string) $ethereum);
+        $this->assertEquals($ethereum, Crypto::parse('ethereum:'.self::EIP55.'?value=1.5e+18'));
+        $this->assertEquals(Crypto::ethereum(self::EIP55)->amount('1'), Crypto::parse('ethereum:'.self::EIP55.'@1?value=1.0e18'));
         $this->assertSame('ethereum:0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed@137?value=1500000000000000000', (string) $polygon);
         $this->assertSame('ethereum:0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed@43114?value=1', (string) Crypto::avalanche(self::EIP55)->amount('0.000000000000000001'));
         $this->assertEquals($ethereum, Crypto::parse((string) $ethereum));
@@ -59,7 +61,8 @@ class CryptoTest extends TestCase
     {
         $this->assertThrows(fn () => Crypto::bitcoin(substr(self::SEGWIT, 0, -1).'5'), InvalidPayload::class, 'The Bitcoin address "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T5" is malformed or fails its checksum.');
         $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount('0.000000001'), InvalidPayload::class, 'The amount "0.000000001" is out of range or has more than 8 decimals.');
-        $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(1.0E-7), InvalidPayload::class);
+        $this->assertStringEndsWith('?amount=0.0000001', (string) Crypto::bitcoin(self::SEGWIT)->amount(1.0E-7));
+        $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(1.0E-9), InvalidPayload::class);
         $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(0), InvalidPayload::class);
         $this->assertThrows(fn () => Crypto::bitcoin(self::SEGWIT)->amount(str_repeat('9', 21)), InvalidPayload::class);
         $this->assertThrows(fn () => Crypto::ethereum(self::EIP55)->amount('1.5')->label('x'), InvalidPayload::class, 'Ethereum payments have no label.');
@@ -80,8 +83,15 @@ class CryptoTest extends TestCase
             'ethereum:'.self::EIP55.'?label=x',
             'ethereum:'.self::EIP55.'/transfer?address='.self::EIP55,
             'monero:'.CurrencyTest::MONERO.'?amount=1',
+            'bitcoin:'.self::SEGWIT.'?amount=1&amount=2',
+            'bitcoin:'.self::SEGWIT.'@1',
             'bitcoin:'.str_repeat('1', 100000),
         ])->each(fn (string $payload) => $this->assertNull(Crypto::parse($payload), $payload));
+
+        $this->assertThrows(fn () => Crypto::solana('So11111111111111111111111111111111111111112')->amount('18446744073.709551616'), InvalidPayload::class);
+        $this->assertSame('18446744073.709551615', Crypto::solana('So11111111111111111111111111111111111111112')->amount('18446744073.709551615')->amount);
+        $this->assertSame('0.00001', Crypto::bitcoin(self::SEGWIT)->amount(0.00001)->amount);
+        $this->assertSame('1234567.12345678', Crypto::bitcoin(self::SEGWIT)->amount(1234567.12345678)->amount);
 
         $this->assertEquals(Crypto::bitcoin(self::SEGWIT), Crypto::parse('BITCOIN:'.self::SEGWIT));
     }
@@ -93,7 +103,8 @@ class CryptoTest extends TestCase
         $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:1Wh4bh'));
         $this->assertEquals(Crypto::bitcoin(self::SEGWIT)->amount('1'), DataTypes::detect('BITCOIN:'.self::SEGWIT.'?AMOUNT=1'));
         $this->assertNull(Crypto::parse('ethereum:'.self::EIP55.'?VALUE=1'));
-        $this->assertInstanceOf(BTC::class, DataTypes::detect('bitcoin:'.self::SEGWIT.'?lightning=lnbc1'));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::SEGWIT.'?lightning=lnbc1'));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::SEGWIT.'?req-somethingyoudontunderstand=50'));
         $this->assertEquals(Crypto::polygon(self::EIP55), DataTypes::detect('ethereum:'.self::EIP55.'@137'));
     }
 }

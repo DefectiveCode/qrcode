@@ -46,7 +46,7 @@ readonly class Grid
             ->crossJoin(range(7, 40))
             ->map(fn (array $candidate) => [self::distance($candidate[0], Symbol::versionBits($candidate[1])), $candidate[1]])
             ->filter(fn (array $candidate) => $candidate[0] <= 3)
-            ->sortBy(fn (array $candidate) => $candidate[0])
+            ->sortBy(fn (array $candidate) => [$candidate[1] !== $provisional, $candidate[0]])
             ->map(fn (array $candidate) => $candidate[1])
             ->first();
     }

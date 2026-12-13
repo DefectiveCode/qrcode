@@ -23,9 +23,14 @@ class InvalidGradient extends InvalidArgumentException
         return new self(sprintf('A linear gradient needs a finite angle (%g).', $angle));
     }
 
-    public static function circle(float $centerX, float $centerY, float $radius): self
+    public static function circle(float $centreX, float $centreY, float $radius): self
     {
-        return new self(sprintf('A radial gradient needs a centre within 1000 of the box and a radius from 0.001 to 10000 (%g, %g, %g).', $centerX, $centerY, $radius));
+        return new self(sprintf('A radial gradient needs a centre within 1000 of the box and a finite radius of at least 0.001 (%g, %g, %g).', $centreX, $centreY, $radius));
+    }
+
+    public static function epsRadius(float $radius, float $maximum): self
+    {
+        return new self(sprintf('EPS draws a radial gradient with a radius of at most %g (%g). Use a smaller radius or another format.', $maximum, $radius));
     }
 
     public static function type(string $type): self

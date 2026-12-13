@@ -10,7 +10,6 @@ use DefectiveCode\QrCode\Config;
 use DefectiveCode\QrCode\DataTypes;
 use DefectiveCode\QrCode\Encoder\Optimize;
 use DefectiveCode\QrCode\Encoder\Render\Eyes;
-use DefectiveCode\QrCode\Shared\Native\Binary;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Decoder\DecoderDriver;
 use DefectiveCode\QrCode\Encoder\EncoderDriver;
@@ -18,18 +17,27 @@ use DefectiveCode\QrCode\Encoder\Render\Modules;
 use DefectiveCode\QrCode\Exceptions\InvalidOptions;
 use DefectiveCode\QrCode\Encoder\Render\SquareModule;
 use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Note;
+use DefectiveCode\QrCode\Tests\Fixtures\DataTypes\Draft;
 
 class ConfigTest extends TestCase
 {
+    protected const array VARIABLES = ['QRCODE_OPTIMIZE_FOR', 'QRCODE_KANJI', 'QRCODE_ENCODER', 'QRCODE_DECODER', 'QRCODE_NATIVE_LIBRARY'];
+
+    /** @var array<string, string|false> */
+    protected array $environment = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->environment = collect(self::VARIABLES)->mapWithKeys(fn (string $name) => [$name => getenv($name)])->all();
+        array_map(putenv(...), self::VARIABLES);
+        Config::use(Config::fromEnvironment());
+    }
+
     protected function tearDown(): void
     {
-        putenv('QRCODE_OPTIMIZE_FOR');
-        putenv('QRCODE_ENCODER');
-        putenv('QRCODE_DECODER');
-        putenv('QRCODE_METADATA=0');
-        putenv('QRCODE_DOWNLOAD=0');
-        putenv('QRCODE_NATIVE_LIBRARY');
-        putenv('COMPOSER_DEV_MODE');
+        collect($this->environment)->each(fn (string|false $value, string $name) => putenv($value === false ? $name : "{$name}={$value}"));
 
         parent::tearDown();
     }
@@ -77,38 +85,20 @@ class ConfigTest extends TestCase
         putenv('QRCODE_DECODER=zxing');
 
         $this->expectException(ValueError::class);
+        $this->expectExceptionMessage('"zxing" is not a valid QRCODE_DECODER value.');
 
         Config::fromEnvironment();
     }
 
-    public function testItStampsMetadataUnlessTheEnvironmentTurnsItOff(): void
+    public function testItLeavesKanjiOffUnlessTheEnvironmentTurnsItOn(): void
     {
         $read = function (?string $value): bool {
-            putenv($value === null ? 'QRCODE_METADATA' : "QRCODE_METADATA={$value}");
+            putenv($value === null ? 'QRCODE_KANJI' : "QRCODE_KANJI={$value}");
 
-            return Config::fromEnvironment()->metadata;
+            return Config::fromEnvironment()->kanji;
         };
 
-        $this->assertSame([true, false, false, true], array_map($read, [null, '0', 'false', '1']));
-    }
-
-    public function testItDefaultsToDownloadingTheNativeLibraryFromTheCdnOnFirstUse(): void
-    {
-        $config = new Config;
-
-        $this->assertSame([null, true, Binary::URL, 2], [$config->library, $config->download, $config->downloadUrl, $config->downloadTimeout]);
-    }
-
-    public function testItDownloadsUnlessTheEnvironmentOrAComposerRunTurnsItOff(): void
-    {
-        $read = function (?string $value, ?string $composer = null): bool {
-            putenv($value === null ? 'QRCODE_DOWNLOAD' : "QRCODE_DOWNLOAD={$value}");
-            putenv($composer === null ? 'COMPOSER_DEV_MODE' : "COMPOSER_DEV_MODE={$composer}");
-
-            return Config::fromEnvironment()->download;
-        };
-
-        $this->assertSame([true, false, false, true, false, false], [$read(null), $read('0'), $read('false'), $read('1'), $read(null, '1'), $read(null, '0')]);
+        $this->assertSame([false, false, false, true, true], array_map($read, [null, '', '0', '1', 'true']));
     }
 
     public function testItReadsTheLibraryPathFromTheEnvironment(): void
@@ -116,16 +106,6 @@ class ConfigTest extends TestCase
         putenv('QRCODE_NATIVE_LIBRARY=/opt/libqrcode.so');
 
         $this->assertSame('/opt/libqrcode.so', Config::fromEnvironment()->library);
-    }
-
-    public function testItRejectsAnUnknownDownloadValue(): void
-    {
-        putenv('QRCODE_DOWNLOAD=ture');
-
-        $this->expectException(ValueError::class);
-        $this->expectExceptionMessage('"ture" is not a valid QRCODE_DOWNLOAD value.');
-
-        Config::fromEnvironment();
     }
 
     /**
@@ -157,7 +137,7 @@ class ConfigTest extends TestCase
     public function testItRejectsAnInvalidDataTypeName(array $dataTypes, string $name): void
     {
         $this->expectException(InvalidOptions::class);
-        $this->expectExceptionMessage("The data type \"{$name}\" needs a lowercase alphanumeric name starting with a letter and a class extending DataType.");
+        $this->expectExceptionMessage("The data type \"{$name}\" needs a lowercase alphanumeric name starting with a letter and a concrete class extending DataType.");
 
         /** @phpstan-ignore argument.type */
         new Config(dataTypes: $dataTypes);
@@ -211,12 +191,12 @@ class ConfigTest extends TestCase
         Config::fromEnvironment();
     }
 
-    public function testItRejectsAnUnknownMetadataValue(): void
+    public function testItRejectsAnUnknownKanjiValue(): void
     {
-        putenv('QRCODE_METADATA=ture');
+        putenv('QRCODE_KANJI=ture');
 
         $this->expectException(ValueError::class);
-        $this->expectExceptionMessage('"ture" is not a valid QRCODE_METADATA value.');
+        $this->expectExceptionMessage('"ture" is not a valid QRCODE_KANJI value.');
 
         Config::fromEnvironment();
     }
@@ -227,6 +207,7 @@ class ConfigTest extends TestCase
         putenv("QRCODE_OPTIMIZE_FOR={$value}");
 
         $this->expectException(ValueError::class);
+        $this->expectExceptionMessage("\"{$value}\" is not a valid QRCODE_OPTIMIZE_FOR value.");
 
         Config::fromEnvironment();
     }
@@ -288,6 +269,7 @@ class ConfigTest extends TestCase
         return [
             'space in name' => [['Bad Name' => Note::class], 'Bad Name'],
             'not a data type' => [['x' => stdClass::class], 'x'],
+            'an abstract data type' => [['x' => Draft::class], 'x'],
         ];
     }
 
@@ -298,7 +280,8 @@ class ConfigTest extends TestCase
     {
         return [
             'space in key' => [['Bad Key' => false], 'Bad Key'],
-            'not a logo' => [['x' => 42], 'x'],
+            'not a logo' => [['btc' => 42], 'btc'],
+            'an unregistered type' => [['crypto.eth' => false], 'crypto.eth'],
         ];
     }
 }

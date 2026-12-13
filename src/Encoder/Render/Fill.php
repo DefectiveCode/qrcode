@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render;
 
+use Illuminate\Support\Collection;
+use DefectiveCode\QrCode\Exceptions\InvalidStyle;
 use DefectiveCode\QrCode\Exceptions\InsufficientContrast;
 
 readonly class Fill
@@ -17,19 +19,35 @@ readonly class Fill
         public ?EyeFill $bottomLeft = null,
         bool $checkContrast = true,
     ) {
+        $halftoneEye = collect([$eye, $topLeft, $topRight, $bottomLeft])
+            ->flatMap(fn (?EyeFill $fill) => [$fill?->frame, $fill?->ball])
+            ->contains(fn (?Paint $paint) => $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone);
+
+        if ($halftoneEye) {
+            throw InvalidStyle::halftoneEye();
+        }
+
         if (! $checkContrast) {
             return;
         }
 
-        $illegible = collect(Corner::cases())
-            ->flatMap(fn (Corner $corner) => [$this->frameFor($corner), $this->ballFor($corner)])
-            ->prepend($this->foreground)
+        $illegible = $this->paints()
             ->flatMap(fn (Paint $paint) => $paint->colors())
             ->first(fn (Color $color) => $this->contrast($color) < 3.0);
 
         if ($illegible !== null) {
             throw InsufficientContrast::for($illegible, $this->background);
         }
+    }
+
+    /**
+     * @return Collection<int, Paint>
+     */
+    public function paints(): Collection
+    {
+        return collect(Corner::cases())
+            ->flatMap(fn (Corner $corner) => [$this->frameFor($corner), $this->ballFor($corner)])
+            ->prepend($this->foreground);
     }
 
     public function frameFor(Corner $corner): Paint
@@ -58,9 +76,8 @@ readonly class Fill
 
     protected function luminance(Color $color): float
     {
-        $opacity = $color->alpha / 255;
-        $channel = fn (int $value, int $under): float => $value * $opacity + $under * (1 - $opacity);
+        $flattened = $color->over($this->background);
 
-        return Color::luminance($channel($color->red, $this->background->red), $channel($color->green, $this->background->green), $channel($color->blue, $this->background->blue));
+        return Color::luminance($flattened->red, $flattened->green, $flattened->blue);
     }
 }

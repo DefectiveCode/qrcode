@@ -25,7 +25,7 @@ class Binarizer
             fn (string $row, int $y) => implode(array_map(fn (string $segment, int $threshold) => strtr($segment, $bytes, self::table($threshold)), str_split($row, 8), $thresholds[$y >> 3])),
             $rows,
             array_keys($rows),
-        )), $luma->scale);
+        )), $luma->scale, $luma->scaleY);
     }
 
     /**

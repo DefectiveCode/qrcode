@@ -13,6 +13,8 @@ use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 /** @phpstan-consistent-constructor */
 readonly class SwissQrBill extends DataType
 {
+    use Amounts;
+
     public const int LIMIT = 997;
 
     public const int INFORMATION = 140;
@@ -23,14 +25,14 @@ readonly class SwissQrBill extends DataType
 
     public function __construct(public string $iban, public Address $creditor, public string $currency = 'CHF', int|float|string|null $amount = null, public ?Address $debtor = null, public ?string $reference = null, public ?string $message = null, public ?string $billInformation = null)
     {
-        $normalised = is_float($amount) ? number_format($amount, 2, '.', '') : static::string($amount);
+        $normalised = static::plain($amount);
         $violation = static::violation($iban, $creditor, $currency, $normalised, $debtor, $reference, $message, $billInformation);
 
         if ($violation !== null) {
             throw $violation;
         }
 
-        $this->amount = $normalised === null ? null : number_format((float) $normalised, 2, '.', '');
+        $this->amount = static::cents($normalised);
     }
 
     public static function creditor(string $iban, Address $creditor, ?string $reference = null): static
@@ -78,12 +80,22 @@ readonly class SwissQrBill extends DataType
         return ErrorCorrection::Medium;
     }
 
-    public static function overlay(): Logo
+    public static function boostErrorCorrection(): bool
     {
-        return Logo::fromSvg(Brand::SwissCross->svg(), 7 / 46, 0, Brand::SwissCross->png());
+        return false;
     }
 
-    public static function parse(string $payload): ?self
+    public static function ignoreScanLimits(): bool
+    {
+        return true;
+    }
+
+    public static function overlay(): Logo
+    {
+        return Brand::SwissCross->logo(7 / 46, 0);
+    }
+
+    public static function parse(string $payload): ?static
     {
         $lines = strlen($payload) <= 4 * self::LIMIT ? preg_split('/\r?\n/', $payload) ?: [] : [];
 
@@ -118,11 +130,13 @@ readonly class SwissQrBill extends DataType
         return match (true) {
             preg_match('/^(CH|LI)\d{7}[A-Z0-9]{12}$/D', $iban) !== 1 || ! Mod97::valid($iban) => InvalidPayload::swissIban($iban),
             ! in_array($currency, ['CHF', 'EUR'], true) => InvalidPayload::currency($currency),
-            $amount !== null && (preg_match('/^\d{1,9}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount < 0.01) => InvalidPayload::amount($amount),
+            $amount !== null && ! static::fitsCents($amount, 9) => InvalidPayload::amount($amount),
             ! static::referenced($iban, $reference) => InvalidPayload::reference($reference ?? ''),
             $long !== false => InvalidPayload::field($long, self::INFORMATION),
             $foreign !== false => InvalidPayload::characters($foreign),
             mb_strlen((string) $message.$billInformation) > self::INFORMATION => InvalidPayload::field('message and bill information', self::INFORMATION),
+            $billInformation !== null && ! str_starts_with($billInformation, '//') => InvalidPayload::billInformation(),
+            strlen(static::payload($iban, $creditor, $currency, $amount, $debtor, $reference, $message, $billInformation)) > self::LIMIT => InvalidPayload::swissLength(self::LIMIT),
             default => null,
         };
     }
@@ -130,7 +144,7 @@ readonly class SwissQrBill extends DataType
     protected static function referenced(string $iban, ?string $reference): bool
     {
         return match (static::type($iban, $reference)) {
-            'QRR' => $reference !== null && preg_match('/^\d{27}$/D', $reference) === 1 && Mod10::check(substr($reference, 0, 26)) === (int) $reference[26],
+            'QRR' => $reference !== null && preg_match('/^(?!0{27})\d{27}$/D', $reference) === 1 && Mod10::check(substr($reference, 0, 26)) === (int) $reference[26],
             'SCOR' => Mod97::reference((string) $reference),
             default => true,
         };
@@ -156,7 +170,7 @@ readonly class SwissQrBill extends DataType
             $iban,
             ...$creditor->lines(),
             ...self::EMPTY,
-            $amount === null ? '' : number_format((float) $amount, 2, '.', ''),
+            static::cents($amount) ?? '',
             $currency,
             ...($debtor?->lines() ?? self::EMPTY),
             static::type($iban, $reference),

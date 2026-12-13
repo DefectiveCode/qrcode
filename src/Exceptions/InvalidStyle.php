@@ -34,6 +34,11 @@ class InvalidStyle extends InvalidArgumentException
         return new self(sprintf('$style must be %s. %s is not a valid eye style.', collect($names)->join(', ', ' or '), $style));
     }
 
+    public static function halftoneEye(): self
+    {
+        return new self('An eye paint cannot use the Halftone image style. Use a color, a gradient, or the Texture or Mosaic image style.');
+    }
+
     public static function eyeNumber(int $eyeNumber): self
     {
         return new self(sprintf('$eyeNumber must be 0, 1, or 2.  %d is not valid.', $eyeNumber));

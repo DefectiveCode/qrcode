@@ -15,5 +15,8 @@ class PhoneNumberTest extends TestCase
         $this->assertSame('tel:5555555555', (string) new PhoneNumber(5555555555));
         $this->assertEquals(PhoneNumber::number('+1 555 555 5555'), PhoneNumber::parse('tel:+1 555 555 5555'));
         $this->assertNull(PhoneNumber::parse('tel:'));
+        $this->assertSame('tel:+1-555-555-5555', (string) PhoneNumber::number('+1 555 555 5555'));
+        $this->assertSame('tel:*100%23', (string) PhoneNumber::number('*100#'));
+        $this->assertEquals(PhoneNumber::number('*100#'), PhoneNumber::parse('tel:*100%23'));
     }
 }

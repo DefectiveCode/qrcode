@@ -6,11 +6,11 @@ namespace DefectiveCode\QrCode\DataTypes;
 
 readonly class VCard extends Contact
 {
-    public static function parse(string $payload): ?self
+    public static function parse(string $payload): ?static
     {
-        $lines = preg_match('/BEGIN:VCARD\r?\n(.*?)END:VCARD/s', $payload, $matches) === 1 ? static::lines($matches[1]) : [];
+        $lines = static::component($payload, 'VCARD');
 
-        if (! isset($lines['N'])) {
+        if (! isset($lines['N']) || static::violation($lines['URL'][0] ?? null) !== null) {
             return null;
         }
 
@@ -32,7 +32,7 @@ readonly class VCard extends Contact
 
     public function __toString(): string
     {
-        return implode("\r\n", array_filter([
+        return static::content([
             'BEGIN:VCARD',
             'VERSION:3.0',
             'N:'.static::text($this->lastName).';'.static::text($this->firstName).';;;',
@@ -45,6 +45,6 @@ readonly class VCard extends Contact
             $this->address === null ? null : 'ADR:;;'.static::text($this->address).';;;;',
             $this->note === null ? null : 'NOTE:'.static::text($this->note),
             'END:VCARD',
-        ], fn (?string $line) => $line !== null));
+        ]);
     }
 }

@@ -10,32 +10,42 @@ use DefectiveCode\QrCode\Encoder\Render\ModuleShape;
 
 class ScanLimitExceeded extends UnsupportedShape
 {
+    public static function kanji(self $exceeded): self
+    {
+        return new self($exceeded->getMessage().' '.DataTooLong::KANJI, previous: $exceeded);
+    }
+
     public static function shape(ModuleShape $shape, int $version, int $limit): self
     {
         $name = (new ReflectionClass($shape))->getShortName();
 
-        return new self(sprintf('%1$s scans reliably on iPhone cameras up to version %2$d (version %3$d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new %1$s, ignoreScanLimits: true).', $name, $limit, $version));
+        return new self(sprintf('%s scans reliably on iPhone cameras up to version %d (version %d given). ', $name, $limit, $version).self::bypass("module: new {$name}, "));
     }
 
     public static function halftone(int $version, int $limit): self
     {
-        return new self(sprintf('The Halftone image style scans reliably up to version %1$d (version %2$d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(fill: new Fill(ImagePaint::fromPath($path, ImageStyle::Halftone)), ignoreScanLimits: true).', $limit, $version));
+        return new self(sprintf('The Halftone image style scans reliably up to version %d (version %d given). ', $limit, $version).self::bypass('fill: new Fill(ImagePaint::fromPath($path, ImageStyle::Halftone)), '));
     }
 
     public static function logo(int $version, int $block, int $damaged, int $capacity): self
     {
-        return new self(sprintf('A logo scans reliably when it damages at most %1$d codewords in each error correction block (%2$d in block %3$d of version %4$d). Use a smaller logo scale or padding. To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).', $capacity, $damaged, $block + 1, $version));
+        return new self(sprintf('A logo may damage at most %d codewords in each error correction block, the codeword budget (%d in block %d of version %d). Use a smaller logo scale or padding. ', $capacity, $damaged, $block + 1, $version).self::bypass('logo: Logo::fromPath($path), '));
     }
 
     public static function logoShape(ModuleShape $shape, int $version, int $limit): self
     {
         $name = (new ReflectionClass($shape))->getShortName();
 
-        return new self(sprintf('%1$s with a logo scans reliably on iPhone cameras up to version %2$d (version %3$d given). To render it anyway, add ignoreScanLimits: true to the Style: new Style(module: new %1$s, logo: Logo::fromPath($path), ignoreScanLimits: true).', $name, $limit, $version));
+        return new self(sprintf('%s with a logo scans reliably on iPhone cameras up to version %d (version %d given). ', $name, $limit, $version).self::bypass("module: new {$name}, logo: Logo::fromPath(\$path), "));
     }
 
     public static function logoErrorCorrection(ErrorCorrection $errorCorrection): self
     {
-        return new self(sprintf('Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::%s given). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High). To render it anyway, add ignoreScanLimits: true to the Style: new Style(logo: Logo::fromPath($path), ignoreScanLimits: true).', $errorCorrection->name));
+        return new self(sprintf('Logos scan reliably only at ErrorCorrection::High (ErrorCorrection::%s given). Encode with new EncodeOptions(errorCorrection: ErrorCorrection::High). ', $errorCorrection->name).self::bypass('logo: Logo::fromPath($path), '));
+    }
+
+    protected static function bypass(string $arguments): string
+    {
+        return "To render it anyway, call ignoreScanLimits() on the builder, or add ignoreScanLimits: true to the Style: new Style({$arguments}ignoreScanLimits: true).";
     }
 }

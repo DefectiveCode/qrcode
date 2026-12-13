@@ -3,13 +3,13 @@
 /docker export-ignore
 /docs export-ignore
 /tests export-ignore
-/tools export-ignore
 /native/.cargo export-ignore
 /native/src export-ignore
 /native/build.rs export-ignore
 /native/Cargo.toml export-ignore
 /native/Cargo.lock export-ignore
 /native/rust-toolchain.toml export-ignore
+/native/cbindgen.toml export-ignore
 /.gitattributes export-ignore
 /.gitignore export-ignore
 /.prettierignore export-ignore

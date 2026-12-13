@@ -77,6 +77,11 @@ class VariedDotsModuleTest extends TestCase
         ];
     }
 
+    public function testItKeepsARoundedSizeInsideItsRange(): void
+    {
+        $this->assertEqualsWithDelta([9.123, 9.123, 9.877, 9.877], (new VariedDotsModule(min: 0.754, max: 0.754))->path(ModuleGrid::withoutFinders(Raster::pattern('#')))->bounds(), 1e-9);
+    }
+
     /**
      * @return array<string, array{Closure(): VariedDotsModule, string}>
      */

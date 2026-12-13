@@ -22,7 +22,6 @@ readonly class Style
         public Fill $fill = new Fill,
         public ?Logo $logo = null,
         public bool $ignoreScanLimits = false,
-        public bool $mandatedLogo = false,
     ) {
         if ($size < 1 || $margin < 0) {
             throw InvalidStyle::for($size, $margin);

@@ -30,6 +30,8 @@ class AddressTest extends TestCase
         $this->assertThrows(fn () => new Address('Ada — Ltd', null, null, '8000', 'Seldwyla', 'CH'), InvalidPayload::class, 'The name contains characters outside the Swiss QR-bill Latin character set.');
         $this->assertThrows(fn () => new Address("Ada\nLovelace", null, null, '8000', 'Seldwyla', 'CH'), InvalidPayload::class, 'The name contains characters');
         $this->assertThrows(fn () => new Address('Ada', null, null, '8000', 'Seldwyla', 'Switzerland'), InvalidPayload::class, 'The country "Switzerland"');
+        $this->assertThrows(fn () => new Address('Ada', null, null, '8000', 'Seldwyla', 'ZZ'), InvalidPayload::class, 'The country "ZZ"');
+        $this->assertSame('XK', (new Address('Ada', null, null, '10000', 'Prishtina', 'XK'))->country);
         $this->assertSame('Ștefan € Ťažký', (new Address('Ștefan € Ťažký', null, null, '8000', 'Seldwyla', 'CH'))->name);
     }
 }
