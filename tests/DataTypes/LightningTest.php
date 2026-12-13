@@ -50,11 +50,26 @@ class LightningTest extends TestCase
         $this->assertInstanceOf(Crypto::class, DataTypes::detect('bitcoin:1RustyRX2oai4EYYDpQGWvEL62BBGqN9T'));
     }
 
+    public function testItUsesTheInvoiceAmountWhenTheBip321AmountIsOmitted(): void
+    {
+        $canonical = 'bitcoin:'.self::FALLBACK.'?amount=0.0025&lightning='.self::COFFEE;
+        $detected = DataTypes::detect('bitcoin:'.strtoupper(self::FALLBACK).'?lightning='.strtoupper(self::COFFEE));
+
+        $this->assertEquals(new Lightning(self::COFFEE, self::FALLBACK), $detected);
+        $this->assertSame($canonical, (string) $detected);
+        $this->assertSame($canonical, (string) DataTypes::detect('bitcoin:'.self::FALLBACK.'?amount=0.00250000&lightning='.self::COFFEE));
+    }
+
     public function testItRejectsAFallbackThatWouldDescribeADifferentPayment(): void
     {
         $this->assertThrows(fn () => Lightning::invoice(self::TESTNET)->fallback(self::FALLBACK), InvalidPayload::class, 'mainnet');
         $this->assertThrows(fn () => Lightning::invoice(self::PICO)->fallback(self::FALLBACK), InvalidPayload::class, 'The amount "0.00967878534"');
-        $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?lightning='.self::COFFEE));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?lightning='.self::TESTNET));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?lightning='.self::PICO));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?lightning='.self::COFFEE.'&label=x'));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?amount=&lightning='.self::COFFEE));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?amount=0.002500001&lightning='.self::COFFEE));
+        $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?amount=0.0025&Amount=1&lightning='.self::COFFEE));
         $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?amount=1&lightning='.self::COFFEE));
         $this->assertNull(DataTypes::detect('bitcoin:'.self::FALLBACK.'?amount=1&lightning='.self::DONATION));
         $this->assertSame('LIGHTNING:'.strtoupper(self::PICO), (string) Lightning::invoice(self::PICO));

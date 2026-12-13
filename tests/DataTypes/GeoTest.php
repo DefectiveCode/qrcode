@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\DataTypes;
 
+use DefectiveCode\QrCode\DataTypes;
 use DefectiveCode\QrCode\DataTypes\Geo;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
@@ -30,5 +31,12 @@ class GeoTest extends TestCase
         $this->assertNull(Geo::parse('geo:abc,def'));
         $this->assertNull(Geo::parse('geo:1,181'));
         $this->assertNull(Geo::parse('geo:1,2;crs=other'));
+    }
+
+    public function testItTreatsOnlySemicolonsAsExtensionSeparators(): void
+    {
+        $this->assertEquals(Geo::at('1', '2'), DataTypes::detect('geo:1,2;foo=red&crs'));
+        $this->assertEquals(Geo::at('1', '2')->uncertainty('5'), DataTypes::detect('geo:1,2;foo=red&u=9;u=5'));
+        $this->assertNull(DataTypes::detect('geo:1,2;foo=red&crs;crs=other'));
     }
 }

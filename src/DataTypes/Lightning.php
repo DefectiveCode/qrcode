@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\DataTypes;
 
+use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Exceptions\InvalidPayload;
 use DefectiveCode\QrCode\DataTypes\Checksums\Bech32;
@@ -21,9 +22,12 @@ readonly class Lightning extends DataType
 
     public ?string $fallback;
 
+    private ?string $price;
+
     public function __construct(string $invoice, ?string $fallback = null)
     {
-        $violation = static::violation($invoice, $fallback);
+        $read = static::read($invoice) ?? throw InvalidPayload::invoice($invoice);
+        $violation = $fallback === null ? null : static::violation($fallback, $read['network'], $read['amount']);
 
         if ($violation !== null) {
             throw $violation;
@@ -31,6 +35,7 @@ readonly class Lightning extends DataType
 
         $this->invoice = strtolower($invoice);
         $this->fallback = $fallback === null ? null : Currency::Bitcoin->normalised($fallback);
+        $this->price = $read['amount'];
     }
 
     public static function invoice(string $invoice): static
@@ -51,7 +56,7 @@ readonly class Lightning extends DataType
     public static function parse(string $payload): ?static
     {
         if (preg_match('/^lightning:([0-9a-z]+)$/iD', $payload, $matches) === 1) {
-            return static::violation($matches[1], null) === null ? new static($matches[1]) : null;
+            return Rescue::from(InvalidPayload::class, fn () => new static($matches[1]));
         }
 
         if (preg_match('/^bitcoin:([0-9a-z]+)\?(.+)$/isD', $payload, $matches) !== 1) {
@@ -60,39 +65,30 @@ readonly class Lightning extends DataType
 
         $query = array_change_key_case(static::parameters($matches[2]) ?? []);
 
-        if (! isset($query['lightning']) || array_diff(array_keys($query), ['lightning', 'amount']) !== [] || static::violation($query['lightning'], $matches[1]) !== null) {
+        if (! isset($query['lightning']) || array_diff(array_keys($query), ['lightning', 'amount']) !== []) {
             return null;
         }
 
-        return static::decimal($query['amount'] ?? null) === static::price($query['lightning']) ? new static($query['lightning'], $matches[1]) : null;
+        $lightning = Rescue::from(InvalidPayload::class, fn () => new static($query['lightning'], $matches[1]));
+
+        return ! isset($query['amount']) || static::decimal($query['amount']) === $lightning?->price ? $lightning : null;
     }
 
     public function __toString(): string
     {
         return $this->fallback === null
             ? 'LIGHTNING:'.strtoupper($this->invoice)
-            : "bitcoin:{$this->fallback}?".http_build_query(['amount' => static::price($this->invoice), 'lightning' => $this->invoice], '', '&', PHP_QUERY_RFC3986);
+            : "bitcoin:{$this->fallback}?".http_build_query(['amount' => $this->price, 'lightning' => $this->invoice], '', '&', PHP_QUERY_RFC3986);
     }
 
-    protected static function violation(string $invoice, ?string $fallback): ?InvalidPayload
+    protected static function violation(string $fallback, string $network, ?string $amount): ?InvalidPayload
     {
-        $read = static::read($invoice);
-
         return match (true) {
-            $read === null => InvalidPayload::invoice($invoice),
-            $fallback === null => null,
             ! Currency::Bitcoin->valid($fallback) => InvalidPayload::address(Currency::Bitcoin->name, $fallback),
-            $read['network'] !== 'bc' => InvalidPayload::network(),
-            $read['amount'] !== null && ! static::fits($read['amount'], Currency::Bitcoin->decimals()) => InvalidPayload::amount($read['amount'], Currency::Bitcoin->decimals()),
+            $network !== 'bc' => InvalidPayload::network(),
+            $amount !== null && ! static::fits($amount, Currency::Bitcoin->decimals()) => InvalidPayload::amount($amount, Currency::Bitcoin->decimals()),
             default => null,
         };
-    }
-
-    protected static function price(string $invoice): ?string
-    {
-        $read = static::read($invoice);
-
-        return $read === null ? null : $read['amount'];
     }
 
     /**
@@ -143,13 +139,23 @@ readonly class Lightning extends DataType
      */
     protected static function tagged(array $words): ?array
     {
-        if ($words === []) {
-            return [];
+        $fields = [];
+        $end = count($words);
+
+        for ($cursor = 0; $cursor < $end; $cursor += 3 + $length) {
+            if ($end - $cursor < 3) {
+                return null;
+            }
+
+            $length = $words[$cursor + 1] * 32 + $words[$cursor + 2];
+
+            if ($cursor + 3 + $length > $end) {
+                return null;
+            }
+
+            $fields[] = [$words[$cursor], $length];
         }
 
-        $length = count($words) < 3 ? null : $words[1] * 32 + $words[2];
-        $rest = $length === null || count($words) < 3 + $length ? null : static::tagged(array_slice($words, 3 + $length));
-
-        return $rest === null ? null : [[$words[0], (int) $length], ...$rest];
+        return $fields;
     }
 }

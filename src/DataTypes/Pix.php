@@ -98,7 +98,7 @@ readonly class Pix extends DataType
         return match (true) {
             $field !== false => InvalidPayload::field($field, $limits[$field]),
             ! static::keyed($key) => InvalidPayload::pixKey($key),
-            $amount !== null && (preg_match('/^\d{1,10}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0) => InvalidPayload::amount($amount),
+            $amount !== null && ! static::fits($amount, 2, 10, leadingZeros: true) => InvalidPayload::amount($amount),
             $txid !== null && preg_match('/^[A-Za-z0-9]{1,25}$/D', $txid) !== 1 => InvalidPayload::field('txid', 25),
             default => null,
         };

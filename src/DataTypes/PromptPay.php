@@ -68,7 +68,7 @@ readonly class PromptPay extends DataType
     {
         return match (true) {
             preg_match('/^(0(?!0{9})\d{9}|\d{13})$/D', $account) !== 1 => InvalidPayload::account($account),
-            $amount !== null && (preg_match('/^\d{1,10}(\.\d{1,2})?$/D', $amount) !== 1 || (float) $amount <= 0) => InvalidPayload::amount($amount),
+            $amount !== null && ! static::fits($amount, 2, 10, leadingZeros: true) => InvalidPayload::amount($amount),
             default => null,
         };
     }
