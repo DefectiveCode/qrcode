@@ -362,8 +362,8 @@ class Generator
         if ($brand !== null) {
             $branded = [...$options, 'errorCorrection' => ErrorCorrection::High];
             $layout = Rescue::from(
-                [ScanLimitExceeded::class, DataTooLong::class, InvalidLogo::class],
-                fn () => $this->layout($data, $branded, $type, $brand),
+                DataTooLong::class,
+                fn () => $this->layout($data, $branded, $type, $brand, optional: true),
             );
         }
 
@@ -375,46 +375,41 @@ class Generator
     /**
      * @param  Options  $options
      * @param  class-string<DataType>  $type
-     * @return array{Matrix, Style}
+     * @return ($optional is true ? array{Matrix, Style}|null : array{Matrix, Style})
      */
-    protected function layout(string $data, array $options, string $type, ?Logo $typeLogo): array
+    protected function layout(string $data, array $options, string $type, ?Logo $typeLogo, bool $optional = false): ?array
     {
         $encoder = Encoders::make();
         $matrix = $encoder->encode($data, new EncodeOptions(...$options));
         $style = $this->styleFor($matrix, $type, $typeLogo);
+        $natural = [$matrix, $style];
+        $canGrow = $this->version === null && ($style->ignoreScanLimits || $matrix->errorCorrection === ErrorCorrection::High);
 
-        if ($style->logo === null) {
-            return [$matrix, $style];
+        if ($style->logo === null || (! $canGrow && ! $optional)) {
+            return $natural;
         }
 
         $composer = new Composer;
-        $canGrow = $this->version === null && ($style->ignoreScanLimits || $matrix->errorCorrection === ErrorCorrection::High);
         $limit = $canGrow ? $composer->maximumVersion($style) : $matrix->version;
 
-        while (true) {
-            $result = Rescue::from(
+        for ($version = $matrix->version; $version <= $limit; $version++) {
+            if ($version > $matrix->version) {
+                $options['version'] = $version;
+                $matrix = $encoder->encode($data, new EncodeOptions(...$options));
+                $style = $this->logo === null ? $style : $this->styleFor($matrix, $type, $typeLogo);
+            }
+
+            $knockout = Rescue::from(
                 [ScanLimitExceeded::class, InvalidLogo::class],
                 fn () => $composer->check($matrix, $style),
-                fn (Throwable $failure) => $failure,
             );
 
-            if (! $result instanceof Throwable) {
+            if ($knockout !== null) {
                 return [$matrix, $style];
             }
-
-            $firstFailure ??= $result;
-
-            if ($matrix->version >= $limit) {
-                throw $firstFailure;
-            }
-
-            $options['version'] = $matrix->version + 1;
-            $matrix = $encoder->encode($data, new EncodeOptions(...$options));
-
-            if ($this->logo !== null) {
-                $style = $this->styleFor($matrix, $type, $typeLogo);
-            }
         }
+
+        return $optional ? null : $natural;
     }
 
     /**

@@ -6,6 +6,13 @@ namespace DefectiveCode\QrCode\Shared;
 
 class Eci
 {
+    public const array WIDE = [
+        self::ASSIGNMENTS[25][0],
+        self::ASSIGNMENTS[33][0],
+        self::ASSIGNMENTS[34][0],
+        self::ASSIGNMENTS[35][0],
+    ];
+
     protected const array ASSIGNMENTS = [
         0 => ['CP437', []],
         1 => ['ISO-8859-1', []],

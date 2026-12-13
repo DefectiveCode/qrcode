@@ -8,6 +8,7 @@ use FFI;
 use FFI\CData;
 use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\DataTypes;
+use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mask;
 use DefectiveCode\QrCode\Decoder\Point;
 use DefectiveCode\QrCode\Decoder\Corners;
@@ -77,20 +78,16 @@ class NativeDecoder implements Decoder
         $text = substr($arena, $symbol->text_offset, $symbol->text_length);
         $bytes = substr($arena, $symbol->bytes_offset, $symbol->bytes_length);
         $contentType = ContentType::from($symbol->content_type);
-        $canDetectType = match (true) {
-            str_contains($text, "\0") => false,
+        $complete = match (true) {
             ! str_contains($bytes, "\0") => true,
-            $symbol->has_eci && $contentType === ContentType::Text => array_any(
-                ['UTF-16BE', 'UTF-16LE', 'UTF-32BE', 'UTF-32LE'],
-                fn (string $encoding) => mb_convert_encoding($text, $encoding, 'UTF-8') === $bytes,
-            ),
-            default => false,
+            ! $symbol->has_eci || $contentType !== ContentType::Text => false,
+            default => array_any(Eci::WIDE, fn (string $encoding) => mb_convert_encoding($text, $encoding, 'UTF-8') === $bytes),
         };
 
         return new DecodedCode(
             text: $text,
             bytes: $bytes,
-            type: $canDetectType ? DataTypes::detect($text) : null,
+            type: $complete ? DataTypes::detect($text) : null,
             contentType: $contentType,
             hasEci: $symbol->has_eci,
             corners: new Corners(...collect(range(0, 3))->map(fn (int $corner) => new Point($symbol->corners[$corner]->x, $symbol->corners[$corner]->y))),

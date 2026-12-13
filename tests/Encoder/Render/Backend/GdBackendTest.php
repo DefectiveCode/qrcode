@@ -233,6 +233,17 @@ class GdBackendTest extends TestCase
         $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::centres(new GdBackend, $matrix, new Style(size: 301, fill: new Fill(ImagePaint::fromBytes(Raster::picture('photo'), $style, tint: $tint)))));
     }
 
+    public function testItLeavesTheCentresOfLightHalftoneCellsTransparent(): void
+    {
+        $matrix = (new PhpEncoder)->encode('hello', new EncodeOptions(version: 2));
+        $paint = ImagePaint::fromBytes(Raster::picture('photo'), ImageStyle::Halftone);
+        $style = new Style(size: $matrix->size * 20, margin: 0, fill: new Fill($paint, new Color(255, 255, 255, 0)));
+        $image = Raster::image($this->draw((new Composer)->compose($matrix, $style), new Png));
+        $ink = fn (int $x, int $y) => ((int) imagecolorat($image, $x * 20 + 10, $y * 20 + 10) >> 24) !== 127;
+
+        $this->assertSame(Raster::grid($matrix->size, $matrix->isDark(...)), Raster::grid($matrix->size, $ink));
+    }
+
     /**
      * @param  list<array{int, int, array{int, int, int}}>  $expected
      */

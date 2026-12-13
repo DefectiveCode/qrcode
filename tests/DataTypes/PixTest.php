@@ -30,6 +30,9 @@ class PixTest extends TestCase
         $this->assertStringContainsString('62130509Pedido123', (string) $pix);
         $this->assertEquals($pix, Pix::parse((string) $pix));
         $this->assertEquals($pix, DataTypes::detect((string) $pix));
+        $this->assertSame('0.01', $pix->amount('000.01')->amount);
+        $this->assertSame('9999999999.99', $pix->amount('9999999999.99')->amount);
+        $this->assertThrows(fn () => $pix->amount('10000000000'), InvalidPayload::class);
     }
 
     public function testItValidatesEveryKindOfKey(): void

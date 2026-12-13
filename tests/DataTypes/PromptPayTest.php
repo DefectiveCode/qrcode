@@ -39,9 +39,14 @@ class PromptPayTest extends TestCase
 
     public function testItRejectsAnInvalidAccountOrAmount(): void
     {
+        $account = PromptPay::account('0801234567');
+
+        $this->assertSame('0.01', $account->amount('000.01')->amount);
+        $this->assertSame('9999999999.99', $account->amount('9999999999.99')->amount);
+        $this->assertThrows(fn () => $account->amount('10000000000'), InvalidPayload::class);
         $this->assertThrows(fn () => PromptPay::account('080-123-4567'), InvalidPayload::class, 'The PromptPay account "080-123-4567"');
         $this->assertThrows(fn () => PromptPay::account('8012345678'), InvalidPayload::class);
         $this->assertThrows(fn () => PromptPay::account('0000000000'), InvalidPayload::class);
-        $this->assertThrows(fn () => PromptPay::account('0801234567')->amount(0), InvalidPayload::class);
+        $this->assertThrows(fn () => $account->amount(0), InvalidPayload::class);
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render;
 
-use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Codewords;
 use DefectiveCode\QrCode\Shared\ModuleType;
@@ -82,7 +81,7 @@ class Composer
     public function compose(Matrix $matrix, Style $style): Canvas
     {
         $knockout = $this->check($matrix, $style);
-
+        $grid = ModuleGrid::withoutFinders($matrix, $knockout);
         $paint = $style->fill->foreground;
 
         return new Canvas(
@@ -90,10 +89,9 @@ class Composer
             extent: $matrix->size + $style->margin * 2,
             background: $style->fill->background,
             layers: [
-                ...match (true) {
-                    $this->isHalftone($paint) => $this->halftone($matrix, $style, $paint, $knockout),
-                    default => [...$this->tint($matrix, $style, $knockout), new Layer($this->modules($matrix, $style, $knockout), $paint)],
-                },
+                ...$this->surrounds($grid, $matrix, $style, $knockout),
+                new Layer($this->modules($grid, $style), $paint),
+                ...$this->centres($grid, $style),
                 ...$this->logo($matrix, $style),
                 ...$this->eyes($matrix, $style),
             ],
@@ -171,17 +169,13 @@ class Composer
         throw ScanLimitExceeded::logo($matrix->version, $damage->keys()->firstOrFail(), $damage->firstOrFail(), $capacity);
     }
 
-    /**
-     * @phpstan-assert-if-true ImagePaint $paint
-     */
     protected function isHalftone(Paint $paint): bool
     {
         return $paint instanceof ImagePaint && $paint->style === ImageStyle::Halftone;
     }
 
-    protected function modules(Matrix $matrix, Style $style, ?Knockout $knockout): Path
+    protected function modules(ModuleGrid $grid, Style $style): Path
     {
-        $grid = ModuleGrid::withoutFinders($matrix, $knockout);
         $path = $style->module->path($grid);
 
         if ($this->paintsPieces($style->fill->foreground, $style->module)) {
@@ -199,53 +193,38 @@ class Composer
     /**
      * @return array<int, Layer>
      */
-    protected function tint(Matrix $matrix, Style $style, ?Knockout $knockout): array
+    protected function surrounds(ModuleGrid $grid, Matrix $matrix, Style $style, ?Knockout $knockout): array
     {
         $paint = $style->fill->foreground;
+        $halftone = $this->isHalftone($paint);
 
-        if (! ($paint instanceof ImagePaint && $paint->tint)) {
+        if (! $paint instanceof ImagePaint || (! $paint->tint && ! $halftone)) {
             return [];
         }
 
-        $cells = $this->cells($matrix, $style, $knockout, dark: false);
+        $light = $grid->lightModules()
+            ->reject(fn (Module $cell) => in_array($matrix->type($cell->x, $cell->y), [ModuleType::Finder, ModuleType::Separator], true) || $knockout?->covers($cell->x, $cell->y))
+            ->map(fn (Module $cell) => new Module($cell->x + $style->margin, $cell->y + $style->margin));
+        $path = $halftone
+            ? new HalftoneSurrounds($light)
+            : new Path($light->flatMap(fn (Module $cell) => (new Path)->rectangle($cell->x, $cell->y, 1, 1)->operations())->all());
 
-        return [new Layer($this->squares($cells, 1), $paint->light())];
+        return [new Layer($path, $paint->light())];
     }
 
     /**
      * @return array<int, Layer>
      */
-    protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint, ?Knockout $knockout): array
+    protected function centres(ModuleGrid $grid, Style $style): array
     {
-        $light = $this->cells($matrix, $style, $knockout, dark: false);
-        $dark = $this->cells($matrix, $style, $knockout, dark: true);
+        if (! $this->isHalftone($style->fill->foreground)) {
+            return [];
+        }
 
-        return [
-            new Layer(new HalftoneSurrounds($light), $paint->light()),
-            new Layer($this->modules($matrix, $style, $knockout), $paint),
-            new Layer($this->squares($dark, 0.5), Color::black()),
-        ];
-    }
+        $inset = $style->margin + 0.25;
+        $path = $grid->cells(fn (Module $cell) => (new Path)->rectangle($cell->x + $inset, $cell->y + $inset, 0.5, 0.5));
 
-    /**
-     * @return Collection<int, Module>
-     */
-    protected function cells(Matrix $matrix, Style $style, ?Knockout $knockout, bool $dark): Collection
-    {
-        return collect(range(0, $matrix->size ** 2 - 1))
-            ->map(fn (int $index) => new Module($index % $matrix->size, intdiv($index, $matrix->size)))
-            ->filter(fn (Module $module) => $matrix->isDark($module->x, $module->y) === $dark && ! in_array($matrix->type($module->x, $module->y), [ModuleType::Finder, ModuleType::Separator], true) && ! $knockout?->covers($module->x, $module->y))
-            ->map(fn (Module $module) => new Module($module->x + $style->margin, $module->y + $style->margin));
-    }
-
-    /**
-     * @param  Collection<int, Module>  $cells
-     */
-    protected function squares(Collection $cells, float $side): Path
-    {
-        $inset = (1 - $side) / 2;
-
-        return new Path($cells->flatMap(fn (Module $cell) => (new Path)->rectangle($cell->x + $inset, $cell->y + $inset, $side, $side)->operations())->all());
+        return [new Layer($path, Color::black())];
     }
 
     /**

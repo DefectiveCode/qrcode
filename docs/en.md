@@ -451,13 +451,13 @@ $usdc = (string) EthereumToken::transfer('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606
 
 `Crypto` covers every `Currency`: Bitcoin, Litecoin, Dogecoin, Bitcoin Cash, Ethereum and the EVM chains Polygon, BNB Smart Chain, Arbitrum, Optimism, Base and Avalanche, Monero and Solana. A bad address or amount throws `InvalidPayload`. Addresses are checked with Base58Check, Bech32 or CashAddr checksums and Monero's own. For EVM chains, a mixed-case address must pass the EIP-55 checksum, while an all-lowercase or all-uppercase one has none to check. A Solana address carries no checksum, so only its 32-byte length is checked. EVM URIs always name the chain, so Ethereum writes `@1`. EVM chains have no `label()` or `message()`, which throw `InvalidPayload` there.
 
-`Lightning` checks the BOLT11 structure of the invoice, but not its signature, and writes `LIGHTNING:` and the invoice in upper case. With a fallback it writes a BIP-321 `bitcoin:<fallback>?amount=…&lightning=<invoice>` URI instead, so wallets without Lightning can still pay on chain. The fallback needs a mainnet (`lnbc`) invoice, and the invoice's amount, when it has one, becomes `amount=`. LNURL and a `bitcoin:?lightning=` URI without an address aren't supported.
+`Lightning` checks the BOLT11 structure of the invoice, but not its signature, and writes `LIGHTNING:` and the invoice in upper case. With a fallback it writes a BIP-321 `bitcoin:<fallback>?amount=…&lightning=<invoice>` URI instead, so wallets without Lightning can still pay on chain. The fallback needs a mainnet (`lnbc`) invoice. If the invoice sets a price, the writer includes it as `amount=`. The reader accepts an omitted amount but rejects one that conflicts with the invoice. LNURL and a `bitcoin:?lightning=` URI without an address aren't supported.
 
 `EthereumToken` writes an ERC-20 transfer. It takes the token's decimals from you, since the package never looks a token up, and `chain()` takes the EVM `Currency` the token lives on, Ethereum by default.
 
 ## Brand logos
 
-`BTC`, `Crypto` and `Lightning` draw their brand's logo in the middle of the code when you call them by name. The code then encodes at error correction High. A logo you merge yourself replaces it, and choosing a level below High drops it. If the logo would push the code past a [scan limit](#scan-limits) or past its capacity, it is dropped and the code renders without it. Other types carry none, and the Swiss cross on a QR-bill is the spec's mandated overlay, not a brand logo.
+`BTC`, `Crypto` and `Lightning` draw their brand's logo in the middle of the code when you call them by name. The code then encodes at error correction High. A logo you merge yourself replaces it, and choosing a level below High drops it. The builder retries without the brand logo if it can't fit, would cover a finder or another required pattern, or would push the code past a [scan limit](#scan-limits) or its capacity. The Swiss cross on a QR-bill is a required overlay, so the builder never drops it.
 
 | Logo         | Licence                            | Used by                    |
 | ------------ | ---------------------------------- | -------------------------- |
@@ -1169,7 +1169,7 @@ $wifi = $codes->firstWhere('text', 'WIFI:T:WPA;S:Home;P:secret;;');
 | `rotation`        | The symbol's rotation in degrees                                                               |
 | `sequence`        | A `StructuredAppend` with `index`, `size` and `parity`, or `null` outside a sequence           |
 
-On the native reader, `text` ends at the first NUL byte, and a payload containing a NUL gets no `type`.
+On the native reader, `text` ends at the first NUL character. Truncated text gets no `type`. Zero bytes in complete UTF-16 or UTF-32 text with an ECI designator don't prevent type detection.
 
 `type` tries every data type's parser: the specific built-ins first, then [your own types](#writing-a-data-type), then `BTC`, and `Url` last. Reading also recognises the `MATMSG:`, `SMTP:`, `SMSTO:`, `MMSTO:` and `BIZCARD:` forms other generators write, and returns them as `Email`, `SMS` and `MeCard`.
 
