@@ -112,6 +112,7 @@ class GeneratorDataTypesTest extends TestCase
         $fixed = (new Generator)->version(2);
         $payload = (string) new BTC('btcaddress');
 
+        $this->assertStringContainsString('<image', (string) (new Generator)->version(3)->BTC('btcaddress'));
         $this->assertSame((string) $fixed->generate($payload), (string) $fixed->BTC('btcaddress'));
         $this->assertThrows(fn () => $fixed->errorCorrection('H')->BTC('btcaddress'), DataTooLong::class);
     }
