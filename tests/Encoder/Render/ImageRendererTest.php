@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 
 use GdImage;
+use WeakReference;
 use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
@@ -69,6 +70,20 @@ class ImageRendererTest extends TestCase
         (new ImageRenderer(new ImagickBackend, new Png))->render($matrix, $style);
 
         $this->assertSame([Tone::Light, Tone::Dark, Tone::Light, Tone::Dark], $paint->tones->all());
+    }
+
+    public function testItReleasesExpandedMosaicsBetweenPaintRuns(): void
+    {
+        $source = (new Canvas(1024, 177, Color::white(), []))->textureSource();
+        $photo = Raster::picture('photo');
+        $small = WeakReference::create($source(new ImagePaint($photo)));
+
+        $this->assertNotNull($small->get());
+
+        $expanded = WeakReference::create($source(new ImagePaint($photo, ImageStyle::Mosaic)));
+
+        $this->assertNull($small->get());
+        $this->assertNull($expanded->get());
     }
 
     #[Group('imagick')]

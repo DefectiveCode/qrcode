@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
-use GdImage;
 use Imagick;
 use Throwable;
 use ImagickDraw;
@@ -95,7 +94,7 @@ class ImagickBackend implements Backend
         $canvas->paintRuns()
             ->each(function (Collection $run) use ($image, $canvas, $scale, $pixels, $size, $source): void {
                 $paint = $run->firstOrFail()->paint;
-                $texture = $paint instanceof ImagePaint ? $this->texture($source($paint), $paint->style, $size) : null;
+                $texture = $paint instanceof ImagePaint ? $this->texture(Bitmap::png($source($paint)), $paint->style, $size) : null;
 
                 $run->each(function (Layer $layer) use ($image, $canvas, $texture, $scale, $pixels): void {
                     $this->layer($image, $layer, $canvas, $texture, $scale, $this->bounds($layer, $scale, $pixels));
@@ -275,9 +274,9 @@ class ImagickBackend implements Backend
         return $fill;
     }
 
-    protected function texture(GdImage $texture, ImageStyle $style, int $size): Imagick
+    protected function texture(string $png, ImageStyle $style, int $size): Imagick
     {
-        $image = $this->read(Bitmap::png($texture));
+        $image = $this->read($png);
 
         $image->resizeImage($size, $size, $style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
 
