@@ -33,7 +33,7 @@ Compare the [module shapes](#module-shapes) or see what a scan returns for [mess
 
 The [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) lists every changed default, payload fix and removed method.
 
-1. Once the first beta is on Packagist, swap the package:
+1. Swap the package:
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
@@ -75,8 +75,6 @@ The package has no `SimpleSoftwareIO` class aliases, so every import has to chan
 
 # Installation
 
-Once the first beta is on Packagist, allow beta releases for this package only:
-
 ```sh
 composer require 'defectivecode/qrcode:^1.0@beta'
 ```
@@ -102,8 +100,6 @@ In Laravel, package discovery registers `DefectiveCode\QrCode\Laravel\QrCodeServ
 ## Native library
 
 The native library is optional. Without it, or wherever FFI can't load it, the PHP encoder and the PHP reader run instead. The package never downloads it at runtime.
-
-Use the download script only with a release that includes `VERSION` and `SHA256SUMS`. For a development checkout, use PHP or [build the library from source](#other-platforms).
 
 To pull it, add the following to your app's `composer.json`. The library is downloaded after you run `install`, `update` or `dump-autoload`. If your app already has `post-autoload-dump` scripts, add this one after them:
 

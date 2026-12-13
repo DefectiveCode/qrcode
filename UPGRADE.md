@@ -4,8 +4,6 @@
 
 ## Install
 
-Wait for the first beta on Packagist before removing `simple-qrcode`. The `@beta` flag applies only to `defectivecode/qrcode`.
-
 ```sh
 composer remove simplesoftwareio/simple-qrcode
 composer require 'defectivecode/qrcode:^1.0@beta'
