@@ -201,7 +201,9 @@ Add this script to your application's `composer.json`. If `post-autoload-dump` a
 
 Run `composer dump-autoload` to download the library now. `composer install` and `composer update` also run the script. It verifies the release's SHA-256 checksum before saving the file to `vendor/defectivecode/qrcode/bin/`. A failed download or checksum stops the script. No download happens during a web request.
 
-**Building on one machine and running on another?** `current` selects the machine running Composer. For example, if you build on a Mac and deploy to Alpine Linux on ARM64, add a second entry ending in `::linux-arm64-musl`. Use `::all` if you need all seven builds.
+**Building on one machine and running on another?** `current` selects the machine running Composer. It stops the script if that platform isn't listed below. In that case, name the deployment platform explicitly or [build the library yourself](#other-platforms).
+
+For example, if you build on a Mac and deploy to Alpine Linux on ARM64, add a second entry ending in `::linux-arm64-musl`. Use `::all` if you need all seven builds.
 
 | Operating system | Architecture | Composer script                                                   |
 | ---------------- | ------------ | ----------------------------------------------------------------- |
@@ -960,7 +962,7 @@ By name, `style('dot')` uses a smaller dot (0.5) and `style('round')` or `style(
 
 A parameter outside its range throws `InvalidShape`. The lower ends of the ranges are the smallest sizes that still scanned. "Above 0" and "below 1" are exclusive bounds.
 
-The builder's `$size` argument sets the dot size or twice the corner radius. Other names use their class defaults, and a shape object uses its own parameters.
+The second argument to `style()` sets the dot size or twice the corner radius. It must be below `1`. For a full-size dot, use `style(new DotModule(1.0))` instead of `style('dot', 1)`. Other names use their class defaults, and a shape object uses its own parameters.
 
 Test the final design on the phones your users have. Separate shapes such as dots become harder to scan as the grid gets denser. For [versions](#scan-limits) 25 and above, render at 400 px or more.
 
@@ -1045,6 +1047,8 @@ Your code is version 12. With dots and a logo, the highest allowed version is 11
 - **Keep the logo:** switch from `style('dot')` to `style('square')`. The limit goes up to 19.
 - **Keep the dots:** remove the logo. The limit goes up to 16 in colour or 17 in black and white.
 - **Keep both:** remove any fixed `version()` and shorten the text, for example by using a shorter URL. The result must fit version 11 or below.
+
+**No logo?** Check the ink and background. A blue square code at version 22 exceeds the colour limit of 19. Switching to solid black on white raises the limit to 40. You can also shorten the text or choose a shape with a higher limit.
 
 If the message mentions **error correction** or **damage**, [check the logo](#logo-limits). For **halftone**, use square modules and stay at version 16 or below, or choose a different [image style](#image-paint).
 
@@ -1264,7 +1268,9 @@ For example, these are the largest square logos that passed the damage check in 
 
 **`InvalidLogo` needs a different fix.** Check the file, scale and padding first. If the error names a pattern, the cleared area covers part of the grid that error correction can't restore. These include the three corner markers, their separators, timing patterns, format and version information and the fixed dark module.
 
-Shrink the logo or let the builder choose a larger grid. For example, version 1 only fits a square logo up to `1/7` with `padding: 0`. For the default logo, use at least version 2. With the lower-level API, try `new EncodeOptions(ErrorCorrection::High, version: 2)` for a short message.
+On the builder, remove `version()` or reduce the percentage. With `margin(4)`, the default 20% square logo is too large even for version 2 because the builder includes the margin in its calculation.
+
+With the lower-level `Logo` API, version 1 fits a square logo only up to `scale: 1/7` with `padding: 0`. For a short message and the default `scale: 0.2, padding: 1`, use `new EncodeOptions(ErrorCorrection::High, version: 2)`.
 
 The logo's own settings are checked when you create it. The grid checks run when you render. [Overriding scan limits](#override-a-scan-limit) skips the three `ScanLimitExceeded` checks above, but can't bypass `InvalidLogo`.
 
