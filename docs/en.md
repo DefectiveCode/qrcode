@@ -1418,20 +1418,6 @@ GD and Imagick draw into a buffer of at most 2,048 px, then scale to the request
 
 GD memory grows with the output size. Before drawing, GD estimates what it needs and throws `UnsupportedFormat` when `memory_limit` leaves too little. Install libvips or Imagick, render smaller, or raise `memory_limit`.
 
-## Metadata
-
-Files name their generator with the fixed string `defectivecode/qrcode https://defectivecode.com/packages/qrcode` in their metadata, never in the symbol. It carries no version, so output doesn't change between releases because of it, and there is no setting to turn it off.
-
-| Format     | Where                                                  |
-| ---------- | ------------------------------------------------------ |
-| SVG        | a `<metadata>` element                                 |
-| PNG        | a `tEXt` `Software` chunk                              |
-| JPEG, GIF  | a comment                                              |
-| EPS        | the `%%Creator` line                                   |
-| WebP, AVIF | the EXIF `Software` field on libvips; none on others   |
-| TIFF       | the image description on libvips, a comment on Imagick |
-| BMP        | none                                                   |
-
 # Encoding
 
 An encoder turns text into a grid of light and dark cells, called a **matrix**. You can [render the same matrix](#without-the-builder) at several sizes or in different formats. By default, `Encoders::make()` uses the native library if available. Both encoders produce the same grid.
