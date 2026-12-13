@@ -7,6 +7,7 @@ namespace DefectiveCode\QrCode\Encoder\Render;
 use GdImage;
 use SimpleXMLElement;
 use Jcupitt\Vips\Image;
+use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\Shared\Image\Vips;
 use DefectiveCode\QrCode\Shared\Image\Bitmap;
 use DefectiveCode\QrCode\Shared\Image\Engine;
@@ -55,6 +56,13 @@ readonly class Logo implements Paint
     public static function fromSvg(string $svg, float $scale = 0.2, int $padding = 1, ?string $fallback = null): self
     {
         return new self($svg, true, $scale, $padding, $fallback);
+    }
+
+    public static function fromBrand(Brand $brand, float $scale, int $padding): self
+    {
+        $logo = self::fromSvg($brand->svg(), $scale, $padding);
+
+        return clone ($logo, ['fallback' => $brand->png()]);
     }
 
     /**

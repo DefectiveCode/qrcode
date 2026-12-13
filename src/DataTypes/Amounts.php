@@ -35,11 +35,14 @@ trait Amounts
         return (ltrim($integer, '0') ?: '0').'.'.str_pad($fraction, 2, '0');
     }
 
-    protected static function fits(string $amount, int $decimals, int $digits = 20, bool $leadingZeros = false): bool
+    protected static function fitsCents(string $amount, int $digits): bool
     {
-        $integer = $leadingZeros ? '\d{1,'.$digits.'}' : '0|[1-9]\d{0,'.($digits - 1).'}';
+        return preg_match('/^\d{1,'.$digits.'}(?:\.\d{1,2})?$/D', $amount) === 1 && trim($amount, '0.') !== '';
+    }
 
-        return preg_match('/^(?:'.$integer.')(?:\.(\d+))?$/D', $amount, $matches) === 1 && strlen($matches[1] ?? '') <= $decimals && trim($amount, '0.') !== '';
+    protected static function fits(string $amount, int $decimals, int $digits = 20): bool
+    {
+        return preg_match('/^(0|[1-9]\d{0,'.($digits - 1).'})(\.(\d+))?$/D', $amount, $matches) === 1 && strlen($matches[3] ?? '') <= $decimals && trim($amount, '0.') !== '';
     }
 
     protected static function atomic(string $amount, int $decimals): string

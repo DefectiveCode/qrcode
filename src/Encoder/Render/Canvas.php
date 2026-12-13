@@ -48,6 +48,15 @@ readonly class Canvas
     }
 
     /**
+     * @return Collection<int, Collection<int, Layer>>
+     */
+    public function paintRuns(): Collection
+    {
+        return collect($this->layers)
+            ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => $run->last()?->paint == $layer->paint);
+    }
+
+    /**
      * @return Collection<string, ImagePaint>
      */
     public function images(): Collection

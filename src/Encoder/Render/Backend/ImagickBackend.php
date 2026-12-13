@@ -89,8 +89,7 @@ class ImagickBackend implements Backend
         $pixels = $canvas->extent * $scale;
         $image = $this->image($pixels, $pixels, $this->pixel($canvas->background));
 
-        collect($canvas->layers)
-            ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => $run->last()?->paint == $layer->paint)
+        $canvas->paintRuns()
             ->each(function (Collection $run) use ($image, $canvas, $scale, $pixels): void {
                 $paint = $run->firstOrFail()->paint;
                 $texture = $paint instanceof ImagePaint ? $this->texture($paint, $canvas, $scale) : null;
@@ -263,6 +262,11 @@ class ImagickBackend implements Backend
             default => throw UnsupportedPaint::for($paint),
         };
 
+        return $this->clip($fill, $mask);
+    }
+
+    protected function clip(Imagick $fill, Imagick $mask): Imagick
+    {
         $fill->compositeImage($mask, Imagick::COMPOSITE_DSTIN, 0, 0);
 
         return $fill;
@@ -320,8 +324,7 @@ class ImagickBackend implements Backend
             [$left, $top, $width, $height] = $shape->box($scale);
             $tile = $tiles["{$width}x{$height}"] ??= $this->gradient($paint, $width, $height, [0, 0, $width, $height], $lookup);
             $mask = $this->mask($shape, $fill, $scale, $left, $top, $width, $height);
-            $mask->compositeImage($tile, Imagick::COMPOSITE_SRCIN, 0, 0);
-            $image->compositeImage($mask, Imagick::COMPOSITE_OVER, $left, $top);
+            $image->compositeImage($this->clip(clone $tile, $mask), Imagick::COMPOSITE_OVER, $left, $top);
         });
     }
 

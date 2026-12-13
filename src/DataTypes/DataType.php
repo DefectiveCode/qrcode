@@ -55,11 +55,12 @@ abstract readonly class DataType implements Stringable
     }
 
     /**
+     * @param  non-empty-string  $separator
      * @return array<array-key, string>|null
      */
-    protected static function parameters(string $query, bool $form = true): ?array
+    protected static function parameters(string $query, bool $form = true, string $separator = '&'): ?array
     {
-        $pairs = collect(explode('&', $query))
+        $pairs = collect(explode($separator, $query))
             ->filter(fn (string $pair) => $pair !== '')
             ->map(fn (string $pair) => explode('=', $pair, 2))
             ->map(fn (array $pair) => [urldecode($pair[0]), $form ? urldecode($pair[1] ?? '') : rawurldecode($pair[1] ?? '')])

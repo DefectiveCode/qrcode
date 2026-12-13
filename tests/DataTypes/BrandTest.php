@@ -41,7 +41,7 @@ class BrandTest extends TestCase
         $info = getimagesizefromstring($brand->png()) ?: [];
 
         $this->assertTrue($logo->svg);
-        $this->assertNotNull($logo->fallback);
+        $this->assertSame($brand->png(), $logo->fallback);
         $this->assertSame(Logo::SIZE, max(imagesx($png), imagesy($png)));
         $this->assertSame(IMAGETYPE_PNG, $info[2] ?? null);
         $this->assertSame(6, ord($brand->png()[25]));

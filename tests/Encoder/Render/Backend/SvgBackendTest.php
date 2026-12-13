@@ -177,10 +177,23 @@ class SvgBackendTest extends TestCase
         $canvas = new Canvas(300, 12, Color::white(), [
             new Layer((new Path)->rectangle(2, 2, 2, 2), $texture),
             new Layer((new Path)->rectangle(6, 6, 2, 2), $texture),
+            new Layer((new Path)->rectangle(4, 2, 2, 2), clone $texture),
             new Layer((new Path)->rectangle(8, 2, 2, 2), $mosaic),
         ], 1);
-        $document = $this->document((new SvgBackend)->draw($canvas, new Svg));
+        $backend = new class extends SvgBackend
+        {
+            public int $patterns = 0;
+
+            protected function pattern(ImagePaint $paint, Canvas $canvas): array
+            {
+                $this->patterns++;
+
+                return parent::pattern($paint, $canvas);
+            }
+        };
+        $document = $this->document($backend->draw($canvas, new Svg));
         $ids = collect($document->getElementsByTagName('pattern'))->map(fn (DOMElement $pattern) => $pattern->getAttribute('id'))->all();
+        $this->assertSame(3, $backend->patterns);
         $this->assertCount(2, array_unique($ids));
         $this->assertSame($ids, preg_grep('/^image-[0-9a-f]{16}$/', $ids));
         $images = collect($document->getElementsByTagName('image'));
@@ -196,7 +209,7 @@ class SvgBackendTest extends TestCase
         );
         $this->assertSame(['data:image/png;base64', 'data:image/png;base64'], $sources->map(fn (array $source) => $source[0])->all());
         $this->assertSame([[256, 256], [80, 80]], $sources->map(fn (array $source) => array_slice((array) getimagesizefromstring(base64_decode($source[1] ?? '')), 0, 2))->all());
-        $this->assertSame(["url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[1]})"], collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('fill'))->all());
+        $this->assertSame(["url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[0]})", "url(#{$ids[1]})"], collect($document->getElementsByTagName('path'))->map(fn (DOMElement $path) => $path->getAttribute('fill'))->all());
     }
 
     /**

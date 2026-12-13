@@ -94,7 +94,7 @@ readonly class Upi extends DataType
         return match (true) {
             preg_match('/^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$/D', $address) !== 1 => InvalidPayload::vpa($address),
             $name === '' => InvalidPayload::payee(),
-            $amount !== null && ! static::fits($amount, 2, 9, leadingZeros: true) => InvalidPayload::amount($amount),
+            $amount !== null && ! static::fitsCents($amount, 9) => InvalidPayload::amount($amount),
             $merchantCode !== null && preg_match('/^\d{4}$/D', $merchantCode) !== 1 => InvalidPayload::merchantCode($merchantCode),
             default => null,
         };

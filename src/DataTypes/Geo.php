@@ -54,7 +54,7 @@ readonly class Geo extends DataType
             return null;
         }
 
-        $parameters = static::parameters(str_replace(['&', ';'], ['%26', '&'], $matches[4]), form: false);
+        $parameters = static::parameters($matches[4], form: false, separator: ';');
         $query = array_change_key_case($parameters ?? []);
         $arguments = [$matches[1], $matches[2], $matches[3] === '' ? null : $matches[3], $query['u'] ?? null];
 

@@ -106,9 +106,10 @@ class SvgBackend implements Backend
     {
         return collect($canvas->layers)
             ->map(fn (Layer $layer) => $layer->paint)
-            ->mapWithKeys(fn (Paint $paint) => match (true) {
-                $paint instanceof Gradient => [spl_object_id($paint) => $this->identified('gradient', ...$this->gradient($paint, $canvas))],
-                $paint instanceof ImagePaint => [spl_object_id($paint) => $this->identified('image', ...$this->pattern($paint, $canvas))],
+            ->keyBy(fn (Paint $paint) => spl_object_id($paint))
+            ->mapWithKeys(fn (Paint $paint, int $id) => match (true) {
+                $paint instanceof Gradient => [$id => $this->identified('gradient', ...$this->gradient($paint, $canvas))],
+                $paint instanceof ImagePaint => [$id => $this->identified('image', ...$this->pattern($paint, $canvas))],
                 default => [],
             });
     }

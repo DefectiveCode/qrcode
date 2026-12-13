@@ -38,6 +38,7 @@ use DefectiveCode\QrCode\Exceptions\UnsupportedShape;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
+use DefectiveCode\QrCode\Encoder\Render\HalftoneSurrounds;
 
 class GdBackend implements Backend
 {
@@ -196,8 +197,7 @@ class GdBackend implements Backend
 
         imagealphablending($image, true);
 
-        collect($canvas->layers)
-            ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => $run->last()?->paint == $layer->paint)
+        $canvas->paintRuns()
             ->each(function (Collection $run) use ($canvas, $image, $scratch, $pixels, $scale, $x, $y, $size): void {
                 $paint = $run->firstOrFail()->paint;
 
@@ -254,11 +254,15 @@ class GdBackend implements Backend
      */
     protected function fill(GdImage $scratch, Path $path, int $scale, int $color, Collection $drawn): void
     {
-        $this->subpaths($path)->each(function (array $subpath) use ($scratch, $color, $scale, $drawn): void {
+        foreach ($this->subpaths($path) as $subpath) {
+            if ($path::class === HalftoneSurrounds::class && $subpath['area'] > 0) {
+                $drawn = collect();
+            }
+
             $this->guard($subpath, $drawn);
             imagefilledpolygon($scratch, $this->pixels($subpath['points'], $subpath['area'], $scale), $subpath['area'] > 0 ? $color : self::TRANSPARENT);
             $drawn->push(['area' => $subpath['area'], 'bounds' => $subpath['bounds']]);
-        });
+        }
     }
 
     /**

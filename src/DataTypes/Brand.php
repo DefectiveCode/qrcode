@@ -28,6 +28,6 @@ enum Brand: string
 
     public function logo(float $scale = 0.2, int $padding = 1): Logo
     {
-        return Logo::fromSvg($this->svg(), $scale, $padding, $this->png());
+        return Logo::fromBrand($this, $scale, $padding);
     }
 }

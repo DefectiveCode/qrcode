@@ -154,7 +154,7 @@ class ImagickBackendTest extends TestCase
             ->polygon([[2, 0], [3, 0], [3, 3], [0, 3], [0, 2], [2, 2]])
             ->rectangle(0.25, 2.25, 0.5, 0.5, clockwise: false);
         $paint = new LinearGradient([new Stop(0, Color::hex('#181818')), new Stop(1, Color::hex('#b4b4b47f'))], 90, Space::Shape);
-        $canvas = new Canvas(300, 3, Color::hex('#0000'), [new Layer($path, $paint)]);
+        $canvas = new Canvas(300, 3, Color::hex('#00000000'), [new Layer($path, $paint)]);
         $image = Raster::image((new ImagickBackend)->draw($canvas, new Png));
         $pixel = fn (int $x, int $y) => imagecolorsforindex($image, (int) imagecolorat($image, $x, $y));
 

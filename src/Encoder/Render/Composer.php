@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render;
 
+use Illuminate\Support\Collection;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Codewords;
 use DefectiveCode\QrCode\Shared\ModuleType;
@@ -206,7 +207,9 @@ class Composer
             return [];
         }
 
-        return [new Layer($this->squares($matrix, $style, $knockout, false, 1.0), $paint->light())];
+        $cells = $this->cells($matrix, $style, $knockout, dark: false);
+
+        return [new Layer($this->squares($cells, 1), $paint->light())];
     }
 
     /**
@@ -214,28 +217,35 @@ class Composer
      */
     protected function halftone(Matrix $matrix, Style $style, ImagePaint $paint, ?Knockout $knockout): array
     {
+        $light = $this->cells($matrix, $style, $knockout, dark: false);
+        $dark = $this->cells($matrix, $style, $knockout, dark: true);
+
         return [
-            new Layer($this->squares($matrix, $style, $knockout, false, 1.0, 0.5), $paint->light()),
+            new Layer(new HalftoneSurrounds($light), $paint->light()),
             new Layer($this->modules($matrix, $style, $knockout), $paint),
-            new Layer($this->squares($matrix, $style, $knockout, true, 0.5), Color::black()),
+            new Layer($this->squares($dark, 0.5), Color::black()),
         ];
     }
 
-    protected function squares(Matrix $matrix, Style $style, ?Knockout $knockout, bool $dark, float $side, ?float $hole = null): Path
+    /**
+     * @return Collection<int, Module>
+     */
+    protected function cells(Matrix $matrix, Style $style, ?Knockout $knockout, bool $dark): Collection
     {
-        return new Path(collect(range(0, $matrix->size ** 2 - 1))
+        return collect(range(0, $matrix->size ** 2 - 1))
             ->map(fn (int $index) => new Module($index % $matrix->size, intdiv($index, $matrix->size)))
             ->filter(fn (Module $module) => $matrix->isDark($module->x, $module->y) === $dark && ! in_array($matrix->type($module->x, $module->y), [ModuleType::Finder, ModuleType::Separator], true) && ! $knockout?->covers($module->x, $module->y))
-            ->flatMap(fn (Module $module) => $this->square($module, $side, $hole)->operations())
-            ->values()
-            ->all())->translate($style->margin, $style->margin);
+            ->map(fn (Module $module) => new Module($module->x + $style->margin, $module->y + $style->margin));
     }
 
-    protected function square(Module $module, float $side, ?float $hole): Path
+    /**
+     * @param  Collection<int, Module>  $cells
+     */
+    protected function squares(Collection $cells, float $side): Path
     {
-        $square = (new Path)->rectangle($module->x + (1 - $side) / 2, $module->y + (1 - $side) / 2, $side, $side);
+        $inset = (1 - $side) / 2;
 
-        return $hole === null ? $square : $square->rectangle($module->x + (1 - $hole) / 2, $module->y + (1 - $hole) / 2, $hole, $hole, clockwise: false);
+        return new Path($cells->flatMap(fn (Module $cell) => (new Path)->rectangle($cell->x + $inset, $cell->y + $inset, $side, $side)->operations())->all());
     }
 
     /**

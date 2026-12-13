@@ -131,7 +131,7 @@ readonly class EPC extends DataType
         return match (true) {
             ! Mod97::valid($iban) => InvalidPayload::iban($iban),
             $bic !== null && (preg_match('/^[A-Z0-9]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/D', $bic) !== 1 || ! Address::registered(substr($bic, 4, 2))) => InvalidPayload::bic($bic),
-            $amount !== null && ! static::fits($amount, 2, 9, leadingZeros: true) => InvalidPayload::amount($amount),
+            $amount !== null && ! static::fitsCents($amount, 9) => InvalidPayload::amount($amount),
             $field !== false => InvalidPayload::field($field, self::LIMITS[$field]),
             $purpose !== null && preg_match('/^[A-Z0-9]{1,4}$/D', $purpose) !== 1 => InvalidPayload::purpose($purpose),
             $reference !== null && str_starts_with($reference, 'RF') && ! Mod97::reference($reference) => InvalidPayload::creditorReference($reference),

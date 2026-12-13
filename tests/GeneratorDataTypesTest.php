@@ -14,6 +14,7 @@ use DefectiveCode\QrCode\DataTypes\Geo;
 use DefectiveCode\QrCode\DataTypes\SMS;
 use DefectiveCode\QrCode\DataTypes\Url;
 use DefectiveCode\QrCode\DataTypes\WiFi;
+use DefectiveCode\QrCode\DataTypes\Brand;
 use DefectiveCode\QrCode\DataTypes\Email;
 use DefectiveCode\QrCode\DataTypes\Crypto;
 use DefectiveCode\QrCode\Encoder\Encoders;
@@ -58,8 +59,10 @@ class GeneratorDataTypesTest extends TestCase
     {
         $payload = (string) new EPC('Müller GmbH', 'DE71110220330123456789', amount: '12.30');
         $matrix = Encoders::make()->encode($payload, new EncodeOptions(ErrorCorrection::Medium, boostErrorCorrection: false));
+        $expected = Renderers::for('svg')->render($matrix, new Style(100, 0, eye: new ModuleEye(new SquareModule)));
 
-        $this->assertSame(Renderers::for('svg')->render($matrix, new Style(100, 0, eye: new ModuleEye(new SquareModule))), (string) (new Generator)->EPC('Müller GmbH', 'DE71110220330123456789', amount: '12.30'));
+        $this->assertSame($expected, (string) (new Generator)->EPC('Müller GmbH', 'DE71110220330123456789', amount: '12.30'));
+        $this->assertSame($expected, (string) (new Generator)->encoding('UTF-8')->EPC('Müller GmbH', 'DE71110220330123456789', amount: '12.30'));
     }
 
     public function testItDrawsTheSwissCrossAtUnboostedMediumWhateverTheCallerChose(): void
@@ -101,6 +104,16 @@ class GeneratorDataTypesTest extends TestCase
 
         $this->assertSame((string) (new Generator)->generate($payload), (string) (new Generator)->crypto(Currency::Ethereum, CryptoTest::EIP55));
         $this->assertNotSame($branded, (string) (new Generator)->crypto(Currency::Ethereum, CryptoTest::EIP55));
+    }
+
+    public function testItDropsAnOptionalBrandThatOverlapsAFinder(): void
+    {
+        Config::use(Config::current()->with(typeLogoOverrides: ['btc' => Brand::Bitcoin->logo(0.6)]));
+        $payload = (string) new BTC('btcaddress');
+        $fixed = (new Generator)->version(3)->errorCorrection('H')->ignoreScanLimits();
+
+        $this->assertSame((string) (new Generator)->generate($payload), (string) (new Generator)->BTC('btcaddress'));
+        $this->assertSame((string) $fixed->generate($payload), (string) $fixed->BTC('btcaddress'));
     }
 
     public function testItResolvesEveryBuiltInType(): void

@@ -130,7 +130,7 @@ readonly class SwissQrBill extends DataType
         return match (true) {
             preg_match('/^(CH|LI)\d{7}[A-Z0-9]{12}$/D', $iban) !== 1 || ! Mod97::valid($iban) => InvalidPayload::swissIban($iban),
             ! in_array($currency, ['CHF', 'EUR'], true) => InvalidPayload::currency($currency),
-            $amount !== null && ! static::fits($amount, 2, 9, leadingZeros: true) => InvalidPayload::amount($amount),
+            $amount !== null && ! static::fitsCents($amount, 9) => InvalidPayload::amount($amount),
             ! static::referenced($iban, $reference) => InvalidPayload::reference($reference ?? ''),
             $long !== false => InvalidPayload::field($long, self::INFORMATION),
             $foreign !== false => InvalidPayload::characters($foreign),

@@ -11,7 +11,6 @@ use Illuminate\Support\HtmlString;
 use DefectiveCode\QrCode\Shared\Eci;
 use DefectiveCode\QrCode\Shared\Mode;
 use DefectiveCode\QrCode\Shared\Kanji;
-use Illuminate\Support\LazyCollection;
 use DefectiveCode\QrCode\Shared\Matrix;
 use DefectiveCode\QrCode\Shared\Rescue;
 use DefectiveCode\QrCode\Encoder\Encoders;
@@ -52,6 +51,8 @@ use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\RadialGradient;
 
 /**
+ * @phpstan-type Options array{errorCorrection: ErrorCorrection, mode: Mode, version: ?int, eci: ?int, boostErrorCorrection: bool, kanji: bool}
+ *
  * @method HtmlString|string|null meCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method HtmlString|string|null vCard(string $firstName, string $lastName, ?string $organization = null, ?string $title = null, list<string> $phones = [], list<string> $emails = [], ?string $url = null, ?string $address = null, ?string $note = null)
  * @method HtmlString|string|null calendar(string $summary, DateTimeInterface $start, ?DateTimeInterface $end = null, ?string $location = null, ?string $description = null, ?string $url = null)
@@ -125,13 +126,14 @@ class Generator
         }
 
         $payload = new $type(...$arguments);
+        $brand = $overlay === null ? $this->brand($payload) : null;
 
-        return $this->render((string) $payload, $type, $overlay ?? $this->brand($payload), null);
+        return $this->render((string) $payload, $type, $overlay, $brand);
     }
 
     public function generate(string $text, ?string $filename = null): HtmlString|string|null
     {
-        return $this->render($text, DataType::class, null, $filename);
+        return $this->render($text, DataType::class, filename: $filename);
     }
 
     public function merge(string $filepath, float $percentage = .2, bool $absolute = false): self
@@ -278,34 +280,32 @@ class Generator
     /**
      * @param  class-string<DataType>  $type
      */
-    protected function render(string $text, string $type, ?Logo $typeLogo, ?string $filename): HtmlString|string|null
+    protected function render(string $text, string $type, ?Logo $overlay = null, ?Logo $brand = null, ?string $filename = null): HtmlString|string|null
     {
         $declared = $type::encoding();
         $encoding = $declared ?? $this->encoding;
-        $searchable = $declared === null && $this->searchable($text, $encoding);
-        $searched = $searchable && ($this->kanji ?? Config::current()->kanji);
-        $forced = ! $searched && $encoding === 'SHIFT-JIS' && Kanji::covers($text);
-        $data = $searched || $forced ? $text : $this->transcoded($text, $encoding);
+        $eligible = $declared === null && $this->searchable($text, $encoding);
+        $searchKanji = $eligible && ($this->kanji ?? Config::current()->kanji);
+        $forceKanji = ! $searchKanji && $encoding === 'SHIFT-JIS' && Kanji::covers($text);
+        $data = $searchKanji || $forceKanji ? $text : $this->transcoded($text, $encoding);
 
         if ($this->logo !== null && $this->logoPercentage > 1) {
             throw InvalidLogo::percentage();
         }
 
         $options = [
-            'boostErrorCorrection' => $type::boostErrorCorrection(),
-            'mode' => $forced ? Mode::Kanji : Mode::Auto,
-            'kanji' => $searched,
-            'eci' => ! $searched && $encoding === $this->encoding ? Eci::number($encoding) : null,
+            'errorCorrection' => $this->correction($type, $overlay),
+            'mode' => $forceKanji ? Mode::Kanji : Mode::Auto,
             'version' => $this->version,
+            'eci' => $declared === null && ! $searchKanji ? Eci::number($encoding) : null,
+            'boostErrorCorrection' => $type::boostErrorCorrection(),
+            'kanji' => $searchKanji,
         ];
+
         $output = Rescue::from(
             ScanLimitExceeded::class,
-            fn () => Rescue::from(
-                [ScanLimitExceeded::class, DataTooLong::class],
-                fn () => $this->output($data, $options, $type, $typeLogo),
-                fn (Throwable $refused) => $typeLogo !== null && $type::overlay() === null ? $this->output($data, $options, $type, null) : throw $refused,
-            ),
-            fn (Throwable $exceeded) => throw $searchable && ! $searched && $exceeded instanceof ScanLimitExceeded ? ScanLimitExceeded::kanji($exceeded) : $exceeded,
+            fn () => $this->output($data, $options, $type, $overlay, $brand),
+            fn (Throwable $exceeded) => throw $eligible && ! $searchKanji && $exceeded instanceof ScanLimitExceeded ? ScanLimitExceeded::kanji($exceeded) : $exceeded,
         );
 
         if ($filename !== null) {
@@ -332,42 +332,89 @@ class Generator
     }
 
     /**
-     * @param  array{boostErrorCorrection: bool, mode: Mode, kanji: bool, eci: ?int, version: ?int}  $options
      * @param  class-string<DataType>  $type
      */
-    protected function output(string $data, array $options, string $type, ?Logo $typeLogo): string
+    protected function correction(string $type, ?Logo $overlay): ErrorCorrection
     {
-        $preferred = $type::errorCorrection();
-        $options = [...$options, 'errorCorrection' => ($type::overlay() === null ? $this->errorCorrection : $preferred) ?? ($this->logo === null && $typeLogo === null ? $preferred ?? ErrorCorrection::Low : ErrorCorrection::High)];
-        $matrix = $this->grown($data, $options, $type, $typeLogo, Encoders::make()->encode($data, new EncodeOptions(...$options)));
-
-        return Renderers::for($this->format)->render($matrix, $this->styleFor($matrix, $type, $typeLogo));
-    }
-
-    /**
-     * @param  array{errorCorrection: ErrorCorrection, boostErrorCorrection: bool, mode: Mode, kanji: bool, eci: ?int, version: ?int}  $options
-     * @param  class-string<DataType>  $type
-     */
-    protected function grown(string $data, array $options, string $type, ?Logo $typeLogo, Matrix $matrix): Matrix
-    {
-        $logoless = $this->logo === null && $typeLogo === null;
-
-        if ($this->version !== null || $logoless || (! $this->ignoresScanLimits($type) && $matrix->errorCorrection !== ErrorCorrection::High)) {
-            return $matrix;
+        if ($overlay !== null) {
+            return $type::errorCorrection() ?? ErrorCorrection::High;
         }
 
-        return LazyCollection::range($matrix->version, max($matrix->version, (new Composer)->maximumVersion($this->styleFor($matrix, $type, $typeLogo))))
-            ->map(fn (int $version) => $version === $matrix->version ? $matrix : Encoders::make()->encode($data, new EncodeOptions(...[...$options, 'version' => $version])))
-            ->first(fn (Matrix $candidate) => Rescue::from([ScanLimitExceeded::class, InvalidLogo::class], fn () => (new Composer)->check($candidate, $this->styleFor($candidate, $type, $typeLogo)) !== null, false))
-            ?? $matrix;
+        if ($this->errorCorrection !== null) {
+            return $this->errorCorrection;
+        }
+
+        if ($this->logo !== null) {
+            return ErrorCorrection::High;
+        }
+
+        return $type::errorCorrection() ?? ErrorCorrection::Low;
     }
 
     /**
+     * @param  Options  $options
      * @param  class-string<DataType>  $type
      */
-    protected function ignoresScanLimits(string $type): bool
+    protected function output(string $data, array $options, string $type, ?Logo $overlay, ?Logo $brand): string
     {
-        return $this->ignoreScanLimits || $type::ignoreScanLimits();
+        $layout = null;
+
+        if ($brand !== null) {
+            $branded = [...$options, 'errorCorrection' => ErrorCorrection::High];
+            $layout = Rescue::from(
+                [ScanLimitExceeded::class, DataTooLong::class, InvalidLogo::class],
+                fn () => $this->layout($data, $branded, $type, $brand),
+            );
+        }
+
+        [$matrix, $style] = $layout ?? $this->layout($data, $options, $type, $overlay);
+
+        return Renderers::for($this->format)->render($matrix, $style);
+    }
+
+    /**
+     * @param  Options  $options
+     * @param  class-string<DataType>  $type
+     * @return array{Matrix, Style}
+     */
+    protected function layout(string $data, array $options, string $type, ?Logo $typeLogo): array
+    {
+        $encoder = Encoders::make();
+        $matrix = $encoder->encode($data, new EncodeOptions(...$options));
+        $style = $this->styleFor($matrix, $type, $typeLogo);
+
+        if ($style->logo === null) {
+            return [$matrix, $style];
+        }
+
+        $composer = new Composer;
+        $canGrow = $this->version === null && ($style->ignoreScanLimits || $matrix->errorCorrection === ErrorCorrection::High);
+        $limit = $canGrow ? $composer->maximumVersion($style) : $matrix->version;
+
+        while (true) {
+            $result = Rescue::from(
+                [ScanLimitExceeded::class, InvalidLogo::class],
+                fn () => $composer->check($matrix, $style),
+                fn (Throwable $failure) => $failure,
+            );
+
+            if (! $result instanceof Throwable) {
+                return [$matrix, $style];
+            }
+
+            $firstFailure ??= $result;
+
+            if ($matrix->version >= $limit) {
+                throw $firstFailure;
+            }
+
+            $options['version'] = $matrix->version + 1;
+            $matrix = $encoder->encode($data, new EncodeOptions(...$options));
+
+            if ($this->logo !== null) {
+                $style = $this->styleFor($matrix, $type, $typeLogo);
+            }
+        }
     }
 
     /**
@@ -390,7 +437,7 @@ class Generator
                 bottomLeft: $this->eyeColors[2] ?? null,
             ),
             logo: $typeLogo ?? $this->scaledLogo($matrix),
-            ignoreScanLimits: $this->ignoresScanLimits($type),
+            ignoreScanLimits: $this->ignoreScanLimits || $type::ignoreScanLimits(),
         );
     }
 

@@ -22,7 +22,7 @@ readonly class Lightning extends DataType
 
     public ?string $fallback;
 
-    private ?string $price;
+    protected ?string $price;
 
     public function __construct(string $invoice, ?string $fallback = null)
     {
@@ -45,7 +45,7 @@ readonly class Lightning extends DataType
 
     public function fallback(string $fallback): static
     {
-        return $this->with('fallback', $fallback);
+        return new static($this->invoice, $fallback);
     }
 
     public function logo(): Logo
@@ -71,7 +71,11 @@ readonly class Lightning extends DataType
 
         $lightning = Rescue::from(InvalidPayload::class, fn () => new static($query['lightning'], $matches[1]));
 
-        return ! isset($query['amount']) || static::decimal($query['amount']) === $lightning?->price ? $lightning : null;
+        if (isset($query['amount']) && static::decimal($query['amount']) !== $lightning?->price) {
+            return null;
+        }
+
+        return $lightning;
     }
 
     public function __toString(): string
