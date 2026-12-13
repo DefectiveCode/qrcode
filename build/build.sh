@@ -118,7 +118,7 @@ verify_downloads() {
 commit_pins() {
     git add VERSION SHA256SUMS
     git commit -m "Release $VERSION"
-    echo "Tag this commit as v$VERSION to publish the pins."
+    echo "Open a pull request for the pins. After the Windows DLL check passes, tag the merged commit as v$VERSION."
 }
 
 cleanup() {

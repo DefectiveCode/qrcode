@@ -44,6 +44,8 @@ Run `build/build.sh` on macOS from a clean checkout. Install Wrangler and `jq`. 
 
 The script refuses a version that already has files in R2. It signs both macOS libraries and waits for Apple to accept them before uploading all seven libraries, `NOTICE` and `SHA256SUMS`. It compares each download with the local file before committing `VERSION` and `SHA256SUMS`.
 
+Open a pull request with the pins. The Windows release check downloads the pinned DLL, loads it through PHP FFI and checks its version. Wait for that check to pass before merging, then tag the merged commit.
+
 ## Fixtures
 
 The `fixtures` binary regenerates `tests/Fixtures/encoder.tsv`, which both encoders must match, and `tests/Fixtures/kanji.tsv`, the Kanji value of every character the native encoder accepts. After it, regenerate `tests/Fixtures/reference.tsv`:
