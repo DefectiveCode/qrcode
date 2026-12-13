@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Tests\Encoder\Render;
 
+use GdImage;
+use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\Group;
 use DefectiveCode\QrCode\Tests\TestCase;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
+use DefectiveCode\QrCode\Encoder\Render\Tone;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
@@ -16,12 +19,16 @@ use DefectiveCode\QrCode\Tests\Fixtures\Raster;
 use DefectiveCode\QrCode\Encoder\Php\PhpEncoder;
 use DefectiveCode\QrCode\Encoder\Render\Composer;
 use DefectiveCode\QrCode\Encoder\Render\Signature;
+use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
+use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Gif;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Png;
 use DefectiveCode\QrCode\Encoder\Render\Formats\Jpeg;
 use DefectiveCode\QrCode\Encoder\Render\ImageRenderer;
 use DefectiveCode\QrCode\Encoder\Render\Backend\Backend;
+use DefectiveCode\QrCode\Encoder\Render\Backend\GdBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
+use DefectiveCode\QrCode\Encoder\Render\Backend\ImagickBackend;
 
 class ImageRendererTest extends TestCase
 {
@@ -33,6 +40,35 @@ class ImageRendererTest extends TestCase
     public function testItKeepsTheBackgroundAlphaForAFormatWithAlpha(): void
     {
         $this->assertSame(Signature::stamp('250 240 230 0', new Png), $this->background(new Png));
+    }
+
+    #[Group('imagick')]
+    public function testItPreparesEachHalftoneTextureOncePerRender(): void
+    {
+        $paint = new readonly class(collect()) extends ImagePaint
+        {
+            /**
+             * @param  Collection<int, Tone>  $tones
+             */
+            public function __construct(public Collection $tones)
+            {
+                parent::__construct(Raster::picture('photo'), ImageStyle::Halftone);
+            }
+
+            public function texture(Color $background, int $modules): GdImage
+            {
+                $this->tones->push($this->tone);
+
+                return parent::texture($background, $modules);
+            }
+        };
+        $matrix = (new PhpEncoder)->encode('hello', new EncodeOptions(version: 2));
+        $style = new Style(fill: new Fill($paint));
+
+        (new ImageRenderer(new GdBackend, new Png))->render($matrix, $style);
+        (new ImageRenderer(new ImagickBackend, new Png))->render($matrix, $style);
+
+        $this->assertSame([Tone::Light, Tone::Dark, Tone::Light, Tone::Dark], $paint->tones->all());
     }
 
     #[Group('imagick')]

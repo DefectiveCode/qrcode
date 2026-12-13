@@ -194,11 +194,12 @@ class GdBackend implements Backend
         $image = $this->image($pixels, $pixels, $this->color($canvas->background));
         $scratch = $this->image($pixels, $pixels, self::TRANSPARENT);
         [$x, $y, $size] = $canvas->symbol($scale);
+        $source = $canvas->textureSource();
 
         imagealphablending($image, true);
 
         $canvas->paintRuns()
-            ->each(function (Collection $run) use ($canvas, $image, $scratch, $pixels, $scale, $x, $y, $size): void {
+            ->each(function (Collection $run) use ($image, $scratch, $pixels, $scale, $x, $y, $size, $source): void {
                 $paint = $run->firstOrFail()->paint;
 
                 if ($paint instanceof Logo) {
@@ -208,7 +209,7 @@ class GdBackend implements Backend
                 }
 
                 $tile = match (true) {
-                    $paint instanceof ImagePaint => $this->texture($paint, $canvas, $pixels, $scale),
+                    $paint instanceof ImagePaint => $this->texture($source($paint), $paint->style, $pixels, [$x, $y, $size]),
                     $paint instanceof Gradient && $paint->space === Space::Symbol => $this->gradient($paint, $pixels, $pixels, [$x, $y, $size, $size], $this->clip($run, $pixels, $scale)),
                     default => null,
                 };
@@ -320,13 +321,13 @@ class GdBackend implements Backend
 
     /**
      * @param  int<1, max>  $pixels
+     * @param  array{int, int, int}  $symbol
      */
-    protected function texture(ImagePaint $paint, Canvas $canvas, int $pixels, int $scale): GdImage
+    protected function texture(GdImage $texture, ImageStyle $style, int $pixels, array $symbol): GdImage
     {
-        [$x, $y, $size] = $canvas->symbol($scale);
-        $texture = $paint->texture($canvas->background, $canvas->modules());
+        [$x, $y, $size] = $symbol;
         $image = $this->image($pixels, $pixels, self::TRANSPARENT);
-        $copy = $paint->style === ImageStyle::Mosaic ? imagecopyresized(...) : imagecopyresampled(...);
+        $copy = $style === ImageStyle::Mosaic ? imagecopyresized(...) : imagecopyresampled(...);
 
         $copy($image, $texture, $x, $y, 0, 0, $size, $size, imagesx($texture), imagesy($texture));
 

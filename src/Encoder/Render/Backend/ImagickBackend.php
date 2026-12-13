@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render\Backend;
 
+use GdImage;
 use Imagick;
 use Throwable;
 use ImagickDraw;
@@ -88,11 +89,13 @@ class ImagickBackend implements Backend
         $scale = $canvas->supersample();
         $pixels = $canvas->extent * $scale;
         $image = $this->image($pixels, $pixels, $this->pixel($canvas->background));
+        [, , $size] = $canvas->symbol($scale);
+        $source = $canvas->textureSource();
 
         $canvas->paintRuns()
-            ->each(function (Collection $run) use ($image, $canvas, $scale, $pixels): void {
+            ->each(function (Collection $run) use ($image, $canvas, $scale, $pixels, $size, $source): void {
                 $paint = $run->firstOrFail()->paint;
-                $texture = $paint instanceof ImagePaint ? $this->texture($paint, $canvas, $scale) : null;
+                $texture = $paint instanceof ImagePaint ? $this->texture($source($paint), $paint->style, $size) : null;
 
                 $run->each(function (Layer $layer) use ($image, $canvas, $texture, $scale, $pixels): void {
                     $this->layer($image, $layer, $canvas, $texture, $scale, $this->bounds($layer, $scale, $pixels));
@@ -272,12 +275,11 @@ class ImagickBackend implements Backend
         return $fill;
     }
 
-    protected function texture(ImagePaint $paint, Canvas $canvas, int $scale): Imagick
+    protected function texture(GdImage $texture, ImageStyle $style, int $size): Imagick
     {
-        $size = $canvas->symbol($scale)[2];
-        $image = $this->read(Bitmap::png($paint->texture($canvas->background, $canvas->modules())));
+        $image = $this->read(Bitmap::png($texture));
 
-        $image->resizeImage($size, $size, $paint->style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
+        $image->resizeImage($size, $size, $style === ImageStyle::Mosaic ? Imagick::FILTER_POINT : Imagick::FILTER_TRIANGLE, 1);
 
         return $image;
     }

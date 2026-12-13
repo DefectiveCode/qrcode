@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DefectiveCode\QrCode\Encoder\Render;
 
+use Closure;
+use GdImage;
 use Illuminate\Support\Collection;
 
 readonly class Canvas
@@ -54,6 +56,26 @@ readonly class Canvas
     {
         return collect($this->layers)
             ->chunkWhile(fn (Layer $layer, int $index, Collection $run) => $run->last()?->paint == $layer->paint);
+    }
+
+    /**
+     * @return Closure(ImagePaint): GdImage
+     */
+    public function textureSource(): Closure
+    {
+        $previous = $texture = null;
+
+        return function (ImagePaint $paint) use (&$previous, &$texture): GdImage {
+            if ($paint != $previous) {
+                $previous = $paint;
+                $texture = null;
+            }
+
+            $image = $texture ?? $paint->texture($this->background, $this->modules());
+            $texture = imagesx($image) <= ImagePaint::SIZE ? $image : null;
+
+            return $image;
+        };
     }
 
     /**
