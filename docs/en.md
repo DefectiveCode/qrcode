@@ -311,16 +311,18 @@ Every type is also an immutable object with a fluent form: a static entry point 
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Email;
+use DefectiveCode\QrCode\Decoder\Decoders;
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
 
 $email = Email::to('ada@example.com')->subject('Hello')->body('See you at 6.');
 
-$svg = QrCode::size(300)->margin(4)->generate((string) $email);
+$png = (string) QrCode::format('png')->size(300)->margin(4)->generate((string) $email);
+$text = Decoders::make()->read($png)->text;
 ```
 
 ![Email to Ada with the subject Hello](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/email.png)
 
-A mail app can open a draft with the subject **Hello** and the message **See you at 6.** The [reader](#reading-codes) returns the exact text:
+A mail app can open a draft with the subject **Hello** and the message **See you at 6.** The [reader](#reading-codes) gets this text from the PNG:
 
 ```text
 mailto:ada@example.com?subject=Hello&body=See%20you%20at%206.
@@ -385,7 +387,7 @@ $totp = (string) OneTimePassword::totp('JBSWY3DPEHPK3PXP', 'ada@example.com')->i
 $hotp = (string) OneTimePassword::hotp('JBSWY3DPEHPK3PXP', 'ada@example.com', 1);
 ```
 
-Pass one of the strings above to `generate()`, for example `QrCode::size(300)->margin(4)->generate($sms)`. The last column shows what the [reader](#reading-codes) returns.
+Pass one of the strings above to `generate()`, for example `QrCode::format('png')->size(300)->margin(4)->generate($sms)`. The last column shows what the [reader](#reading-codes) returns.
 
 | Input     |                                            QR&nbsp;code&nbsp;preview                                            | Decoded text                                         |
 | --------- | :-------------------------------------------------------------------------------------------------------------: | ---------------------------------------------------- |
@@ -414,7 +416,7 @@ What each one writes and checks:
 use DefectiveCode\QrCode\DataTypes\WiFi;
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
 
-$cafe = QrCode::size(300)->margin(4)->wiFi(['ssid' => 'Cafe', 'encryption' => 'WPA', 'password' => 'secret', 'hidden' => true]);
+$cafe = (string) QrCode::format('png')->size(300)->margin(4)->wiFi(['ssid' => 'Cafe', 'encryption' => 'WPA', 'password' => 'secret', 'hidden' => true]);
 $office = (string) WiFi::network('Corp')->password('secret')->enterprise('PEAP', 'ada', 'anonymous', 'MSCHAPV2');
 $home = (string) WiFi::network('Home')->encryption('SAE')->password('secret')->transitionDisable(1);
 ```
@@ -736,10 +738,22 @@ use DefectiveCode\QrCode\Encoder\Render\BarsModule;
 use DefectiveCode\QrCode\Encoder\Render\StarModule;
 
 $bars = new Style(size: 600, module: new BarsModule(Direction::Vertical));
-$stars = new Style(size: 600, module: new StarModule(inner: 0.7));
+$stars = new Style(size: 600, module: new StarModule(inner: 0.8));
 ```
 
 Each close-up shows the same five-by-five patch of the code beside it. The previews use square eyes and the class defaults, with a second row for vertical bars. Scan any row to get `https://defectivecode.com`.
+
+To match a preview on the builder, pass the module object to `style()` and call `eye('square')`:
+
+```php
+use DefectiveCode\QrCode\Generator;
+use DefectiveCode\QrCode\Encoder\Render\RoundedModule;
+
+$png = (new Generator)->format('png')->size(198)->margin(4)
+    ->style(new RoundedModule)->eye('square')->generate('https://defectivecode.com');
+```
+
+By name, `style('dot')` uses a smaller dot (0.5) and `style('round')` or `style('rounded')` uses a smaller radius (0.25). Use `style('dot', 0.84)` or `style(new RoundedModule)` for the sizes shown here.
 
 | Name               |                           Close-up                           |      QR&nbsp;code&nbsp;preview       | Class                 | Parameters (default)                                                            |
 | ------------------ | :----------------------------------------------------------: | :----------------------------------: | --------------------- | ------------------------------------------------------------------------------- |
@@ -801,7 +815,7 @@ Each close-up shows the same five-by-five patch of the code beside it. The previ
 
 A parameter outside its range throws `InvalidShape`. The lower ends of the ranges are the smallest sizes that still scanned. "Above 0" and "below 1" are exclusive bounds.
 
-On the builder, `style('dot')`, `style('round')` and `style('rounded')` use their `$size` argument, 0.5 unless you pass one, in place of the class default: a dot of that size, or a corner radius of half of it. Every other name uses its defaults, and a shape object uses its own parameters.
+The builder's `$size` argument sets the dot size or twice the corner radius. Other names use their class defaults, and a shape object uses its own parameters.
 
 Check a styled code with the scanners your users have. Shapes built from separate modules are the first to fail on iPhones, and render dense codes (version 25 and up) at 400 px or more.
 
