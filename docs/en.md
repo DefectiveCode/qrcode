@@ -1268,7 +1268,7 @@ For example, these are the largest square logos that passed the damage check in 
 
 **`InvalidLogo` needs a different fix.** Check the file, scale and padding first. If the error names a pattern, the cleared area covers part of the grid that error correction can't restore. These include the three corner markers, their separators, timing patterns, format and version information and the fixed dark module.
 
-On the builder, remove `version()` or reduce the percentage. With `margin(4)`, the default 20% square logo is too large even for version 2 because the builder includes the margin in its calculation.
+On the builder, remove `version()` and any `errorCorrection()` below `H` so the grid can grow. If the grid has to stay the same size, reduce the percentage. With `margin(4)`, the default 20% square logo is too large even for version 2 because the builder includes the margin in its calculation.
 
 With the lower-level `Logo` API, version 1 fits a square logo only up to `scale: 1/7` with `padding: 0`. For a short message and the default `scale: 0.2, padding: 1`, use `new EncodeOptions(ErrorCorrection::High, version: 2)`.
 
@@ -1297,7 +1297,7 @@ $stored = QrCode::size(600)
 
 By default, the builder uses High correction and tries larger grids until the logo fits or it reaches the [version limit](#find-your-version-limit). Calling `version()` stops that search.
 
-If you select a lower correction level, the encoder can still raise it to High when there's room in the same grid. Otherwise you'll get `ScanLimitExceeded`.
+If you select a lower correction level, the encoder can still raise it to High when there's room in the same grid. Otherwise you'll get `ScanLimitExceeded`, or `InvalidLogo` if the logo overlaps a required pattern.
 
 `merge()` and `mergeString()` take raster images only. They work with any engine's image loader, but a GD or EPS render of the logo needs `ext-gd`.
 
