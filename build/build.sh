@@ -1,9 +1,12 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
+
+libraries=(bin/qrcode-darwin-{arm64,x64}.dylib bin/qrcode-linux-{arm64,x64}{,-musl}.so bin/qrcode-windows-x64.dll)
+artifacts=("${libraries[@]}" NOTICE SHA256SUMS)
 
 prompt_version() {
-    read -p "Enter version for this release: " VERSION
+    read -rp "Enter version for this release: " VERSION
     VERSION="${VERSION#v}"
     if [ -z "$VERSION" ]; then
         echo "Error: Version cannot be empty"
@@ -19,18 +22,13 @@ require_clean_tree() {
     fi
 }
 
-spaces() {
-    s3cmd --host https://nyc3.digitaloceanspaces.com \
-        --host-bucket "defectivecode-packages.nyc3.digitaloceanspaces.com" \
-        --access_key "$SPACES_KEY" \
-        --secret_key "$SPACES_SECRET" \
-        "$@"
-}
-
 require_new_version() {
-    local existing
-    existing="$(spaces ls s3://defectivecode-packages/packages/qrcode/"$VERSION"/)"
-    if [ -n "$existing" ]; then
+    local objects
+    objects="$(curl -fsS --get "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/defectivecode-packages/objects" \
+        --header @- --data-urlencode "prefix=packages/qrcode/$VERSION/" --data "per_page=1" \
+        <<< "Authorization: Bearer $CLOUDFLARE_API_TOKEN")"
+    jq -e '.success == true and (.result | type == "array")' <<< "$objects" > /dev/null
+    if jq -e '.result != []' <<< "$objects" > /dev/null; then
         echo "Error: Version $VERSION is already published"
         exit 1
     fi
@@ -70,13 +68,18 @@ build_windows() {
 }
 
 sign_macos() {
-    for binary in ./bin/qrcode-darwin-*.dylib
+    local result
+    for binary in ./bin/qrcode-darwin-{arm64,x64}.dylib
     do
         echo "Signing: $binary"
         codesign --remove-signature "$binary"
+        install_name_tool -id "@rpath/${binary##*/}" "$binary"
         codesign --sign "$MAC_DEVELOPER_KEY" --timestamp --options runtime "$binary"
+        codesign --verify --strict "$binary"
         zip "$binary".zip "$binary"
-        xcrun notarytool submit "$binary".zip --keychain-profile "$MACOS_NOTARIZATION" --wait
+        result="$(xcrun notarytool submit "$binary".zip --keychain-profile "$MACOS_NOTARIZATION" --wait --output-format json)"
+        echo "$result"
+        jq -e '.status == "Accepted"' <<< "$result" > /dev/null
         rm "$binary".zip
     done
 }
@@ -84,12 +87,27 @@ sign_macos() {
 checksums() {
     echo "Writing VERSION and SHA256SUMS..."
     echo "$VERSION" > ./VERSION
-    (cd bin && shasum -a 256 qrcode-*) > ./SHA256SUMS
+    (cd bin && shasum -a 256 "${libraries[@]##*/}") > ./SHA256SUMS
 }
 
 upload() {
-    echo "Uploading to DigitalOcean Spaces..."
-    spaces --acl-public sync ./bin/qrcode-* ./SHA256SUMS ./NOTICE s3://defectivecode-packages/packages/qrcode/"$VERSION"/
+    echo "Uploading to Cloudflare R2..."
+    export CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN
+    for file in "${artifacts[@]}"
+    do
+        bun run --bun wrangler r2 object put "defectivecode-packages/packages/qrcode/$VERSION/${file##*/}" \
+            --remote --file "$file" \
+            --content-type "$(file -b --mime-type "$file")" \
+            --cache-control "public, max-age=604800, no-transform"
+    done
+}
+
+verify_downloads() {
+    echo "Verifying downloads..."
+    for file in "${artifacts[@]}"
+    do
+        curl -fsS "https://downloads.defectivecode.com/packages/qrcode/$VERSION/${file##*/}" | cmp - "$file"
+    done
 }
 
 commit_pins() {
@@ -100,12 +118,15 @@ commit_pins() {
 
 cleanup() {
     echo "Cleaning up..."
-    find ./bin ! -name '.gitkeep' -type f -delete
+    rm "${libraries[@]}"
 }
 
 require_clean_tree
 prompt_version
 source .env
+: "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}"
+: "${MAC_DEVELOPER_KEY:?}" "${MACOS_NOTARIZATION:?}"
+bun run --bun wrangler --version
 require_new_version
 build_macos
 build_linux
@@ -113,5 +134,6 @@ build_windows
 sign_macos
 checksums
 upload
+verify_downloads
 commit_pins
 cleanup

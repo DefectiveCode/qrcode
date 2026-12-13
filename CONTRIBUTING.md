@@ -40,7 +40,9 @@ docker compose run --rm dev cargo run --release --manifest-path native/Cargo.tom
 
 `QRCODE_NATIVE_LIBRARY` overrides the library path. Without it, a build in `native/target/release/` wins over a pulled library in `bin/`. A development checkout has to rebuild `native/` after every change to the reader or the encoder. A local build reports the hash of `native/qrcode.h`, and the package ignores a library built from a different header.
 
-Releases are built with `build/build.sh`, which refuses a dirty tree or an already published version, then commits `VERSION` and `SHA256SUMS`.
+Run `build/build.sh` on macOS from a clean checkout. Install Wrangler and `jq`. In `.env`, set `MAC_DEVELOPER_KEY` to the Developer ID Application signing identity, `MACOS_NOTARIZATION` to the `notarytool` Keychain profile, and `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for an account that can list and write objects in the `defectivecode-packages` R2 bucket.
+
+The script refuses a version that already has files in R2. It signs both macOS libraries and waits for Apple to accept them before uploading all seven libraries, `NOTICE` and `SHA256SUMS`. It compares each download with the local file before committing `VERSION` and `SHA256SUMS`.
 
 ## Fixtures
 

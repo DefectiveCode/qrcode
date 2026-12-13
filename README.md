@@ -36,8 +36,10 @@ $png = (new Generator)->format('png')->size(300)->margin(4)->generate('https://d
 
 # Installation
 
+Once the first beta is on Packagist, allow beta releases for this package only:
+
 ```sh
-composer require defectivecode/qrcode
+composer require 'defectivecode/qrcode:@beta'
 ```
 
 It needs 64-bit PHP 8.5 or newer. Upgrading from simple-qrcode 4.x? Read the [Upgrade Guide](UPGRADE.md).
