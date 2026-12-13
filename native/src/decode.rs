@@ -135,7 +135,13 @@ fn luma(image: &[u8], limit: u32) -> Result<GrayImage, Failure> {
         return Err(Failure::InvalidImage);
     }
 
-    let pixels = DynamicImage::from_decoder(decoder)?.to_luma_alpha8();
+    let decoded = DynamicImage::from_decoder(decoder)?;
+
+    if !decoded.has_alpha() {
+        return Ok(decoded.into_luma8());
+    }
+
+    let pixels = decoded.into_luma_alpha8();
 
     Ok(GrayImage::from_fn(
         pixels.width(),
