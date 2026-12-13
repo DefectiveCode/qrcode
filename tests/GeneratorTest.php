@@ -99,11 +99,30 @@ class GeneratorTest extends TestCase
         {
             public function render(Matrix $matrix, Style $style): string
             {
-                return "version {$matrix->version} at {$style->size}";
+                return "version {$matrix->version} at {$style->size}".($style->logo === null ? '' : ' with logo');
             }
         });
 
-        $this->assertSame('version 1 at 100', (string) (new Generator)->format('text')->generate('x'));
+        $generator = (new Generator)->format('text');
+
+        $this->assertSame('version 1 at 100', (string) $generator->generate('x'));
+        $this->assertSame('version 1 at 100 with logo', (string) $generator->errorCorrection('H')->version(1)->mergeString(Raster::picture('logo'))->generate('hi'));
+    }
+
+    public function testItPropagatesRendererErrorsForOptionalLogos(): void
+    {
+        Renderers::register('text', new class implements Renderer
+        {
+            public function render(Matrix $matrix, Style $style): string
+            {
+                return $style->logo === null ? 'plain' : throw new InvalidLogo('Text cannot display a logo.');
+            }
+        });
+
+        $this->expectException(InvalidLogo::class);
+        $this->expectExceptionMessage('Text cannot display a logo.');
+
+        (new Generator)->format('text')->BTC('btcaddress');
     }
 
     public function testItAppliesTheChosenErrorCorrectionAndVersion(): void

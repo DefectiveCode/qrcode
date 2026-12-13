@@ -27,6 +27,7 @@ use DefectiveCode\QrCode\DataTypes\PhoneNumber;
 use DefectiveCode\QrCode\DataTypes\SwissQrBill;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
 use DefectiveCode\QrCode\Tests\Fixtures\Raster;
+use DefectiveCode\QrCode\Exceptions\DataTooLong;
 use DefectiveCode\QrCode\Exceptions\InvalidLogo;
 use DefectiveCode\QrCode\Shared\ErrorCorrection;
 use DefectiveCode\QrCode\Encoder\Render\ModuleEye;
@@ -104,6 +105,15 @@ class GeneratorDataTypesTest extends TestCase
 
         $this->assertSame((string) (new Generator)->generate($payload), (string) (new Generator)->crypto(Currency::Ethereum, CryptoTest::EIP55));
         $this->assertNotSame($branded, (string) (new Generator)->crypto(Currency::Ethereum, CryptoTest::EIP55));
+    }
+
+    public function testItDropsTheBrandToFitTheChosenVersion(): void
+    {
+        $fixed = (new Generator)->version(2);
+        $payload = (string) new BTC('btcaddress');
+
+        $this->assertSame((string) $fixed->generate($payload), (string) $fixed->BTC('btcaddress'));
+        $this->assertThrows(fn () => $fixed->errorCorrection('H')->BTC('btcaddress'), DataTooLong::class);
     }
 
     public function testItDropsAnOptionalBrandThatOverlapsAFinder(): void
