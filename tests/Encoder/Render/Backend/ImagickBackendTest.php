@@ -11,8 +11,10 @@ use DefectiveCode\QrCode\Encoder\Render\Eye;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Logo;
 use DefectiveCode\QrCode\Encoder\Render\Path;
+use DefectiveCode\QrCode\Encoder\Render\Stop;
 use DefectiveCode\QrCode\Encoder\Render\Color;
 use DefectiveCode\QrCode\Encoder\Render\Layer;
+use DefectiveCode\QrCode\Encoder\Render\Space;
 use DefectiveCode\QrCode\Encoder\Render\Style;
 use PHPUnit\Framework\Attributes\DataProvider;
 use DefectiveCode\QrCode\Encoder\EncodeOptions;
@@ -38,6 +40,7 @@ use DefectiveCode\QrCode\Encoder\Render\Formats\WebP;
 use DefectiveCode\QrCode\Encoder\Render\ImageRenderer;
 use DefectiveCode\QrCode\Exceptions\UnsupportedFormat;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
+use DefectiveCode\QrCode\Encoder\Render\LinearGradient;
 use DefectiveCode\QrCode\Encoder\Render\Backend\VipsBackend;
 use DefectiveCode\QrCode\Encoder\Render\Backend\ImagickBackend;
 use DefectiveCode\QrCode\Encoder\Render\Formats\TiffCompression;
@@ -141,6 +144,24 @@ class ImagickBackendTest extends TestCase
     public function testItPaintsGradientsAtTheirAnalyticColour(Gradient $gradient): void
     {
         $this->assertLessThanOrEqual(Gradients::TOLERANCE, max(0.0, ...Gradients::deltas(new ImagickBackend, $gradient)));
+    }
+
+    #[Group('imagick')]
+    public function testItClipsShapeGradientsBeforeCompositingOverlappingBounds(): void
+    {
+        $path = (new Path)
+            ->rectangle(0, 0, 1, 1)
+            ->polygon([[2, 0], [3, 0], [3, 3], [0, 3], [0, 2], [2, 2]])
+            ->rectangle(0.25, 2.25, 0.5, 0.5, clockwise: false);
+        $paint = new LinearGradient([new Stop(0, Color::hex('#181818')), new Stop(1, Color::hex('#b4b4b47f'))], 90, Space::Shape);
+        $canvas = new Canvas(300, 3, Color::hex('#0000'), [new Layer($path, $paint)]);
+        $image = Raster::image((new ImagickBackend)->draw($canvas, new Png));
+        $pixel = fn (int $x, int $y) => imagecolorsforindex($image, (int) imagecolorat($image, $x, $y));
+
+        $this->assertEqualsWithDelta(['red' => 103, 'green' => 103, 'blue' => 103, 'alpha' => 32], $pixel(50, 50), 2);
+        $this->assertEqualsWithDelta(['red' => 50, 'green' => 50, 'blue' => 50, 'alpha' => 11], $pixel(250, 50), 2);
+        $this->assertSame(127, $pixel(150, 150)['alpha']);
+        $this->assertSame(127, $pixel(50, 250)['alpha']);
     }
 
     #[Group('imagick')]

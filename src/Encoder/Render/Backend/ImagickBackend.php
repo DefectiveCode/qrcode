@@ -208,27 +208,39 @@ class ImagickBackend implements Backend
     protected function layer(Imagick $image, Layer $layer, Canvas $canvas, ?Imagick $texture, int $scale, array $bounds): void
     {
         [$left, $top, $right, $bottom] = $bounds;
-        $fill = $this->pixel($layer->paint);
 
         if ($right <= $left || $bottom <= $top) {
             return;
         }
 
-        $mask = $this->image($right - $left, $bottom - $top, new ImagickPixel('transparent'));
+        if ($layer->paint instanceof Gradient && $layer->paint->space === Space::Shape) {
+            $this->tiles($image, $layer->path, $layer->paint, $scale);
+
+            return;
+        }
+
+        $mask = $this->mask($layer->path, $this->pixel($layer->paint), $scale, $left, $top, $right - $left, $bottom - $top);
+        $image->compositeImage($this->paint($mask, $layer, $canvas, $texture, $scale, $bounds), Imagick::COMPOSITE_OVER, $left, $top);
+    }
+
+    protected function mask(Path $path, ImagickPixel $fill, int $scale, int $left, int $top, int $width, int $height): Imagick
+    {
+        $mask = $this->image($width, $height, new ImagickPixel('transparent'));
         $draw = new ImagickDraw;
         $draw->translate(-0.5 - $left, -0.5 - $top);
         $draw->setStrokeWidth(0);
         $draw->setFillRule(Imagick::FILLRULE_NONZERO);
         $draw->setFillColor($fill);
         $draw->pathStart();
-        collect($layer->path->operations())->each(function (Operation $operation) use ($draw, $scale): void {
+        collect($path->operations())->each(function (Operation $operation) use ($draw, $scale): void {
             $this->operation($draw, $operation, $scale);
         });
         $draw->pathFinish();
 
         $mask->drawImage($draw);
         $mask->evaluateImage(Imagick::EVALUATE_THRESHOLDBLACK, Imagick::getQuantum() * $fill->getColorValue(Imagick::COLOR_ALPHA) - 1, Imagick::CHANNEL_ALPHA);
-        $image->compositeImage($this->paint($mask, $layer, $canvas, $texture, $scale, $bounds), Imagick::COMPOSITE_OVER, $left, $top);
+
+        return $mask;
     }
 
     /**
@@ -247,8 +259,7 @@ class ImagickBackend implements Backend
         $fill = match (true) {
             $texture !== null => $this->region($texture, $right - $left, $bottom - $top, $x - $left, $y - $top),
             $paint instanceof Logo => $this->logo($paint, $layer->path->box($scale), $bounds),
-            $paint instanceof Gradient && $paint->space === Space::Symbol => $this->gradient($paint, $right - $left, $bottom - $top, [$x - $left, $y - $top, $size, $size]),
-            $paint instanceof Gradient => $this->tiles($layer->path, $paint, $scale, $bounds),
+            $paint instanceof Gradient => $this->gradient($paint, $right - $left, $bottom - $top, [$x - $left, $y - $top, $size, $size], $this->lookup($paint)),
             default => throw UnsupportedPaint::for($paint),
         };
 
@@ -299,40 +310,37 @@ class ImagickBackend implements Backend
         return $region;
     }
 
-    /**
-     * @param  array{int, int, int, int}  $bounds
-     */
-    protected function tiles(Path $path, Gradient $paint, int $scale, array $bounds): Imagick
+    protected function tiles(Imagick $image, Path $path, Gradient $paint, int $scale): void
     {
-        [$left, $top, $right, $bottom] = $bounds;
-        $boxes = $path->shapes()->map(fn (Path $shape) => $shape->box($scale))->collect();
-        $tiles = $boxes->keyBy(fn (array $box) => "{$box[2]}x{$box[3]}")->map(fn (array $box) => $this->gradient($paint, $box[2], $box[3], [0, 0, $box[2], $box[3]]));
-        $image = $this->image($right - $left, $bottom - $top, new ImagickPixel('transparent'));
+        $lookup = $this->lookup($paint);
+        $fill = $this->pixel($paint);
+        $tiles = [];
 
-        $boxes->each(function (array $box) use ($image, $tiles, $left, $top): void {
-            $image->compositeImage($tiles["{$box[2]}x{$box[3]}"], Imagick::COMPOSITE_COPY, $box[0] - $left, $box[1] - $top);
+        $path->shapes()->each(function (Path $shape) use ($image, $paint, $scale, $lookup, $fill, &$tiles): void {
+            [$left, $top, $width, $height] = $shape->box($scale);
+            $tile = $tiles["{$width}x{$height}"] ??= $this->gradient($paint, $width, $height, [0, 0, $width, $height], $lookup);
+            $mask = $this->mask($shape, $fill, $scale, $left, $top, $width, $height);
+            $mask->compositeImage($tile, Imagick::COMPOSITE_SRCIN, 0, 0);
+            $image->compositeImage($mask, Imagick::COMPOSITE_OVER, $left, $top);
         });
-
-        return $image;
     }
 
     /**
      * @param  array{float|int, float|int, float|int, float|int}  $box
+     * @param  array{Imagick, Imagick}  $lookup
      */
-    protected function gradient(Gradient $paint, int $width, int $height, array $box): Imagick
+    protected function gradient(Gradient $paint, int $width, int $height, array $box, array $lookup): Imagick
     {
+        [$colors, $alpha] = $lookup;
         $image = new Imagick;
 
         collect($this->options($paint, $box))->each(function (string $value, string $option) use ($image): void {
             $image->setOption($option, $value);
         });
         $image->newPseudoImage($width, $height, $paint instanceof LinearGradient ? 'gradient:black-white' : 'radial-gradient:black-white');
-        $lookup = $this->lookup($paint);
-        $alpha = clone $lookup;
-        $alpha->setImageAlphaChannel(Imagick::ALPHACHANNEL_EXTRACT);
         $opacity = clone $image;
         $opacity->clutImage($alpha, Imagick::CHANNEL_DEFAULT);
-        $image->clutImage($lookup, Imagick::CHANNEL_DEFAULT);
+        $image->clutImage($colors, Imagick::CHANNEL_DEFAULT);
         $image->compositeImage($opacity, Imagick::COMPOSITE_COPYOPACITY, 0, 0);
 
         return $image;
@@ -369,7 +377,8 @@ class ImagickBackend implements Backend
         return ['gradient:vector' => sprintf('%F,%F,%F,%F', $x + $width / 2 - 0.5 - $halfX, $y + $height / 2 - 0.5 - $halfY, $x + $width / 2 - 0.5 + $halfX, $y + $height / 2 - 0.5 + $halfY)];
     }
 
-    protected function lookup(Gradient $paint): Imagick
+    /** @return array{Imagick, Imagick} */
+    protected function lookup(Gradient $paint): array
     {
         $lookup = $this->image(self::LOOKUP, 1, new ImagickPixel('transparent'));
 
@@ -378,7 +387,10 @@ class ImagickBackend implements Backend
             ->flatMap(fn (Color $color) => [$color->red, $color->green, $color->blue, $color->alpha])
             ->all());
 
-        return $lookup;
+        $alpha = clone $lookup;
+        $alpha->setImageAlphaChannel(Imagick::ALPHACHANNEL_EXTRACT);
+
+        return [$lookup, $alpha];
     }
 
     /**
