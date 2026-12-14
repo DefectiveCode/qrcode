@@ -11,7 +11,7 @@ If you are upgrading from simple-qrcode 4.x, please see [Migration from simple-q
 Our package requires 64-bit PHP 8.5 or later with `ext-iconv` and `ext-mbstring`. If you use Laravel, our package supports Laravel 12 and 13.
 
 ```sh
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
 That's it! You may now generate SVG codes. For PNG and other formats, see [Optional dependencies](#optional-dependencies). For faster encoding and reading, see [Native library](#native-library).
@@ -152,13 +152,13 @@ $svg = Renderers::for('svg')->render($matrix, new Style(size: 600));
 
 # Migration from simple-qrcode
 
-The 4.x builder keeps the same helper names and defaults. The package name, imports and some validation rules change. See the [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) for the full list.
+This package continues simple-qrcode under a new name, so its first release is version 5. The 4.x builder keeps the same helper names and defaults. The package name, imports and some validation rules change. See the [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) for the full list.
 
 1. Swap the package:
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
 2. Update every import. The facade moved under `Laravel`. The `QrCode` alias still works, but the old class names don't:

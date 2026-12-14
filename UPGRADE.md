@@ -1,12 +1,12 @@
-# Upgrading from simple-qrcode 4.x
+# Upgrading from simple-qrcode 4.x to defectivecode/qrcode 5
 
-`defectivecode/qrcode` keeps the 4.x fluent API: the same helper names and defaults. What changed is the engine underneath. Bacon is gone, so the bacon-typed accessors went with it, and several payload and rendering changes alter some output.
+`defectivecode/qrcode` continues simple-qrcode under a new name, so its first release is version 5. It keeps the 4.x fluent API: the same helper names and defaults. What changed is the engine underneath. Bacon is gone, so the bacon-typed accessors went with it, and several payload and rendering changes alter some output.
 
 ## Install
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
 - 64-bit PHP 8.5 or newer (4.x ran on 7.2), with `ext-iconv` and `ext-mbstring`, and Composer 2.
