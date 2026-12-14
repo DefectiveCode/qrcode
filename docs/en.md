@@ -18,17 +18,7 @@ That's enough to generate an SVG. For PNG, install GD, Imagick with ImageMagick 
 
 ## Example
 
-**In Laravel**, use the `QrCode` facade. Laravel registers it automatically.
-
-```php
-use DefectiveCode\QrCode\Laravel\Facades\QrCode;
-
-$svg = QrCode::size(300)
-    ->margin(4)
-    ->generate('https://defectivecode.com');
-```
-
-**In plain PHP**, load Composer and create a `Generator`. This produces the same SVG.
+**In plain PHP**, load Composer and create a `Generator`.
 
 ```php
 use DefectiveCode\QrCode\Generator;
@@ -41,6 +31,38 @@ $svg = (new Generator)
     ->generate('https://defectivecode.com');
 
 file_put_contents('link.svg', $svg);
+```
+
+**In Symfony**, return the code from a controller.
+
+```php
+use DefectiveCode\QrCode\Generator;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+class QrCodeController
+{
+    #[Route('/qrcode')]
+    public function __invoke(): Response
+    {
+        $svg = (new Generator)
+            ->size(300)
+            ->margin(4)
+            ->generate('https://defectivecode.com');
+
+        return new Response((string) $svg, headers: ['Content-Type' => 'image/svg+xml']);
+    }
+}
+```
+
+**In Laravel**, use the `QrCode` facade. Laravel registers it automatically.
+
+```php
+use DefectiveCode\QrCode\Laravel\Facades\QrCode;
+
+$svg = QrCode::size(300)
+    ->margin(4)
+    ->generate('https://defectivecode.com');
 ```
 
 Open `link.svg` in a browser and scan it. All three designs below open the same URL: `https://defectivecode.com`.
@@ -187,7 +209,7 @@ SVG and EPS don't need an image engine for plain codes. For a raster format such
 
 Our package includes an optional native library that encodes faster and reads photos more accurately. It requires `ext-ffi`. Without it, our package uses PHP for both.
 
-Add the following to your `composer.json` file to pull the binary for your operating system. The binary will download after you run `install`, `update`, or `dump-autoload`.
+Add the following to your `composer.json` file to pull the binary for your operating system. If you already have a `post-autoload-dump` list, add the entry to it. The binary will download after you run `install`, `update`, or `dump-autoload`.
 
 ```json
 {
@@ -197,7 +219,7 @@ Add the following to your `composer.json` file to pull the binary for your opera
 }
 ```
 
-`current` pulls the binary for the computer you run Composer on. If your production server runs a different operating system, add its entry as well. The following binaries are available.
+`current` pulls the binary for the computer you run Composer on. If your production server runs a different operating system or architecture, add its entry as well. The following binaries are available.
 
 | Operating system | Architecture | Composer script                                                   |
 | ---------------- | ------------ | ----------------------------------------------------------------- |

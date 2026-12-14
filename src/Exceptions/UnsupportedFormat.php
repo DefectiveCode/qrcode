@@ -29,7 +29,7 @@ class UnsupportedFormat extends RuntimeException
 
     public static function imageMagick6(): self
     {
-        return new self('The Imagick engine needs ImageMagick 7, and this ext-imagick is built on ImageMagick 6. Upgrade ImageMagick, or use libvips or GD.');
+        return new self('The Imagick engine needs ImageMagick 7, and this ext-imagick is built on ImageMagick 6. Use an ext-imagick built on ImageMagick 7, or use libvips or GD.');
     }
 
     public static function anywhere(Format $format): self
