@@ -1121,7 +1121,7 @@ Choose **Texture** to see the picture through the dark cells or **Mosaic** for o
 
 - **`InvalidImage`:** check the [file](#image-input) and the ranges for `contrast`, `scale`, `x` and `y`.
 - **`InsufficientContrast`:** lower `contrast`, check the tint limit or try a lighter background.
-- **Hard to scan:** shorten the text or increase `contrast`. In iPhone tests, `contrast: 3` was reliable only up to about version 10. From version 20, saturated colours can be hard to scan even if the contrast check passes.
+- **Hard to scan:** shorten the text or increase `contrast`. Above version 10, the minimum `contrast: 3` can be unreliable. From version 20, saturated colours can be hard to scan even if the contrast check passes.
 
 ## Image input
 
@@ -1143,7 +1143,7 @@ The available formats depend on your installed image engine.
 
 # Logo
 
-You may add a logo to the centre of a code with `merge()` or `mergeString()`. By default, the logo is 20% of the width and error correction is set to High:
+You may add a logo to the centre of a code with `merge()` or `mergeString()`. By default, the logo is 20% of the width and error correction is set to High. Save the [sample logo][source] as `logo.png` to try these examples:
 
 ```php
 use DefectiveCode\QrCode\Generator;
@@ -1156,7 +1156,7 @@ $png = (new Generator)
     ->generate('https://defectivecode.com');
 ```
 
-To reduce the space around the logo without changing the outer margin, set `padding: 0` on `Logo`. Save the [sample logo][source] as `logo.png`. Encode the URL once with High error correction, then render the same grid twice:
+To reduce the space around the logo without changing the outer margin, set `padding: 0` on `Logo`. Encode the URL once with High error correction, then render the same grid twice:
 
 ```php
 use DefectiveCode\QrCode\Encoder\Encoders;
