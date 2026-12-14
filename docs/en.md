@@ -484,16 +484,15 @@ Pass one of the strings above to `generate()`, for example `QrCode::format('png'
 | `$link`   |   ![Link with a campaign parameter](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/link.png)    | `https://defectivecode.com?utm_source=poster`        |
 | `$mecard` |  ![Ada Lovelace's contact details](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/mecard.png)   | `MECARD:N:Lovelace,Ada;TEL:+44 20 7946 0000;;`       |
 
-What each one writes and checks:
+A few things to know:
 
-- `Email` rejects an invalid address, percent-encodes the address, subject and body, and writes body line breaks as CRLF.
-- `PhoneNumber` doesn't validate the number. Spaces become hyphens and `#` is escaped.
-- `SMS` doesn't validate the number. It writes `sms:<number>?body=…` (RFC 5724) with both percent-encoded.
-- `Geo` takes plain decimals, a latitude within ±90 and a longitude within ±180, with an optional altitude and uncertainty.
-- `Url` takes only `http` and `https`.
-- `VCard` and `MeCard` escape their text and reject a line break in the URL. vCard lines are folded and end in CRLF. MeCard's `ORG` and `TITLE` are extensions that not every reader keeps.
-- `Calendar` takes any `DateTimeInterface`, writes it in UTC and requires the end to be after the start. Its `UID` and `DTSTAMP` are derived from the event, so the same event always gives the same payload. Reading recognises only UTC times.
-- `OneTimePassword` takes an uppercase Base32 secret, an issuer and account without colons, `SHA1`, `SHA256` or `SHA512`, 6 or 8 digits and a positive period. It writes `otpauth://totp`, which authenticator apps scan on a two-factor setup screen; `hotp()` takes a counter instead.
+- `Email` requires a valid address.
+- `PhoneNumber` and `SMS` do not validate the number.
+- `Geo` takes a latitude and longitude in decimal degrees, with an optional altitude.
+- `Url` only accepts `http` and `https` links.
+- `MeCard` supports an organisation and title, but not every scanner reads them.
+- `Calendar` accepts any `DateTimeInterface`. The end must be after the start.
+- `OneTimePassword` takes an uppercase Base32 secret and an account name. You may use `hotp()` for counter-based codes.
 
 ## Wi-Fi
 
@@ -648,7 +647,7 @@ The writer includes `amount` when the invoice sets a price. The reader accepts a
 
 When you call `BTC`, `Crypto` or `Lightning` by name, the builder adds the matching logo if one is available. It uses High error correction. Your own `merge()` replaces the brand logo.
 
-**Missing a brand logo?** Choosing a level below High turns it off. The builder also retries without the brand if it would cover a required pattern, exceed the code's capacity or break a [scan limit](#scan-limits). The Swiss cross is mandatory and is never dropped.
+> **Warning:** Brand logos need High error correction. If you choose a lower level, or the logo does not fit the code, our package leaves the logo off.
 
 | Logo         | Licence                            | Used by                    |
 | ------------ | ---------------------------------- | -------------------------- |
