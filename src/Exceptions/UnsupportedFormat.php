@@ -29,7 +29,7 @@ class UnsupportedFormat extends RuntimeException
 
     public static function imageMagick6(): self
     {
-        return new self('The Imagick engine needs ImageMagick 7, and this ext-imagick is built on ImageMagick 6. ImageMagick 6 draws translucent gradients wrongly, 6.9.11 drops AVIF transparency and 6.9.12 ignores WebP quality. Upgrade ImageMagick to 7 and rebuild ext-imagick against it, or remove ext-imagick so libvips or GD render instead.');
+        return new self('The Imagick engine needs ImageMagick 7, and this ext-imagick is built on ImageMagick 6. Upgrade ImageMagick, or use libvips or GD.');
     }
 
     public static function anywhere(Format $format): self

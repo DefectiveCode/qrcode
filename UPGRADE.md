@@ -13,7 +13,7 @@ composer require 'defectivecode/qrcode:^1.0@beta'
 - `illuminate/collections` 12 or 13, so a Laravel app needs Laravel 12 or newer.
 - `bacon/bacon-qr-code` and `ext-gd` are no longer required.
 - PNG no longer needs Imagick: the package uses libvips, then Imagick, then GD, whichever can write the format first. libvips needs `jcupitt/vips` and `ffi.enable=1`.
-- The Imagick engine needs ImageMagick 7. ImageMagick 6 draws translucent gradients wrongly, 6.9.11 drops AVIF transparency and 6.9.12 ignores WebP quality, so Composer refuses to install the package next to an `ext-imagick` built on ImageMagick 6. Ubuntu 24.04 and Debian 12 ship ImageMagick 6. If `composer require` reports a conflict with `lib-imagick-imagemagick`, upgrade ImageMagick to 7 and rebuild `ext-imagick` against it, or remove `ext-imagick` so libvips or GD render instead.
+- The Imagick engine needs ImageMagick 7. With ImageMagick 6, the package renders with libvips or GD instead.
 
 ## What stays the same
 

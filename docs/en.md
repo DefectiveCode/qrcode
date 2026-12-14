@@ -181,15 +181,13 @@ SVG and EPS don't need an image engine for plain codes. For a raster format such
 | `illuminate/support`                                | the Laravel facade and the Blade component                                                                             |
 | `symfony/http-client` and `symfony/http-foundation` | [`merge()`](#logos-from-a-url) from a URL                                                                              |
 
-**Composer reports a conflict with `lib-imagick-imagemagick`.** Your `ext-imagick` uses ImageMagick 6. Upgrade to ImageMagick 7 and rebuild the extension, or remove the extension and use GD or libvips. Installing GD alone won't clear the conflict.
-
-ImageMagick 6 draws translucent gradients incorrectly. Version 6.9.11 also loses AVIF transparency and 6.9.12 ignores WebP quality. If you bypass Composer's check, automatic selection skips that engine. Selecting it explicitly throws `UnsupportedFormat`.
+> Our package only uses Imagick when it is built on ImageMagick 7. With ImageMagick 6, our package uses libvips or GD instead.
 
 ## Native library
 
-For faster encoding and better results on photos, install `ext-ffi` and the native library. It uses Rust to encode the same grid as PHP and [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) to read images. Without it, the [PHP reader](#php-reader) needs an image engine to open the file.
+Our package includes an optional native library that encodes faster and reads photos more accurately. It requires `ext-ffi`. Without it, our package uses PHP for both.
 
-Add this script to your application's `composer.json`. If `post-autoload-dump` already exists, append the entry to that list:
+Add the following to your `composer.json` file to pull the binary for your operating system. The binary will download after you run `install`, `update`, or `dump-autoload`.
 
 ```json
 {
@@ -199,11 +197,7 @@ Add this script to your application's `composer.json`. If `post-autoload-dump` a
 }
 ```
 
-Run `composer dump-autoload` to download the library now. `composer install` and `composer update` also run the script. It verifies the release's SHA-256 checksum before saving the file to `vendor/defectivecode/qrcode/bin/`. A failed download or checksum stops the script. No download happens during a web request.
-
-**Building on one machine and running on another?** `current` selects the machine running Composer. It stops the script if that platform isn't listed below. In that case, name the deployment platform explicitly or [build the library yourself](#other-platforms).
-
-For example, if you build on a Mac and deploy to Alpine Linux on ARM64, add a second entry ending in `::linux-arm64-musl`. Use `::all` if you need all seven builds.
+`current` pulls the binary for the computer you run Composer on. If your production server runs a different operating system, add its entry as well. The following binaries are available.
 
 | Operating system | Architecture | Composer script                                                   |
 | ---------------- | ------------ | ----------------------------------------------------------------- |
@@ -216,15 +210,13 @@ For example, if you build on a Mac and deploy to Alpine Linux on ARM64, add a se
 | Linux (musl)     | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::linux-x64-musl`   |
 | Windows          | x64          | `DefectiveCode\QrCode\Shared\Native\PullBinary::windows-x64`      |
 
-On Alpine, also install the C++ runtime with `apk add libstdc++`.
+> On Alpine, you will also need the C++ runtime: `apk add libstdc++`.
 
-The native library links zxing-cpp (Apache-2.0), the zint and libzueci libraries it bundles (BSD-3-Clause), and the Rust image decoders and their dependencies. Their notices are in [NOTICE](https://github.com/DefectiveCode/qrcode/blob/main/NOTICE).
+Third-party notices for the native library are in [NOTICE](https://github.com/DefectiveCode/qrcode/blob/main/NOTICE).
 
 ## FFI and preloading
 
-FFI lets PHP call the native library. The default setting, `ffi.enable=preload`, allows those calls from the command line and from preloaded code. A successful command-line test doesn't tell you which encoder handles web requests.
-
-For PHP-FPM, download the library **before** starting the server. To preload it once at startup, put these settings in your server's PHP configuration and adjust the path:
+By default, PHP only allows FFI from the command line and from preloaded code. To use the native library with PHP-FPM, you may preload it by adding the following to your PHP configuration:
 
 ```ini
 ffi.enable=preload
@@ -233,13 +225,11 @@ opcache.preload=/var/www/app/vendor/defectivecode/qrcode/preload.php
 opcache.preload_user=www-data
 ```
 
-Restart PHP-FPM after each package update. Preloading reads `QRCODE_NATIVE_LIBRARY` at startup and skips a missing or unloadable file. A preloaded library takes precedence over the `library` setting.
+> Download the binary before PHP-FPM starts, and restart PHP-FPM after each package update.
 
-Alternatively, `ffi.enable=1` allows FFI throughout PHP. Change this system setting in the server configuration.
+Alternatively, you may set `ffi.enable=1` to allow FFI everywhere.
 
-Every library is checked against the package, preloaded or not. It must report the release the package pins, or the hash of the package's own C header. Anything else is ignored.
-
-To see which encoder your application is using, run this where you generate codes:
+To see which encoder your application is using, run the following where you generate codes:
 
 ```php
 use DefectiveCode\QrCode\Encoder\Encoders;
@@ -247,11 +237,11 @@ use DefectiveCode\QrCode\Encoder\Encoders;
 echo Encoders::make()::class;
 ```
 
-Look for `NativeEncoder`. With `auto`, PHP takes over if the library can't load. Set `QRCODE_ENCODER=native` to make that failure visible: you'll get `NativeLibraryUnavailable` or, if FFI rejects the library, `FFI\Exception`.
+If you see `PhpEncoder`, the native library could not load. You may set `QRCODE_ENCODER=native` to throw an exception instead of falling back to PHP.
 
 ## Other platforms
 
-Build the library yourself for an unlisted platform or a `dev-*` package version. Development versions don't accept release binaries.
+If your platform isn't listed, or you are using a `dev-*` version of our package, you may build the library yourself:
 
 1. Check out the same commit as the installed package.
 2. Run `cargo build --release` in `native/` with Rust 1.99.0, CMake 3.16 or later and a C++20 compiler.
