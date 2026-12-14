@@ -94,7 +94,7 @@ use DefectiveCode\QrCode\Generator;
     ->generate('https://defectivecode.com', 'ticket.png');
 ```
 
-This writes a blue, 600 × 600 px code to `ticket.png`. You may omit the filename to get the image back instead. In Laravel, cast the result to `(string)` to get the image bytes.
+This writes a blue, 600 × 600 px code to `ticket.png`. You may omit the filename to get the image back instead. In Laravel, cast the returned image to `(string)` to get its bytes.
 
 You may read the file back to check its contents:
 
@@ -124,9 +124,9 @@ By default, the builder generates a 100 px SVG with no margin, `ISO-8859-1` text
 
 - `color(30, 64, 175)` sets the ink and `backgroundColor(255, 255, 255)` sets the background. Both take red, green and blue, then an optional opacity from 0 to 100.
 - `gradient()` replaces `color()`. Pass the starting and ending RGB values, then `vertical`, `horizontal`, `diagonal`, `inverse_diagonal` or `radial`.
-- `style('dot', 0.84)` sets the [module shape](#module-shapes). The second argument is the size and only applies to `dot`, `round` and `rounded`.
-- `eye('square')` sets the corner markers to `square` or `circle`. By default, the eyes follow the module shape.
-- `eyeColor()` takes a corner number (0 top left, 1 top right, 2 bottom left), then RGB values for its frame and centre.
+- `style('dot', 0.84)` sets the [module shape](#module-shapes). The second argument adjusts the size or roundness and only applies to `dot`, `round` and `rounded`.
+- `eye('square')` sets the corner markers. You may pass `square`, `circle`, a registered name or a shape object. By default, the eyes follow the module shape.
+- `eyeColor()` takes a corner number (0 top left, 1 top right, 2 bottom left), then RGB values for its frame and, optionally, its centre.
 - `merge()` adds a [logo from a file](#logos-on-the-builder). `mergeString()` takes image bytes. Both default to 20% of the output width.
 
 If a design throws an exception, check [scan limits](#scan-limits) and [colour contrast](#colours).
@@ -356,8 +356,8 @@ The component supports the following attributes. Use `module` to change the shap
 - **Content and size:** `data`, `size`, `format` and `margin`.
 - **Encoding:** `encoding`, `error-correction`, `version` and `kanji`.
 - **Logo:** `merge`, `merge-percentage` and `merge-absolute`.
-- `color` and `background-color` take a hex colour or `[red, green, blue, opacity]`.
-- `eye-color` takes a list of `eyeColor()` arguments, and `gradient` takes the `gradient()` arguments.
+- `color` and `background-color` take `#rgb`, `#rrggbb`, `#rrggbbaa` or `[red, green, blue, opacity]`.
+- `eye-color` takes a list with one set of `eyeColor()` arguments per eye, and `gradient` takes the `gradient()` arguments.
 - `module` and `module-size` are the arguments of `style()`. `eye` is the argument of `eye()`.
 
 > The component does not support `mergeString()`, `ignoreScanLimits()` or data types. Use the facade for those.
@@ -393,7 +393,7 @@ $email = QrCode::email(address: 'ada@example.com', subject: 'Hello');
 $crypto = QrCode::crypto(Currency::Ethereum, '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed');
 ```
 
-**To get the text**, create the data type and cast it to a string. An invalid value throws `InvalidPayload`.
+**To get the text**, create the data type and cast it to a string. Each method returns a new copy. An invalid value throws `InvalidPayload`.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Email;
@@ -588,8 +588,8 @@ Our package validates the IBAN, BIC, amount and reference before generating the 
 ### UPI and merchant payments
 
 - `Upi` takes a UPI address and payee name. The amount is in INR.
-- `Emvco` builds a merchant code from EMVCo tags and adds the checksum for you.
-- `Pix` takes a CPF, a CNPJ, a phone number starting with `+`, a lowercase email address or a random key.
+- `Emvco` builds a merchant code from EMVCo tags and adds the checksum for you. Start with tag `00` set to `01`.
+- `Pix` takes a CPF, a CNPJ, an E.164 phone number starting with `+`, a lowercase email address or a lowercase random key.
 - `PromptPay` takes a 10-digit mobile number or a 13-digit national or tax ID.
 
 ## Crypto
@@ -630,19 +630,19 @@ Our package verifies the checksum of Bitcoin, Litecoin, Dogecoin, Bitcoin Cash, 
 
 ### Lightning invoices
 
-`Lightning` takes a BOLT11 invoice.
+`Lightning` takes a BOLT11 invoice. It checks the invoice's structure, not its signature.
 
-You may add a fallback address for wallets that can only pay on chain, as `$unified` does above.
+You may add a fallback address to a mainnet invoice for wallets that can only pay on chain, as `$unified` does above.
 
 > LNURL is not supported.
 
 ### ERC-20 tokens
 
-`EthereumToken` takes the token's contract address, the recipient, the amount and the token's decimals. By default, it uses Ethereum. You may call `chain()` with another `Currency`.
+`EthereumToken` takes the token's contract address, the recipient, the amount and the token's decimals. By default, it uses Ethereum. You may call `chain()` with another Ethereum-style `Currency`.
 
 ## Brand logos
 
-When you call `BTC`, `Crypto` or `Lightning` by name, our package adds the matching logo. Your own `merge()` replaces it.
+When you call `BTC`, `Crypto` or `Lightning` by name, our package adds the matching logo when one is available. Your own `merge()` replaces it.
 
 > **Warning:** Brand logos need High error correction. If you choose a lower level, or the logo does not fit the code, our package leaves the logo off.
 
@@ -757,7 +757,9 @@ $svg = QrCode::margin(4)->voucher('SPRING27');
 $voucher = DataTypes::detect('VOUCHER:SPRING27');
 ```
 
-`parse()` should return `null` for text that isn't yours, and should never throw. A data type may also override the static methods `encoding()`, `errorCorrection()`, `boostErrorCorrection()`, `overlay()` and `ignoreScanLimits()`, and the `logo()` method.
+`parse()` should return `null` for text that isn't yours, and should never throw.
+
+A data type may also override the static methods `encoding()`, `errorCorrection()`, `boostErrorCorrection()`, `overlay()` and `ignoreScanLimits()`, and the `logo()` method.
 
 ## Writing a module shape
 
@@ -988,7 +990,7 @@ With `style('leaf')`, look at the three corners:
 
 ## Colours
 
-We recommend dark ink on a light background. Every ink colour must be darker than the background, with a contrast ratio of at least 3:1. Otherwise, our package throws `InsufficientContrast`.
+We recommend dark ink on a light background. By default, every ink colour must be darker than the background, with a contrast ratio of at least 3:1. Otherwise, our package throws `InsufficientContrast`.
 
 With `Fill`, choose the colours by part:
 
@@ -1013,9 +1015,9 @@ Pass `$inverted` as the `fill` of a `Style`.
 
 ## Gradients
 
-A gradient needs at least two **stops**. Each stop places a colour between `0` and `1`.
+A gradient needs at least two **stops** in ascending order. Each stop places a colour between `0` and `1`.
 
-`LinearGradient` takes an angle in degrees. `RadialGradient` takes `centreX`, `centreY` and `radius` as fractions of the code. By default, all three are `0.5`.
+`LinearGradient` takes an angle in degrees. `RadialGradient` takes `centreX`, `centreY` and `radius` as fractions of the box. By default, all three are `0.5`.
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Fill;
@@ -1162,7 +1164,7 @@ These four codes use the same [source image][source] and encode `https://defecti
 
 An invalid image or an out-of-range value throws `InvalidImage`.
 
-The eyes use the same image. You may override them with an `EyeFill`, except with `Halftone`.
+The eyes use the same image. You may override them with an `EyeFill`. An `EyeFill` can't use the `Halftone` style.
 
 | Style                   | Look                                            | Shapes                                |
 | ----------------------- | ----------------------------------------------- | ------------------------------------- |
@@ -1173,7 +1175,7 @@ The eyes use the same image. You may override them with an `EyeFill`, except wit
 
 Our package adjusts the image's colours to meet the requested `contrast`. With `tint` or `Halftone`, set `contrast` to 16 or less.
 
-If you get `InsufficientContrast`, try a lighter background.
+If you get `InsufficientContrast`, lower `contrast` or try a lighter background.
 
 > Images with several saturated colours can be hard to scan at version 20 and above, even when they pass the contrast check. Test on an iPhone, and shorten the text or raise `contrast` if needed.
 
@@ -1278,9 +1280,9 @@ With the lower-level `Logo` API, encode a short message with `new EncodeOptions(
 
 ## Logos on the builder
 
-In Laravel, `merge('/public/logo.png')` takes a path from your project root. For a full filesystem path, pass `absolute: true`. For image bytes, use `mergeString()`.
+In Laravel, `merge('/public/logo.png')` takes a path from your project root, starting with a slash. For a full filesystem path, pass `absolute: true`. For image bytes, use `mergeString()`.
 
-The second argument is the logo's width as a fraction of the output. At 600 px, `0.25` gives you a 150 px wide logo.
+The second argument is the logo's width as a fraction of the output, including the margin. At 600 px, `0.25` gives you a 150 px wide logo.
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -1303,7 +1305,7 @@ By default, the builder uses High correction and picks a grid large enough for t
 
 ## Logos from a URL
 
-`merge()` also accepts `http` and `https` URLs. This requires `symfony/http-client` and `symfony/http-foundation`. Pass `absolute: true` as the third argument:
+`merge()` also accepts `http` and `https` URLs. This requires `symfony/http-client` and `symfony/http-foundation`. In Laravel, pass `absolute: true` as the third argument:
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -1311,7 +1313,7 @@ use DefectiveCode\QrCode\Laravel\Facades\QrCode;
 $remote = QrCode::size(600)->margin(4)->merge('https://example.com/logo.png', .2, true)->generate('https://defectivecode.com');
 ```
 
-Our package refuses addresses on private networks, follows redirects, and stops after 5 seconds or 16 MiB.
+Our package refuses addresses on private networks, including after a redirect, and stops after 5 seconds or 16 MiB.
 
 > If the URL comes from a user, apply your own allow-list, or fetch the image yourself and pass the bytes to `mergeString()`.
 
@@ -1321,9 +1323,9 @@ A raster logo follows the [image input](#image-input) rules.
 
 > **Warning:** Only use SVG logos from files your application controls. `fromSvg()` does not sanitise the SVG, so never pass a user upload. Use a raster image for uploads.
 
-SVG logos require `ext-simplexml` and `ext-dom`. The SVG needs a `viewBox`, or a `width` and `height`.
+SVG logos require `ext-simplexml` and `ext-dom`. The SVG needs a `viewBox`, or a `width` and `height` in pixels.
 
-GD, Imagick and EPS need libvips to draw an SVG logo. Without it, they use the PNG you pass as `fallback`.
+GD, Imagick and EPS need libvips to draw an SVG logo. Without it, they use the PNG you pass as `fallback`. With neither, they throw `UnsupportedPaint`.
 
 # Formats
 
@@ -1362,7 +1364,7 @@ $lossy = Renderers::for(new WebP(80))->render($matrix, $style);
 | `Svg`  | none                                                                                    | kept         |
 | `Eps`  | none                                                                                    | flattened    |
 
-JPEG, GIF, BMP and EPS have no transparency, so the background is made solid.
+For JPEG, GIF, BMP and EPS, our package makes the background solid.
 
 **For print, multiply inches by dots per inch.** A 2-inch label at 300 dpi needs `size: 600`. Changing `dpi` alone only updates the print metadata. WebP has a 16,383 px limit. EPS uses `size` points for its bounding box.
 
@@ -1389,7 +1391,7 @@ You may also choose the engine yourself:
 - `Renderers::engines()` lists installed engines in priority order.
 - `Renderers::engine()` selects one engine for a format.
 - `Renderers::register()` replaces a format's renderer.
-- `Renderers::flush()` clears your selections. Use it between tests or jobs in a long-running process.
+- `Renderers::flush()` clears your selections and registrations. Use it between tests or jobs in a long-running process.
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Renderers;
@@ -1596,9 +1598,9 @@ magick qrcode.png -background white -gravity south -splice 0x80 -font DejaVu-San
 # Security
 
 - **SVG logos are trusted input.** Never pass a user-uploaded SVG to `Logo::fromSvg()`. See [Raster and SVG logos](#raster-and-svg-logos).
-- **Images are untrusted input.** Our package only accepts raster images and checks their size before decoding. See [Image input](#image-input).
+- **Images are untrusted input.** Image paints, raster logos, `merge()` and `read()` only accept raster images and check their size before decoding. See [Image input](#image-input).
 - **Remote logos.** `merge()` refuses URLs on private networks. Which public hosts your app may contact is your decision. See [Logos from a URL](#logos-from-a-url).
 - **Data types.** Some data types, such as `PhoneNumber`, `SMS` and `BTC`, do not validate their fields. Validate user input before passing it to them.
-- **Native binaries.** Our package verifies the checksum of every binary it downloads.
+- **Native binaries.** Our package verifies every binary it downloads against a checksum pinned in the package.
 - **Old documentation.** The original simple-qrcode documentation domain is no longer controlled by its authors, so don't follow old links to it. This site and the [GitHub repository](https://github.com/DefectiveCode/qrcode) are the only sources.
 - **Reporting.** See the [security policy](https://github.com/DefectiveCode/qrcode/blob/main/SECURITY.md) to report a vulnerability.
