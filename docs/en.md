@@ -1,20 +1,20 @@
 # Introduction
 
-Generate a QR code in PHP or Laravel, or [read one from a photo](#reading-codes). A code can hold a URL, a message or [instructions for a phone](#data-types), such as how to join a Wi-Fi network.
+Our package generates and [reads](#reading-codes) QR codes in PHP. A code may hold a URL, a message or [instructions for a phone](#data-types), such as how to join a Wi-Fi network.
 
-Start with a black-on-white SVG. It works without an image extension. For a ticket or an email, [save a PNG](#quick-start) instead.
+By default, our package generates a black-on-white SVG, which requires no image extension. You may also [save a PNG](#quick-start) or any other [format](#formats).
 
-Already using simple-qrcode 4.x? [Migrate your existing code](#migration-from-simple-qrcode).
+If you are upgrading from simple-qrcode 4.x, please see [Migration from simple-qrcode](#migration-from-simple-qrcode).
 
 # Installation
 
-Use 64-bit PHP 8.5 or later with `ext-iconv` and `ext-mbstring`. If you use Laravel, choose Laravel 12 or 13.
+Our package requires 64-bit PHP 8.5 or later with `ext-iconv` and `ext-mbstring`. If you use Laravel, our package supports Laravel 12 and 13.
 
 ```sh
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
-That's enough to generate an SVG. For PNG, install GD, Imagick with ImageMagick 7, or libvips. See [Optional dependencies](#optional-dependencies) for other formats and [Native library](#native-library) for faster encoding and reading.
+That's it! You may now generate SVG codes. For PNG and other formats, see [Optional dependencies](#optional-dependencies). For faster encoding and reading, see [Native library](#native-library).
 
 ## Example
 
@@ -95,7 +95,7 @@ Compare [module shapes](#module-shapes), see what a phone reads from a [Wi-Fi co
 
 # Quick start
 
-To save a PNG, choose the format **and** pass a filename to `generate()`. Changing the file extension alone doesn't change the format. The remaining PHP examples assume Composer's autoloader is loaded.
+To save a PNG, set the format and pass a filename to `generate()`. Changing the file extension alone doesn't change the format. The remaining PHP examples assume Composer's autoloader is loaded.
 
 ```php
 use DefectiveCode\QrCode\Generator;
@@ -108,9 +108,9 @@ use DefectiveCode\QrCode\Generator;
     ->generate('https://defectivecode.com', 'ticket.png');
 ```
 
-This writes a blue, 600 × 600 px code to `ticket.png` and returns `null`. Omit the filename to get the image back. If Laravel's `HtmlString` is installed, cast the result to `(string)` to get the image bytes.
+This writes a blue, 600 × 600 px code to `ticket.png`. You may omit the filename to get the image back instead. In Laravel, cast the returned image to `(string)` to get its bytes.
 
-To check what the PNG contains, read the file back:
+You may read the file back to check its contents:
 
 ```php
 use DefectiveCode\QrCode\Decoder\Decoders;
@@ -124,28 +124,31 @@ This prints `https://defectivecode.com`. See [Reading codes](#reading-codes) for
 
 ## Choose the output
 
-By default, the builder creates a 100 px SVG with no margin, `ISO-8859-1` text and error correction `L`.
+By default, the builder generates a 100 px SVG with no margin, `ISO-8859-1` text and error correction `L`.
 
-- `format('png')` selects a [file format](#formats). `size(300)` sets the output width in pixels. Use `margin(4)` for a standard quiet zone.
-- `encoding('UTF-8')` supports names, emoji and other text outside `ISO-8859-1`. If the chosen character set can't represent the text, you get `InvalidData`.
-- `errorCorrection('H')` adds spare data so a reader can recover more of a damaged code. The levels are `L`, `M`, `Q` and `H`, from least to most protection. The builder raises the level when it can do so without enlarging the grid.
-- Leave `version()` unset to let the builder choose the grid and make room for a logo. To fix the grid size, pass a [version](#encoding) from 1 to 40. For Japanese text, see [`kanji()`](#kanji).
-- Need the same code at several sizes? [Encode it once and render it twice](#without-the-builder).
+- `format('png')` sets the [file format](#formats).
+- `size(300)` sets the width in pixels.
+- `margin(4)` sets the quiet zone. We recommend 4.
+- `encoding('UTF-8')` supports names, emoji and other text outside `ISO-8859-1`.
+- `errorCorrection('H')` lets a scanner recover more of a damaged code. The levels are `L`, `M`, `Q` and `H`, from least to most protection.
+- `version(5)` fixes the [grid size](#encoding) from 1 to 40. By default, the builder picks the smallest grid that fits.
+- `kanji()` makes Japanese text more compact. See [Kanji](#kanji).
+- To render the same code at several sizes, [encode it once and render it twice](#without-the-builder).
 
 ## Change the design
 
-- `color(30, 64, 175)` sets the ink. `backgroundColor(255, 255, 255)` sets the background. Both take red, green and blue, then an optional opacity from 0 to 100.
+- `color(30, 64, 175)` sets the ink and `backgroundColor(255, 255, 255)` sets the background. Both take red, green and blue, then an optional opacity from 0 to 100.
 - `gradient()` replaces `color()`. Pass the starting and ending RGB values, then `vertical`, `horizontal`, `diagonal`, `inverse_diagonal` or `radial`.
-- `style('dot', 0.84)` draws dots. The second argument sets the dot diameter or twice the corner radius for `round` and `rounded`. Use a value greater than `0` and less than `1` (default `0.5`). For a full-width dot, pass a [shape object](#module-shapes): `style(new DotModule(1))`.
-- `eye('square')` keeps square corner markers even when you change the modules. You can also pass `circle`, a registered name or a shape object. Otherwise the eyes follow the modules.
-- `eyeColor()` takes a corner number (0 top left, 1 top right, 2 bottom left), then RGB values for its frame and centre, in that order.
+- `style('dot', 0.84)` sets the [module shape](#module-shapes). The second argument adjusts the size or roundness and only applies to `dot`, `round` and `rounded`. Use a value greater than `0` and less than `1` (default `0.5`). For a full-width dot, pass a shape object: `style(new DotModule(1))`.
+- `eye('square')` sets the corner markers. You may pass `square`, `circle`, a registered name or a shape object. By default, the eyes follow the module shape.
+- `eyeColor()` takes a corner number (0 top left, 1 top right, 2 bottom left), then RGB values for its frame and, optionally, its centre.
 - `merge()` adds a [logo from a file](#logos-on-the-builder). `mergeString()` takes image bytes. Both default to 20% of the output width.
 
-If a design fails, check [scan limits](#scan-limits) and [colour contrast](#colours) before overriding a check.
+If a design throws an exception, check [scan limits](#scan-limits) and [colour contrast](#colours).
 
 ## Without the builder
 
-Use the lower-level API when you want to draw the same grid in several styles. Encode the text once, then pass the grid (`$matrix`) and a `Style` to each renderer. `Style` defaults to 300 px with a four-module margin.
+You may use the lower-level API to draw the same code in several styles. Encode the text once, then pass the result and a `Style` to each renderer. By default, `Style` uses 300 px with a four-module margin.
 
 ```php
 use DefectiveCode\QrCode\Encoder\Encoders;
@@ -165,13 +168,13 @@ $print = Renderers::for('svg')->render($matrix, new Style(size: 600));
 
 # Migration from simple-qrcode
 
-The 4.x builder keeps the same helper names and defaults. The package name, imports and some validation rules change. See the [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) for the full list.
+Our package continues simple-qrcode under a new name, so its first release is version 5. The 4.x builder keeps the same helper names and defaults. The package name, imports and some validation rules change. See the [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) for the full list.
 
 1. Swap the package:
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
 2. Update every import. The facade moved under `Laravel`. The `QrCode` alias still works, but the old class names don't:
@@ -207,7 +210,7 @@ $payload = (string) new BTC('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 0.5);
 
 # Optional dependencies
 
-Plain SVG and EPS codes work without an image extension. For a raster format such as PNG, choose **one** [compatible engine](#engines). Without one, the renderer throws `UnsupportedFormat`.
+SVG and EPS output works out of the box. For PNG and other image formats, install **one** [compatible engine](#engines). Without one, you get `UnsupportedFormat`.
 
 | Extension or library                                | Adds                                                                                |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -219,11 +222,11 @@ Plain SVG and EPS codes work without an image extension. For a raster format suc
 | `illuminate/support`                                | the Laravel facade and the Blade component                                          |
 | `symfony/http-client` and `symfony/http-foundation` | [`merge()`](#logos-from-a-url) from a URL                                           |
 
-**Using ImageMagick 6?** Choose GD or libvips, or rebuild Imagick against ImageMagick 7. If Composer reports a conflict with `lib-imagick-imagemagick` when installing `1.0.0-beta.1`, disable Imagick for that PHP installation or upgrade it before retrying.
+> Our package only uses Imagick when it is built on ImageMagick 7. With ImageMagick 6, our package uses libvips or GD instead.
 
 ## Native library
 
-Install the native library for faster encoding and better results when reading photos. It requires `ext-ffi`. Without it, PHP handles both tasks.
+Our package includes an optional native library that encodes faster and reads photos more accurately. It requires `ext-ffi`. Without it, our package uses PHP for both.
 
 Add the following to your `composer.json` file to pull the binary for your operating system. If you already have a `post-autoload-dump` list, add the entry to it. The binary will download after you run `install`, `update`, or `dump-autoload`.
 
@@ -287,9 +290,9 @@ If your platform isn't listed, or you are using a `dev-*` version of our package
 
 # Configuration
 
-For most apps, the defaults work as they are. To use a specific encoder or reader, set `QRCODE_ENCODER` or `QRCODE_DECODER` to `auto`, `php` or `native`. With `auto`, PHP takes over if the native library can't load. With `native`, the same problem stops the operation.
+Our package works without any configuration. You may set `QRCODE_ENCODER` or `QRCODE_DECODER` to `auto`, `php` or `native` to choose an encoder or reader. By default, `auto` uses the native library when it is available and PHP otherwise.
 
-In plain PHP, `Config::current()` reads the environment on its first call. Use `with()` to make a copy with different settings, then `Config::use()` to apply it. This example selects PHP and favours speed over a smaller code:
+Without Laravel, you may change settings with `Config::use()`. This example selects the PHP encoder and favours speed over a smaller code:
 
 ```php
 use DefectiveCode\QrCode\Config;
@@ -299,38 +302,40 @@ use DefectiveCode\QrCode\Encoder\EncoderDriver;
 Config::use(Config::current()->with(encoder: EncoderDriver::Php, optimizeFor: Optimize::Speed));
 ```
 
-| Setting             | Environment variable    | Default               | Controls                                                                                                                                                |
-| ------------------- | ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `encoder`           | `QRCODE_ENCODER`        | `EncoderDriver::Auto` | `auto` uses the native encoder when FFI can load it, else PHP; `php` forces PHP; `native` throws `NativeLibraryUnavailable` when the library can't load |
-| `decoder`           | `QRCODE_DECODER`        | `DecoderDriver::Auto` | the same choice for the [reader](#reading-codes)                                                                                                        |
-| `optimizeFor`       | `QRCODE_OPTIMIZE_FOR`   | `Optimize::Size`      | `size` searches for the smallest encoding; `speed` skips the search, see [Encoding](#encoding)                                                          |
-| `kanji`             | `QRCODE_KANJI`          | `false`               | lets the builder use [Kanji mode](#kanji)                                                                                                               |
-| `typeLogos`         | —                       | `true`                | [brand logos](#brand-logos) on payment types                                                                                                            |
-| `typeLogoOverrides` | —                       | `[]`                  | a brand logo per type: `false`, an image path or a `Logo`                                                                                               |
-| `dataTypes`         | —                       | `DataTypes::TYPES`    | data type names, see [Custom data types, modules and eyes](#custom-data-types-modules-and-eyes)                                                         |
-| `modules`           | —                       | `Modules::BUILT_IN`   | module shape names                                                                                                                                      |
-| `eyes`              | —                       | `Eyes::BUILT_IN`      | eye shape names                                                                                                                                         |
-| `library`           | `QRCODE_NATIVE_LIBRARY` | `null`                | the path of the [native library](#native-library); a build in `native/target/release/` wins over `bin/`                                                 |
+| Setting             | Environment variable    | Default               | Controls                                                                                        |
+| ------------------- | ----------------------- | --------------------- | ----------------------------------------------------------------------------------------------- |
+| `encoder`           | `QRCODE_ENCODER`        | `EncoderDriver::Auto` | `auto`, `php` or `native`                                                                       |
+| `decoder`           | `QRCODE_DECODER`        | `DecoderDriver::Auto` | the same choice for the [reader](#reading-codes)                                                |
+| `optimizeFor`       | `QRCODE_OPTIMIZE_FOR`   | `Optimize::Size`      | `size` for the smallest code or `speed` for faster encoding, see [Encoding](#encoding)          |
+| `kanji`             | `QRCODE_KANJI`          | `false`               | lets the builder use [Kanji mode](#kanji)                                                       |
+| `typeLogos`         | —                       | `true`                | [brand logos](#brand-logos) on payment types                                                    |
+| `typeLogoOverrides` | —                       | `[]`                  | a brand logo per type: `false`, an image path or a `Logo`                                       |
+| `dataTypes`         | —                       | `DataTypes::TYPES`    | data type names, see [Custom data types, modules and eyes](#custom-data-types-modules-and-eyes) |
+| `modules`           | —                       | `Modules::BUILT_IN`   | module shape names                                                                              |
+| `eyes`              | —                       | `Eyes::BUILT_IN`      | eye shape names                                                                                 |
+| `library`           | `QRCODE_NATIVE_LIBRARY` | `null`                | the path of the [native library](#native-library)                                               |
 
-Use `1`, `true`, `0` or `false` for `QRCODE_KANJI`. The driver and optimisation names are case-insensitive. Leave a variable empty or unset to use its default.
+Use `true` or `false` for `QRCODE_KANJI`. Leave a variable unset to use its default.
 
-An unknown environment value throws `ValueError`. Invalid configuration, such as an unknown logo key, an abstract data type or an uppercase shape name, throws `InvalidOptions`.
+An unknown environment value throws `ValueError`. An invalid setting throws `InvalidOptions`.
 
 ## Laravel configuration
 
-Publish the config file to change the settings in Laravel:
+You may publish the configuration file using the following command:
 
 ```sh
 php artisan vendor:publish --tag=qrcode-config
 ```
 
-`config/qrcode.php` uses the keys in the table above. Laravel ignores unknown keys. To keep `config:cache` working, use class names for shapes and a path or `false` instead of a `Logo` object in `typeLogoOverrides`.
+This will create a `qrcode.php` configuration file in your `config` folder with the settings above.
 
-Package discovery loads `DefectiveCode\QrCode\Laravel\QrCodeServiceProvider` first. Register [custom types and shapes](#custom-data-types-modules-and-eyes) in your own service provider so they extend the loaded settings.
+> To keep `config:cache` working, use class names for shapes, and a path or `false` instead of a `Logo` object in `typeLogoOverrides`.
+
+You may register [custom types and shapes](#custom-data-types-modules-and-eyes) in your own service provider.
 
 # Laravel
 
-Laravel registers the `QrCode` facade automatically. Each call starts a fresh builder. You can [display an SVG in a view](#example) and save a separate PNG for a download:
+Laravel registers the `QrCode` facade automatically. Each call starts a fresh builder. You may [display an SVG in a view](#example) and save a separate PNG for a download:
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -340,7 +345,7 @@ QrCode::format('png')->size(600)->margin(4)->generate('https://defectivecode.com
 
 ## Blade component
 
-`<x-qrcode>` and `<x-qr-code>` render `data` as text. SVG renders inline; other formats render as an `<img>` with a data URI:
+You may also use the `<x-qrcode>` component. SVG renders inline, and other formats render as an `<img>`:
 
 ```blade
 @use('DefectiveCode\QrCode\Encoder\Render\LeafModule')
@@ -352,22 +357,22 @@ QrCode::format('png')->size(600)->margin(4)->generate('https://defectivecode.com
 <x-qrcode data="https://defectivecode.com" :module="new LeafModule(0.7)" merge="/public/logo.png" error-correction="H" />
 ```
 
-Use `module` to change the shape of the cells. `style` sets the HTML style of the element.
+The component supports the following attributes. Use `module` to change the shape of the cells; `style` sets the HTML style of the element.
 
 - **Content and size:** `data`, `size`, `format` and `margin`.
 - **Encoding:** `encoding`, `error-correction`, `version` and `kanji`.
 - **Logo:** `merge`, `merge-percentage` and `merge-absolute`.
-- `color` and `background-color` take `#rgb`, `#rrggbb`, `#rrggbbaa` or `[red, green, blue, alpha]`, whose alpha is the builder's 0–100.
-- `eye-color` takes a list of `eyeColor()` argument lists, and `gradient` the seven `gradient()` arguments.
-- `module` and `module-size` are the arguments of `style()`. `module` and `eye` take any registered name, including [your own](#custom-data-types-modules-and-eyes), or a shape object.
+- `color` and `background-color` take `#rgb`, `#rrggbb`, `#rrggbbaa` or `[red, green, blue, opacity]`.
+- `eye-color` takes a list with one set of `eyeColor()` arguments per eye, and `gradient` takes the `gradient()` arguments.
+- `module` and `module-size` are the arguments of `style()`. `eye` is the argument of `eye()`.
 
-The component has no `mergeString()`, `ignoreScanLimits()` or data type methods, so use the facade for those. [`EPC` and `SwissQrBill`](#data-types) in particular can't be rendered correctly through the component.
+> The component does not support `mergeString()`, `ignoreScanLimits()` or data types. Use the facade for those.
 
-Every other attribute, including `style`, `class` and `alt`, passes through to the `<svg>` or `<img>`. By default an inline SVG gets `role="img"` and `aria-label="QR code"`, and an `<img>` gets `alt="QR code"`. Browsers don't display `format="eps"` in an `<img>`, so serve EPS as a file instead.
+Any other attribute, such as `class` or `alt`, is passed through to the `<svg>` or `<img>`.
 
 ## E-mail
 
-Most mail clients block SVG and data URIs, so mail a PNG. Attach it, or embed it in a Blade mail view with `$message->embedData($png, 'qrcode.png')` as an `<img>` source:
+Most mail clients block SVG, so we recommend sending a PNG. You may attach it, or embed it in a mail view with `$message->embedData($png, 'qrcode.png')`:
 
 ```php
 use Illuminate\Mail\Message;
@@ -381,9 +386,9 @@ Mail::raw('Your ticket is attached.', fn (Message $message) => $message->to('ada
 
 # Data types
 
-The **payload** is the text a scanner reads. Use `generate()` for plain text or a URL. For an action such as joining Wi-Fi, let a data type put the fields in the order a phone expects.
+A data type builds the text a phone expects for an action, such as joining a Wi-Fi network or starting an email. This text is called the **payload**. For plain text or a URL, use `generate()`.
 
-**To get an image**, call the type by name on the builder or facade. Names are case-insensitive. Pass the same arguments you would give the type's constructor:
+**To get an image**, call the type by name on the builder or facade:
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -395,9 +400,7 @@ $svg = QrCode::size(300)->margin(4)->email(
 );
 ```
 
-**To get the text**, create a data type and cast it to a string. Each setter returns a new copy. An invalid email address throws `InvalidPayload` as soon as you set it.
-
-Here, `$email` holds the message, `$png` holds the image and `$text` is what a scanner sees:
+**To get the text**, create the data type and cast it to a string. Each method returns a new copy. An invalid email address throws `InvalidPayload`.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Email;
@@ -412,17 +415,15 @@ $text = Decoders::make()->read($png)->text;
 
 ![Email to Ada with the subject Hello](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/email.png)
 
-A mail app can open a draft with the subject **Hello** and the message **See you at 6.** The [reader](#reading-codes) gets this text from the PNG:
+A mail app opens a draft with the subject **Hello** and the message **See you at 6.** The code contains the following text:
 
 ```text
 mailto:ada@example.com?subject=Hello&body=See%20you%20at%206.
 ```
 
-**For SEPA and Swiss QR-bills, call `EPC()` or `swissQrBill()` directly.** Passing a string to `generate()` loses the type's rules. For example, the text of a Swiss QR-bill doesn't include the required cross.
+> For SEPA and Swiss QR-bills, always call `EPC()` or `swissQrBill()` on the builder. Passing their text to `generate()` leaves out required parts, such as the Swiss cross.
 
-When you call a type by name, it can set its own character set, error correction, [brand logo](#brand-logos), required overlay and scan limits.
-
-The type's character set takes precedence over `encoding()`. You can override its correction level with `errorCorrection()` unless it's a Swiss QR-bill. The type decides whether the encoder can raise that level.
+When you call a type by name, our package also applies the character set, error correction and [brand logo](#brand-logos) the type needs.
 
 | Name              | Class             | Fluent entry point                                                | Payload                                  |
 | ----------------- | ----------------- | ----------------------------------------------------------------- | ---------------------------------------- |
@@ -541,7 +542,7 @@ $svg = QrCode::size(300)->margin(4)->generate((string) $totp);
 
 ## Wi-Fi
 
-Pass the network name and password as you would type them on a phone. `WiFi` escapes `\ ; , : "` for you. For a hidden network, set `'hidden' => true` on the builder or call `hidden()` on the data type.
+Pass the network name and password as you would type them on a phone. For a hidden network, set `'hidden' => true` or call `hidden()`.
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -556,7 +557,7 @@ $cafe = (string) QrCode::format('png')->size(300)->margin(4)->wiFi([
 
 ![Wi-Fi code for the hidden Cafe network](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/wifi.png)
 
-`$cafe` reads back as `WIFI:T:WPA;S:Cafe;P:secret;H:true;;`. The `H:true` field marks the network as hidden.
+`$cafe` reads back as `WIFI:T:WPA;S:Cafe;P:secret;H:true;;`.
 
 For WPA2-Enterprise, supply an identity and an EAP method. For WPA3, use `SAE`. The optional `transitionDisable()` setting takes a bitmap from 0 to 15.
 
@@ -581,7 +582,7 @@ Use the named builder methods for SEPA and Swiss payments so the code follows th
 
 ### SEPA credit transfers
 
-Use `EPC()` for a euro transfer. Supply an `RF` creditor reference or free text such as an invoice number. You can't use both.
+Use `EPC()` for a euro transfer. It takes either an `RF` creditor reference or free text such as an invoice number, but not both.
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -594,11 +595,11 @@ $sepa = QrCode::size(300)->margin(4)->EPC(
 );
 ```
 
-`EPC()` uses UTF-8 and keeps error correction at `M` unless you select another level. It checks the IBAN checksum, BIC, amount (0.01–999,999,999.99), purpose code, reference and field lengths. The whole payload must fit in 331 bytes (EPC069-12, version 002).
+`EPC()` uses UTF-8 and keeps error correction at `M` unless you select another level. Our package validates the IBAN, BIC, amount (0.01–999,999,999.99), purpose code, reference and field lengths before generating the code. The whole payload must fit in 331 bytes (EPC069-12, version 002).
 
 ### Swiss QR-bills
 
-`swissQrBill()` draws the required Swiss cross, fixes error correction at `M` and skips the usual [scan limits](#scan-limits). Adding your own logo with `merge()` throws `InvalidLogo`.
+`swissQrBill()` draws the required Swiss cross. You may not add your own logo.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Address;
@@ -616,8 +617,8 @@ $bill = QrCode::size(400)->margin(4)->swissQrBill(
 );
 ```
 
-- Use a Swiss or Liechtenstein IBAN and an amount in CHF or EUR. A QR-IBAN requires a QR reference. For other IBANs, use an ISO 11649 reference or omit it.
-- The writer checks the amount, addresses and permitted characters. The message and bill information share a 140-character limit. The whole payload must fit in 997 bytes.
+- Use a Swiss or Liechtenstein IBAN and an amount in CHF or EUR. A QR-IBAN requires a QR reference.
+- The message and bill information share a 140-character limit.
 - You control the print layout. Use black squares on white, a four-module margin, version 25 or below and the physical size required by the Swiss guidelines.
 
 ### UPI and merchant payments
@@ -664,7 +665,7 @@ $merchant = (string) Emvco::tags([
 
 ## Crypto
 
-Use `Crypto` to validate addresses and amounts. Invalid values throw `InvalidPayload`. `BTC` accepts both fields without checking them.
+We recommend `Crypto`, which validates the address and amount and throws `InvalidPayload` for invalid values. `BTC` keeps the 4.x behaviour and validates neither.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Crypto;
@@ -692,17 +693,15 @@ $monero = (string) Crypto::monero('4AdUndXHHZ6cfufTMvppY6JwXNouMBzSkbLYfpAV5Usx3
 $solana = (string) Crypto::solana('So11111111111111111111111111111111111111112')->amount('0.5');
 ```
 
-- Bitcoin, Litecoin, Dogecoin and Bitcoin Cash use Base58Check, Bech32 or CashAddr as appropriate. Monero has its own checksum.
-- Ethereum, Polygon, BNB Smart Chain, Arbitrum, Optimism, Base and Avalanche use EIP-55 for mixed-case addresses. All-lowercase or all-uppercase addresses have no checksum to verify.
-- Solana addresses have no checksum. The writer checks that the decoded address is 32 bytes long.
+Our package verifies the checksum of Bitcoin, Litecoin, Dogecoin, Bitcoin Cash, Monero and mixed-case Ethereum-style addresses. Solana addresses and single-case Ethereum-style addresses have no checksum to verify.
 
-An EVM payment always includes the chain ID, for example `@1` for Ethereum. Calling `label()` or `message()` on these chains throws `InvalidPayload`.
+> `label()` and `message()` are not available on Ethereum-style chains and throw `InvalidPayload`.
 
 ### Lightning invoices
 
-`Lightning` checks the BOLT11 invoice structure, not its signature. It writes `LIGHTNING:` followed by the uppercase invoice.
+`Lightning` takes a BOLT11 invoice. It checks the invoice's structure, not its signature.
 
-For wallets that can only pay on chain, add a fallback address to a mainnet (`lnbc`) invoice. The result is a BIP-321 URI: `bitcoin:<fallback>?amount=…&lightning=<invoice>`.
+You may add a fallback address to a mainnet invoice for wallets that can only pay on chain, as `$unified` does above.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Lightning;
@@ -712,7 +711,7 @@ $coffee = (string) Lightning::invoice($invoice);
 $unified = (string) Lightning::invoice($invoice)->fallback('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4');
 ```
 
-The writer includes `amount` when the invoice sets a price. The reader accepts a missing amount but rejects a conflicting one. LNURL and `bitcoin:?lightning=` without an address aren't supported.
+> LNURL is not supported.
 
 ### ERC-20 tokens
 
@@ -731,7 +730,7 @@ $usdc = (string) EthereumToken::transfer(
 
 ## Brand logos
 
-When you call `BTC`, `Crypto` or `Lightning` by name, the builder adds the matching logo if one is available. It uses High error correction. Your own `merge()` replaces the brand logo.
+When you call `BTC`, `Crypto` or `Lightning` by name, our package adds the matching logo when one is available. Your own `merge()` replaces it.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Currency;
@@ -756,11 +755,11 @@ $svg = QrCode::size(300)->margin(4)->crypto(
 | Bitcoin Cash | display grant from bitcoincash.org | `crypto(Currency::BitcoinCash, …)`    |
 | Dogecoin     | MIT                                | `crypto(Currency::Dogecoin, …)`       |
 
-Each ships as SVG and as a PNG fallback, so raster and EPS output works without libvips; SVG output embeds the SVG. The source, licence and terms of every file are in [`resources/logos/LICENSES.md`](https://github.com/DefectiveCode/qrcode/blob/main/resources/logos/LICENSES.md). No logo implies endorsement by its owner.
+The source and licence of every logo are in [`resources/logos/LICENSES.md`](https://github.com/DefectiveCode/qrcode/blob/main/resources/logos/LICENSES.md). No logo implies endorsement by its owner.
 
-Set `typeLogos: false` to turn off brand logos. To change just one, set its `typeLogoOverrides` entry to `false`, an image path or a `Logo` object.
+You may turn off brand logos with `typeLogos: false`. To change just one, set its `typeLogoOverrides` entry to `false`, an image path or a `Logo` object.
 
-Use lowercase type names (`btc`, `lightning`, `ethereumtoken`). For `Crypto`, add the currency after a dot, for example `crypto.ethereum`, `crypto.bnb` or `crypto.bitcoincash`. An unknown key throws `InvalidOptions`.
+Keys are lowercase type names, such as `btc` or `lightning`. For `Crypto`, add the currency after a dot, such as `crypto.ethereum`.
 
 ```php
 use DefectiveCode\QrCode\Config;
@@ -774,13 +773,13 @@ Config::use(Config::current()->with(typeLogoOverrides: [
 ]));
 ```
 
-> The Ethereum (CC BY 4.0) and Monero (CC BY-SA 4.0) logos are on by default and carry an attribution duty. Wherever you publish a code with one of them, credit it with "ETH diamond by ethereum.org, CC BY 4.0, https://ethereum.org/en/assets/" or "Monero logo by The Monero Project, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/", or turn it off as above.
+> **Warning:** The Ethereum (CC BY 4.0) and Monero (CC BY-SA 4.0) logos require attribution. Wherever you publish a code with one of them, credit it with "ETH diamond by ethereum.org, CC BY 4.0, https://ethereum.org/en/assets/" or "Monero logo by The Monero Project, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/", or turn it off as above.
 
-Pix, PromptPay, UPI, Solana, Litecoin, Polygon, BNB Smart Chain, Arbitrum, Optimism, Base, Avalanche and ERC-20 tokens such as Tether and USDC are trademark-restricted, so no file ships for them. Supply your own through `typeLogoOverrides` once you hold the rights; `ethereumtoken` takes one logo for every token.
+Our package does not include logos for Pix, PromptPay, UPI, Solana, Litecoin, Polygon, BNB Smart Chain, Arbitrum, Optimism, Base, Avalanche or ERC-20 tokens because of trademark restrictions. You may supply your own through `typeLogoOverrides`.
 
 # Styling
 
-To change just the colour or shape, use the [builder](#quick-start). For finer control, pass a `Style` to the renderer. This example draws blue leaves, rounds the corner markers and gives just the top-left marker a red frame:
+For finer control than the [builder](#quick-start), pass a `Style` to the renderer. This example draws blue leaves, rounds the corner markers and gives the top-left marker a red frame:
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Eye;
@@ -814,7 +813,7 @@ $svg = Renderers::for('svg')->render($matrix, $style);
 
 ![Leaf modules with rounded frames, circular centres and a red top-left frame][styled]
 
-The red frame comes from `topLeft`. The other two frames use the blue foreground. This code and the style comparisons below all encode `https://defectivecode.com`.
+The red frame comes from `topLeft`. The other two frames use the foreground colour.
 
 ## Module shapes
 
@@ -907,13 +906,13 @@ Each close-up shows the same five-by-five patch. The previews use the class defa
 
 A parameter outside its range throws `InvalidShape`. “Above 0” and “below 1” exclude those endpoints.
 
-Test the final design on the phones your users have. Separate shapes such as dots become harder to scan as the grid gets denser. For [versions](#scan-limits) 25 and above, render at 400 px or more.
+> Separate shapes such as dots become harder to scan as the code holds more data. Test the final design on the phones your users have. For [versions](#scan-limits) 25 and above, render at 400 px or more.
 
 ## Eyes
 
 The three large corner markers help a scanner locate and orient the code. Each has an outer **frame** and a solid centre (the **ball**).
 
-The builder uses the module shape for the markers (`ModuleEye`). If a dotted design is hard to scan, try `eye('square')` to keep the dots but make the corners easier to recognise. `eye('circle')` uses a square frame with a round centre. You can also [combine your own frame and centre](#writing-an-eye-shape).
+By default, the eyes follow the module shape. If a design is hard to scan, try `eye('square')`. `eye('circle')` uses a square frame with a round centre. You may also [combine your own frame and centre](#writing-an-eye-shape).
 
 With `style('leaf')`, look at the three corners:
 
@@ -923,7 +922,7 @@ With `style('leaf')`, look at the three corners:
 
 ## Colours
 
-Start with dark ink on a light background. If you get `InsufficientContrast`, darken the ink or lighten the background. By default, every ink colour, including the eyes and gradient stops, must be darker than the background and reach a WCAG contrast ratio of at least 3:1.
+We recommend dark ink on a light background. By default, every ink colour must be darker than the background, with a contrast ratio of at least 3:1. Otherwise, our package throws `InsufficientContrast`.
 
 If people choose their own colours, catch `InsufficientContrast` when you create the `Fill`, or around `generate()` on the builder. For example, this pale grey fails on white. Change `210` to `60` in all three channels to generate the code:
 
@@ -946,9 +945,9 @@ With `Fill`, choose the colours by part:
 
 - `foreground` takes a `Color`, a gradient or an [image](#image-paint). `background` takes a `Color`.
 - `eye` sets the `EyeFill` for all three corners. Override one with `topLeft`, `topRight` or `bottomLeft`. Each `EyeFill` can set a separate `frame` and `ball`.
-- `Color::hex()` accepts `#rgb`, `#rrggbb` or `#rrggbbaa`. `new Color()` uses 0–255 for all four channels, including opacity. The builder uses 0–100 for opacity.
+- `Color::hex()` accepts `#rgb`, `#rrggbb` or `#rrggbbaa`. `new Color()` takes red, green, blue and opacity from 0 to 255.
 
-To reproduce an existing light-on-dark code, you can turn off the contrast check on `Fill`. Test the result on your target devices. The reader marks light-on-dark codes as `inverted`.
+You may turn off the contrast check to generate a light-on-dark code. Test the result on your target devices.
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Fill;
@@ -961,13 +960,13 @@ $inverted = new Fill(
 );
 ```
 
-Pass `$inverted` as the `fill` of a `Style`. This setting only affects contrast. The builder's `ignoreScanLimits()` controls a different set of checks.
+Pass `$inverted` as the `fill` of a `Style`.
 
 ## Gradients
 
-A **stop** places a colour along a gradient. Here, blue starts at `0` and violet ends at `1`. Use at least two stops in ascending order or you'll get `InvalidGradient`.
+A gradient needs at least two **stops** in ascending order. Each stop places a colour between `0` and `1`.
 
-`LinearGradient` takes an angle in degrees. `RadialGradient` takes `centreX`, `centreY` and `radius` as fractions of the box. All three default to `0.5`.
+`LinearGradient` takes an angle in degrees. `RadialGradient` takes `centreX`, `centreY` and `radius` as fractions of the box. By default, all three are `0.5`.
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Fill;
@@ -1008,7 +1007,7 @@ Your code is version 12. With dots and a logo, the highest allowed version is 11
 - **Keep the dots:** remove the logo. The limit goes up to 16 in colour or 17 in black and white.
 - **Keep both:** remove any fixed `version()` and shorten the text, for example by using a shorter URL. The result must fit version 11 or below.
 
-**No logo?** Check the ink and background. A blue square code at version 22 exceeds the colour limit of 19. Switching to solid black on white raises the limit to 40. You can also shorten the text or choose a shape with a higher limit.
+**No logo?** Check the ink and background. A blue square code at version 22 exceeds the colour limit of 19. Switching to solid black on white raises the limit to 40. You may also shorten the text or choose a shape with a higher limit.
 
 If the message mentions **error correction** or **damage**, [check the logo](#logo-limits). For **halftone**, use square modules and stay at version 16 or below, or choose a different [image style](#image-paint).
 
@@ -1042,13 +1041,13 @@ Find your [shape](#module-shapes) in the first column. The numbers are the **hig
 
 `round` and `rounded` share a row. Both bar directions have the same limits. [Halftone](#image-paint) requires square modules and stops at version 16, even with a logo. Custom shapes have no shape-specific cap. [Swiss QR-bills](#payments) have their own rules.
 
-These limits come from tests with Apple Vision. They reduce the risk of printing a code that an iPhone can't read. Other readers, including ZXing, can sometimes read denser codes. Test the finished design at the size people will scan it.
+These limits come from our tests with iPhone cameras. Other scanners can sometimes read denser codes. Test the finished design at the size people will scan it.
 
-One case to check even **below** the limit: version 12 with saturated ink such as red or purple and error correction `L` or `M`. Some iPhone scans fail despite good contrast. Try `Q` or `H`, or a different version.
+> Version 12 with saturated ink such as red or purple and error correction `L` or `M` can fail on an iPhone, even below the limit. Try `Q` or `H`, or a different version.
 
 ## Override a scan limit
 
-If you've tested the final design on the scanners you use, you can render it anyway. Use `ignoreScanLimits()` on the builder or `ignoreScanLimits: true` on `Style`:
+If you've tested the final design on the scanners you use, you may render it anyway. Use `ignoreScanLimits()` on the builder or `ignoreScanLimits: true` on `Style`:
 
 ```php
 use DefectiveCode\QrCode\Generator;
@@ -1071,7 +1070,7 @@ $style = new Style(
 );
 ```
 
-This bypasses **all** `ScanLimitExceeded` checks, including the logo's error correction and damage checks. It doesn't fix a code that won't scan. It also doesn't bypass [contrast](#colours), an invalid logo position, an unsupported shape or a payload too large for the grid. `ScanLimitExceeded` extends `UnsupportedShape`.
+> **Warning:** This turns off **all** scan limit checks, including the logo checks. It does not make an unreadable code scan.
 
 # Image paint
 
@@ -1115,8 +1114,8 @@ Replace `$texture` in the last line with `$mosaic`, `$halftone` or `$corner` to 
 - `fit`: `Fit::Cover` (default) crops the edges. Use `Fit::Contain` to keep the whole picture or `Fit::Stretch` to stretch it into a square. To avoid bands without distorting the picture, crop it to a square first.
 - `contrast`: the minimum WCAG contrast ratio, 3–21 (default 4.5). With tint or halftone, the maximum is 16.
 - `tint`: also colours the light modules (false).
-- `scale`: the image's width as a fraction of the symbol's, above 0 to 1 (1).
-- `x` and `y`: the image's centre as a fraction of the symbol, 0–1 (0.5). An image placed near an edge is clipped there.
+- `scale`: the image's width as a fraction of the code's, above 0 to 1 (1).
+- `x` and `y`: the image's centre as a fraction of the code, 0–1 (0.5).
 
 Choose **Texture** to see the picture through the dark cells or **Mosaic** for one flat colour per cell. **Halftone** shows the picture around each cell's centre. It always uses tint, requires square modules and works up to [version 16](#scan-limits). The eyes use the same picture unless you give them an `EyeFill`. Halftone isn't available as an `EyeFill`.
 
@@ -1128,7 +1127,7 @@ Choose **Texture** to see the picture through the dark cells or **Mosaic** for o
 
 For logos and image paints, use a raster image such as a PNG or JPEG. Keep it within **2,048 × 2,048 px and 16 MiB**. The [reader](#reading-input) accepts larger dimensions, up to 8,192 px per side.
 
-The package identifies the format from the file contents and tries libvips, then Imagick, then GD. The formats available depend on how those engines were built.
+The available formats depend on your installed image engine.
 
 - Common formats: PNG, JPEG, GIF, WebP, BMP, TIFF, AVIF, HEIF and HEIC.
 - Other supported formats: JPEG XL, JPEG 2000, ICO, CUR, PSD, PNM, PAM, QOI, DDS, Radiance HDR, OpenEXR, PCX and SGI.
@@ -1137,14 +1136,14 @@ The package identifies the format from the file contents and tries libvips, then
 **If you get `InvalidImage`, check the file and how you load it:**
 
 - SVG, PDF, PostScript and EPS aren't raster images. For a trusted SVG logo use [`Logo::fromSvg()`](#raster-and-svg-logos).
-- Both dimensions must be positive and within the limits above. The header is checked before decoding. A JPEG can contain at most 100 scans.
-- PHP checks available memory against `memory_limit` before decoding. The native reader works outside that limit.
-- `fromPath()` opens local files only. It rejects URLs, stream wrappers such as `phar://` and network shares without revealing the path or bytes in the error. Restrict user-supplied paths to an allowed directory.
-- An animated GIF or WebP uses its first frame. GD can't read an animated WebP, so without libvips or Imagick it throws `InvalidImage`.
+- Both dimensions must be within the limits above.
+- The image must fit in PHP's `memory_limit`.
+- `fromPath()` opens local files only. Restrict user-supplied paths to an allowed directory.
+- An animated GIF or WebP uses its first frame.
 
 # Logo
 
-To put your logo in the centre, start with a small PNG and let the [builder](#logos-on-the-builder) choose the grid. This example uses the default width of 20% and sets error correction to High automatically:
+You may add a logo to the centre of a code with `merge()` or `mergeString()`. By default, the logo is 20% of the width and error correction is set to High:
 
 ```php
 use DefectiveCode\QrCode\Generator;
@@ -1195,7 +1194,7 @@ The scanner has to reconstruct the data hidden by the logo. If you get `ScanLimi
 
 - **Error correction below High:** remove your `errorCorrection()` call or set it to `H`. With the lower-level API, use `ErrorCorrection::High`.
 - **Shape over its version limit:** check the [Logo column](#find-your-version-limit). Switch shapes, shorten the text or remove the logo. Shrinking the logo alone doesn't change the limit for that shape.
-- **Too much damage in a block:** reduce the percentage in `merge()` or `mergeString()`. With `Logo`, reduce `scale` or `padding`. A QR code protects groups of data called blocks. Even a small logo can hide too many data units (codewords) in one block.
+- **Too much damage in a block:** reduce the percentage in `merge()` or `mergeString()`. With `Logo`, reduce `scale` or `padding`.
 
 For example, these are the largest square logos that passed the damage check in steps of `0.05`, using square modules, High correction and `padding: 1`. These figures use `Logo`'s `scale`, not the builder's percentage.
 
@@ -1206,19 +1205,19 @@ For example, these are the largest square logos that passed the damage check in 
 | 5 or 7     |            0.35 |
 | 10         |            0.40 |
 
-**`InvalidLogo` needs a different fix.** Check the file, scale and padding first. If the error names a pattern, the cleared area covers part of the grid that error correction can't restore. These include the three corner markers, their separators, timing patterns, format and version information and the fixed dark module.
+**`InvalidLogo` needs a different fix.** Check the file, scale and padding first. If the error names a pattern, the logo covers a part of the code a scanner can't recover, such as a corner marker.
 
-On the builder, remove `version()` and any `errorCorrection()` below `H` so the grid can grow. If the grid has to stay the same size, reduce the percentage. With `margin(4)`, the default 20% square logo is too large even for version 2 because the builder includes the margin in its calculation.
+On the builder, remove `version()` and any `errorCorrection()` below `H` so the grid can grow, or reduce the percentage.
 
-With the lower-level `Logo` API, version 1 fits a square logo only up to `scale: 1/7` with `padding: 0`. For a short message and the default `scale: 0.2, padding: 1`, use `new EncodeOptions(ErrorCorrection::High, version: 2)`.
+With the lower-level `Logo` API, encode a short message with `new EncodeOptions(ErrorCorrection::High, version: 2)` to fit the default logo.
 
-The logo's own settings are checked when you create it. The grid checks run when you render. [Overriding scan limits](#override-a-scan-limit) skips the three `ScanLimitExceeded` checks above, but can't bypass `InvalidLogo`.
+> [Overriding scan limits](#override-a-scan-limit) skips the `ScanLimitExceeded` checks, but not `InvalidLogo`.
 
 ## Logos on the builder
 
-In Laravel, `merge('/public/logo.png')` looks inside the project's `public` folder. Start the path with a slash because the builder prepends `base_path()`. For a full filesystem path, pass `absolute: true`. For image bytes, use `mergeString()`.
+In Laravel, `merge('/public/logo.png')` takes a path from your project root, starting with a slash. For a full filesystem path, pass `absolute: true`. For image bytes, use `mergeString()`.
 
-Both methods measure the logo's width against the **entire output, including the margin**. At 600 px, `0.25` gives you a 150 px wide logo. The maximum fraction is 1.
+The second argument is the logo's width as a fraction of the output, including the margin. At 600 px, `0.25` gives you a 150 px wide logo.
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -1235,15 +1234,13 @@ $stored = QrCode::size(600)
     ->generate('https://defectivecode.com');
 ```
 
-By default, the builder uses High correction and tries larger grids until the logo fits or it reaches the [version limit](#find-your-version-limit). Calling `version()` stops that search.
+By default, the builder uses High correction and picks a grid large enough for the logo. Calling `version()` fixes the grid instead.
 
-If you select a lower correction level, the encoder can still raise it to High when there's room in the same grid. Otherwise you'll get `ScanLimitExceeded`, or `InvalidLogo` if the logo overlaps a required pattern.
-
-`merge()` and `mergeString()` take raster images only. They work with any engine's image loader, but a GD or EPS render of the logo needs `ext-gd`.
+`merge()` and `mergeString()` take raster images only.
 
 ## Logos from a URL
 
-`merge()` also fetches `http` and `https` URLs. This needs both `symfony/http-client` and `symfony/http-foundation`; without them it throws `InvalidImage` saying what to install. Pass `absolute: true`, or Laravel prefixes the URL with `base_path()`:
+`merge()` also accepts `http` and `https` URLs. This requires `symfony/http-client` and `symfony/http-foundation`. In Laravel, pass `absolute: true` as the third argument:
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -1254,13 +1251,9 @@ $remote = QrCode::size(600)
     ->generate('https://defectivecode.com');
 ```
 
-The fetch runs through Symfony's `NoPrivateNetworkHttpClient`:
+Our package refuses addresses on private networks, including after a redirect, and stops after 5 seconds or 16 MiB.
 
-- Addresses on private networks, including loopback and link-local ones, are refused. Redirects are followed, and every hop is checked the same way.
-- It uses no proxy, has 5 seconds in total, stops past 16 MiB and requires a successful response.
-- The bytes then pass the same [checks](#image-input) as a local file. Errors name only the host.
-
-Blocking private networks doesn't limit which public hosts your app contacts. If a URL comes from a user, apply your own allow-list, or fetch the image with your own HTTP client and pass the bytes to `mergeString()`.
+> If the URL comes from a user, apply your own allow-list, or fetch the image yourself and pass the bytes to `mergeString()`.
 
 ## Raster and SVG logos
 
@@ -1280,7 +1273,7 @@ Install `ext-simplexml` and `ext-dom`. Keep the SVG within 16 MiB. Its root must
 
 # Formats
 
-Use SVG for a scalable graphic or PNG for a lossless image that works in email. For print, check the physical size as well as the format.
+We recommend SVG for a scalable graphic and PNG for email. For print, check the physical size as well as the format.
 
 Pass a name to `Renderers::for()` to use the defaults. Pass a format object to set options such as print resolution or JPEG quality:
 
@@ -1315,13 +1308,13 @@ $lossy = Renderers::for(new WebP(80))->render($matrix, $style);
 | `Svg`  | none                                                                                    | kept         |
 | `Eps`  | none                                                                                    | flattened    |
 
-For JPEG, GIF, BMP and EPS, the renderer makes the background solid and blends translucent ink into the colour beneath it.
+For JPEG, GIF, BMP and EPS, our package makes the background solid.
 
 **For print, multiply inches by dots per inch.** A 2-inch label at 300 dpi needs `size: 600`. Changing `dpi` alone only updates the print metadata. WebP has a 16,383 px limit. EPS uses `size` points for its bounding box.
 
 ## Engines
 
-SVG and EPS are built in. For other formats, the package tries libvips, Imagick and GD in that order. If you get `UnsupportedFormat`, run `Renderers::engines()` where you generate the code. Check the table for a compatible engine and its [installation requirements](#optional-dependencies).
+SVG and EPS are built in. For other formats, our package tries libvips, Imagick and GD in that order. If you get `UnsupportedFormat`, run `Renderers::engines()` where you generate the code. Check the table for a compatible engine and its [installation requirements](#optional-dependencies).
 
 | Format | libvips                             | Imagick                             | GD                   | Built in     |
 | ------ | ----------------------------------- | ----------------------------------- | -------------------- | ------------ |
@@ -1357,13 +1350,13 @@ The registered renderer takes precedence even if you pass a format object. In te
 
 ## Large renders
 
-GD and Imagick draw into a buffer of at most 2,048 px, then scale to the requested size. Very large codes with curved shapes therefore get soft edges; libvips, SVG and EPS stay sharp.
+> GD and Imagick draw at up to 2,048 px and scale up from there, so very large codes with curved shapes get soft edges. Use libvips, SVG or EPS for large output.
 
-GD memory grows with the output size. Before drawing, GD estimates what it needs and throws `UnsupportedFormat` when `memory_limit` leaves too little. Install libvips or Imagick, render smaller, or raise `memory_limit`.
+GD throws `UnsupportedFormat` when a render does not fit in `memory_limit`. Install libvips or Imagick, render smaller, or raise `memory_limit`.
 
 # Encoding
 
-An encoder turns text into a grid of light and dark cells, called a **matrix**. You can [render the same matrix](#without-the-builder) at several sizes or in different formats. By default, `Encoders::make()` uses the native library if available. Both encoders produce the same grid.
+An encoder turns text into a grid of light and dark cells, called a **matrix**. You may [render the same matrix](#without-the-builder) at several sizes or in different formats.
 
 Use `EncodeOptions` to choose how much damage the code can withstand, fix the grid size or tell readers which character set to use:
 
@@ -1389,21 +1382,21 @@ $labelled = Encoders::make()->encode('Grüße', new EncodeOptions(eci: 26));
 | `kanji`                | `false`                   | see [Kanji](#kanji)                                                                   |
 | `optimizeFor`          | `Config::current()`'s     | `Optimize::Size` or `Optimize::Speed`                                                 |
 
-**Using the builder?** `errorCorrection()` takes `L`, `M`, `Q` or `H`. The builder starts at Low, while `EncodeOptions` starts at Medium. The recovery percentages refer to data units, not the area you can safely cover with a logo.
+> The builder's `errorCorrection()` takes `L`, `M`, `Q` or `H` and defaults to Low, while `EncodeOptions` defaults to Medium.
 
 `encoding()` converts your UTF-8 text to the chosen character set. If that fails with `InvalidData`, try `encoding('UTF-8')`.
 
-An **ECI** is a number that tells a reader how to interpret the bytes. The builder's default, `ISO-8859-1`, needs no label. Other character sets have their own numbers, such as 4 for `ISO-8859-2`, 23 for `CP1252` or 26 for `UTF-8`.
+An **ECI** is a number that tells a scanner which character set the text uses, such as 26 for `UTF-8`. The builder's default, `ISO-8859-1`, needs none.
 
 ## Segments
 
-Different parts of a message can use different encodings. For example, a long number inside a URL can take less space as digits than as text. Each part is a **segment**. `Mode::Auto` looks for the smallest combination, then picks the smallest grid that fits.
+Our package splits a message into **segments** and stores each one in the most compact way. For example, a long number inside a URL takes less space as digits than as text.
 
 With `EncodeOptions`, pass `eci: 26` to label UTF-8 bytes. Forcing a mode or [optimizing for speed](#optimizing-for-speed) uses one segment for the entire message.
 
 ## Kanji
 
-For Japanese text, try `kanji()` if the code is too dense. Test it on the phones you support. Some scanners return raw Shift JIS bytes or treat the entire message as Shift JIS, so this option is off by default.
+For Japanese text, you may turn on `kanji()` to make the code smaller.
 
 Use `kanji()` for one code or `QRCODE_KANJI=true` for all builder calls. When using `EncodeOptions`, pass `kanji: true` directly.
 
@@ -1416,15 +1409,9 @@ $mixed = Encoders::make()->encode('Tokyo Tower 東京タワー 333m', new Encode
 $svg = QrCode::kanji()->margin(4)->generate('東京タワー');
 ```
 
-**When does the encoder use Kanji?**
+Our package only uses Kanji mode when it makes the code smaller.
 
-- In automatic mode, every non-ASCII character must be supported and the result must be smaller. ASCII parts can use other modes. An unsupported character keeps the message in UTF-8 when encoding UTF-8 bytes directly.
-- An explicit `eci` disables the Kanji search. Combining a forced `Mode::Kanji` with an ECI throws `InvalidOptions`.
-- The builder checks your original text when using `Optimize::Size` and either the default character set or `UTF-8`. For eligible text, `kanji()` needs no `encoding()` call and adds no ECI.
-
-`encoding('SHIFT-JIS')` uses Kanji mode for all-Kanji text without an ECI. The spellings `SJIS` and `SHIFT_JIS` select Byte mode with ECI 20 instead.
-
-If text that could use Kanji mode fails with `DataTooLong` or `ScanLimitExceeded`, the message says to turn it on. Scan Japanese codes on the phones your users have.
+For compatibility with 4.x, `encoding('SHIFT-JIS')` also uses Kanji mode for all-Kanji text. The spellings `SJIS` and `SHIFT_JIS` select Byte mode with ECI 20 instead.
 
 ## Optimizing for speed
 
@@ -1441,11 +1428,11 @@ $fast = Encoders::make()->encode('Order 1234567890', new EncodeOptions(optimizeF
 Config::use(Config::current()->with(optimizeFor: Optimize::Speed));
 ```
 
-`EncodeOptions` takes `optimizeFor` from `Config::current()` unless you pass it. Set it for the whole app with `QRCODE_OPTIMIZE_FOR=speed` or `'optimizeFor'` in `config/qrcode.php`.
+You may also set it for the whole app with `QRCODE_OPTIMIZE_FOR=speed` or `'optimizeFor'` in `config/qrcode.php`.
 
 # Reading codes
 
-Pass the **image bytes**, not a filename, to `read()`. Use `text` for a URL or message, `bytes` for binary data and `type` for a recognised format such as Wi-Fi. This reads the `ticket.png` from [Quick start](#quick-start):
+Pass the **image bytes**, not a filename, to `read()`. This reads the `ticket.png` from [Quick start](#quick-start):
 
 ```php
 use DefectiveCode\QrCode\Decoder\Decoders;
@@ -1464,17 +1451,17 @@ $codes = Decoders::make()->readAll(file_get_contents('codes.png'));
 $wifi = $codes->firstWhere('text', 'WIFI:T:WPA;S:Cafe;P:secret;H:true;;');
 ```
 
-- **One code:** `read()` returns the first match or throws `CodeNotFound` if it finds none.
-- **Several codes:** `readAll()` returns a `Collection`, which can be empty. The native reader returns up to 255 codes. The PHP reader returns each distinct code once, starting at the top left.
-- **Unreadable image:** both methods throw `InvalidImage` for a corrupt, oversized or unsupported image. Check the [input limits](#reading-input).
+- `read()` returns the first code, or throws `CodeNotFound` if it finds none.
+- `readAll()` returns a `Collection`, which may be empty.
+- Both methods throw `InvalidImage` for a corrupt, oversized or unsupported image. Check the [input limits](#reading-input).
 
 Each match is a `DecodedCode` with the following properties:
 
 | Property          | Value                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------- |
-| `text`            | The content as UTF-8, with ECI and Kanji converted; empty for `ContentType::UnknownEci`        |
+| `text`            | The content as UTF-8                                                                           |
 | `bytes`           | The raw payload bytes; use these for binary data                                               |
-| `type`            | The [data type](#data-types) whose grammar parses `text`, or `null`                            |
+| `type`            | The matching [data type](#data-types), or `null`                                               |
 | `contentType`     | `ContentType::Text`, `Binary`, `Mixed`, `Gs1`, `Iso15434` or `UnknownEci`                      |
 | `hasEci`          | Whether the symbol carries an ECI designator                                                   |
 | `corners`         | `Corners` with `topLeft`, `topRight`, `bottomRight` and `bottomLeft` `Point`s, in image pixels |
@@ -1490,8 +1477,6 @@ Each match is a `DecodedCode` with the following properties:
 
 The reader also recognises [your own types](#writing-a-data-type) and the `MATMSG:`, `SMTP:`, `SMSTO:`, `MMSTO:` and `BIZCARD:` forms other generators write.
 
-Only QR Model 2 is read: not Micro QR, rMQR or Model 1.
-
 ## Choosing a reader
 
 For photos, use the [native library](#native-library) when possible. Set `QRCODE_DECODER` or the `decoder` setting to choose a reader:
@@ -1502,14 +1487,12 @@ For photos, use the [native library](#native-library) when possible. Set `QRCODE
 
 ## Reading input
 
-Reading follows the [image input](#image-input) rules, with a larger size cap:
+Reading follows the [image input](#image-input) rules, with a limit of 16 MiB and 8,192 px on each side.
 
-- An image is at most 16 MiB and 8,192 px on each side. The native reader also refuses more than about 50 million pixels, an image that would decode to more than 288 MiB, and unusual JPEG and BMP variants, with `InvalidImage`.
-- The native library decodes PNG, JPEG, GIF, WebP, TIFF and BMP itself. Other raster formats an installed engine reads, such as HEIC, AVIF or JPEG XL, go through the image loader first, where GD, if it is the engine used, caps them at 2,048 px.
-- `read()` takes bytes, so it can't recognise a TGA.
-- An animated image, including an animated PNG, is read from its first frame or poster.
-- EXIF orientation is ignored. The reader tries every rotation, inverted codes and mirrored codes itself.
-- Native decoding runs outside PHP's `memory_limit` and can use several hundred MiB on a large image, so limit upload sizes to what your workers can hold.
+- The reader handles rotated, inverted and mirrored codes for you.
+- An animated image is read from its first frame.
+
+> The native reader runs outside PHP's `memory_limit` and can use several hundred MiB on a large image. Limit upload sizes to what your workers can hold.
 
 ## PHP reader
 
@@ -1540,9 +1523,9 @@ Wrap the component in a `<figure>`, and draw the frame with a border or padding 
 
 # Custom data types, modules and eyes
 
-Give a design a name to reuse it. Here, `soft-leaf` sets the shape of the cells and `soft` sets the corner markers.
+You may register your own data types, module shapes and eye shapes under a name. Here, `soft-leaf` sets the shape of the cells and `soft` sets the corner markers.
 
-Call `Modules::register()`, `Eyes::register()` or `DataTypes::register()` when the app starts. They store names in lowercase and replace any existing entry with the same name. In long-running processes such as Laravel Octane, those changes carry over to later requests.
+Call `Modules::register()`, `Eyes::register()` or `DataTypes::register()` when your application starts:
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Eye;
@@ -1559,9 +1542,9 @@ Eyes::register('soft', new Eye(new RoundedFrame, new CircleBall));
 $svg = QrCode::style('soft-leaf')->eye('soft')->margin(4)->generate('https://defectivecode.com');
 ```
 
-The names then work in `style()`, `eye()`, a type call such as `QrCode::myType(...)`, and the Blade component's `module` and `eye` attributes. The built-in module names are listed under [Module shapes](#module-shapes); the eye names are `square` and `circle`.
+You may then use the names in `style()`, `eye()`, a type call such as `QrCode::myType(...)`, and the Blade component. The built-in module names are listed under [Module shapes](#module-shapes); the eye names are `square` and `circle`.
 
-In Laravel, register them in your app's service providers, or list them in `config/qrcode.php`. Once you've created the classes below, add their names alongside the built-ins:
+In Laravel, you may also list them in `config/qrcode.php`. Once you've created the classes below, add their names alongside the built-ins:
 
 ```php
 use App\QrCode\Voucher;
@@ -1580,9 +1563,9 @@ return [
 
 ## Writing a data type
 
-Extend `DefectiveCode\QrCode\DataTypes\DataType` with a readonly class. Write the text in `__toString()` and read it back in `parse()`. Make both accept the same values so the reader recognises every code you generate.
+Extend `DataType` with a readonly class. Write the text in `__toString()` and read it back in `parse()`.
 
-Pick a name that starts with a letter and contains only lowercase letters and digits. It can't match a builder method. The reader tries specific built-in types first, then your types, then `BTC` and finally `Url`.
+The name must start with a letter, contain only lowercase letters and digits, and not match a builder method.
 
 ```php
 namespace App\QrCode;
@@ -1618,11 +1601,13 @@ $svg = QrCode::margin(4)->voucher('SPRING27');
 $voucher = DataTypes::detect('VOUCHER:SPRING27');
 ```
 
-`parse()` returns `null` for anything that isn't your payload; it shouldn't throw, because reading a code calls it on every scanned text. A data type can also override the static methods `encoding()`, `errorCorrection()`, `boostErrorCorrection()`, `overlay()` and `ignoreScanLimits()`, and the `logo()` method.
+`parse()` should return `null` for text that isn't yours, and should never throw.
+
+A data type may also override the static methods `encoding()`, `errorCorrection()`, `boostErrorCorrection()`, `overlay()` and `ignoreScanLimits()`, and the `logo()` method.
 
 ## Writing a module shape
 
-A `ModuleShape` returns one `Path` for the dark modules, in module units, with each module at its `x` and `y`. The finder patterns are drawn by the eye shape, so the grid leaves them out. `$grid->cells()` builds a path from one shape per dark module:
+A `ModuleShape` returns one `Path` for the dark modules. Each module is one unit wide and sits at its `x` and `y`. `$grid->cells()` builds the path from one shape per module:
 
 ```php
 namespace App\QrCode;
@@ -1658,15 +1643,15 @@ $png = QrCode::format('png')->size(300)->style(new ChamferedModule)->eye('square
 
 ![QR code with clipped corners on the modules and square eyes](https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/chamfered.png)
 
-Both calls cut the corners off each module. `eye('square')` keeps the three finder patterns intact. The code reads `https://defectivecode.com`.
+Both calls cut the corners off each module.
 
-Custom shapes have no shape-specific [scan limit](#scan-limits), so test them with the scanners your users have.
+> Custom shapes have no shape-specific [scan limit](#scan-limits), so test them with the scanners your users have.
 
-If GD throws `UnsupportedShape`, check that each outline has at least three points and doesn't cross itself. Draw each hole after its outline and completely inside it. For more complex paths, use Imagick or libvips.
+> If GD throws `UnsupportedShape`, check that each outline has at least three points and doesn't cross itself. Draw each hole after its outline and completely inside it. For more complex paths, use Imagick or libvips.
 
 ## Writing an eye shape
 
-An `EyeShape` returns the frame (`outer()`) and the ball (`inner()`) of one 7 × 7 finder pattern. Draw a hole counter-clockwise. A custom shape can combine its own geometry with a built-in part:
+An `EyeShape` returns the frame (`outer()`) and the centre (`inner()`) of one 7 × 7 corner marker. Draw holes counter-clockwise. You may combine your own geometry with a built-in part:
 
 ```php
 namespace App\QrCode;
@@ -1707,10 +1692,10 @@ $svg = QrCode::size(300)->eye('chamfered')->margin(4)->generate('https://defecti
 
 # Security
 
-- **SVG logos are trusted input.** `Logo::fromSvg()` rejects a DOCTYPE and loads nothing external, but it isn't a sanitiser, so never pass user-uploaded SVG. See [Raster and SVG logos](#raster-and-svg-logos).
-- **Images are untrusted input.** Image paints, raster logos, `merge()` and `read()` take raster formats only, check dimensions before decoding, and cap size at 16 MiB. See [Image input](#image-input).
-- **Remote logos.** `merge()` URLs are fetched through Symfony's private-network protection, with redirects checked hop by hop, no proxy, a 5-second limit and a 16 MiB cap. Which public hosts your app may contact is your decision. See [Logos from a URL](#logos-from-a-url).
-- **Payloads are only as checked as their type.** Some data types validate their fields and some, such as `PhoneNumber`, `SMS` and `BTC`, don't. Read each type under [Data types](#data-types) before passing user input to it.
-- **Native binaries are pinned.** Every download of the native library by the Composer script is checked against the SHA-256 pinned in the package for its version.
+- **SVG logos are trusted input.** Never pass a user-uploaded SVG to `Logo::fromSvg()`. See [Raster and SVG logos](#raster-and-svg-logos).
+- **Images are untrusted input.** Image paints, raster logos, `merge()` and `read()` only accept raster images and check their size before decoding. See [Image input](#image-input).
+- **Remote logos.** `merge()` refuses URLs on private networks. Which public hosts your app may contact is your decision. See [Logos from a URL](#logos-from-a-url).
+- **Data types.** Some data types, such as `PhoneNumber`, `SMS` and `BTC`, do not validate their fields. Validate user input before passing it to them.
+- **Native binaries.** Our package verifies every binary it downloads against a checksum pinned in the package.
 - **Old documentation.** The original simple-qrcode documentation domain is no longer controlled by its authors, so don't follow old links to it. This site and the [GitHub repository](https://github.com/DefectiveCode/qrcode) are the only sources.
 - **Reporting.** See the [security policy](https://github.com/DefectiveCode/qrcode/blob/main/SECURITY.md) to report a vulnerability.
