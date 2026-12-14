@@ -209,15 +209,15 @@ $payload = (string) new BTC('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 0.5);
 
 Plain SVG and EPS codes work without an image extension. For a raster format such as PNG, choose **one** [compatible engine](#engines). Without one, the renderer throws `UnsupportedFormat`.
 
-| Extension or library                                | Adds                                                                        |
-| --------------------------------------------------- | --------------------------------------------------------------------------- |
-| `ext-ffi`                                           | the native encoder and the native reader                                    |
-| libvips with the SVG loader and `jcupitt/vips`      | raster output and SVG logos on raster images; enable FFI for `jcupitt/vips` |
-| `ext-imagick` built on ImageMagick 7                | raster output                                                               |
-| `ext-gd`                                            | raster output and [image paint](#image-paint)                               |
-| `ext-dom`, `ext-simplexml`                          | SVG logos, including the bundled brand logos                                |
-| `illuminate/support`                                | the Laravel facade and the Blade component                                  |
-| `symfony/http-client` and `symfony/http-foundation` | [`merge()`](#logos-from-a-url) from a URL                                   |
+| Extension or library                                | Adds                                                                                |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `ext-ffi`                                           | the native encoder and the native reader                                            |
+| libvips with the SVG loader and `jcupitt/vips`      | raster output and SVG logos on raster images; use `ffi.enable=1` for `jcupitt/vips` |
+| `ext-imagick` built on ImageMagick 7                | raster output                                                                       |
+| `ext-gd`                                            | raster output and [image paint](#image-paint)                                       |
+| `ext-dom`, `ext-simplexml`                          | SVG logos, including the bundled brand logos                                        |
+| `illuminate/support`                                | the Laravel facade and the Blade component                                          |
+| `symfony/http-client` and `symfony/http-foundation` | [`merge()`](#logos-from-a-url) from a URL                                           |
 
 **Using ImageMagick 6?** Choose GD or libvips, or rebuild Imagick against ImageMagick 7. If Composer reports a conflict with `lib-imagick-imagemagick` when installing `1.0.0-beta.1`, disable Imagick for that PHP installation or upgrade it before retrying.
 
@@ -451,6 +451,8 @@ Every class lives in `DefectiveCode\QrCode\DataTypes`.
 
 ## Contacts, messages and links
 
+Pass any of the strings in these examples to `generate()` to create a code. The previews show what a phone reads from each one.
+
 ### Start a call or text message
 
 Check the phone number before you use it. Neither `PhoneNumber` nor `SMS` validates the number. The second code opens a draft message with the question already filled in:
@@ -472,7 +474,7 @@ $png = QrCode::format('png')->size(300)->margin(4)->generate($sms);
 
 ### Share a location or link
 
-Use `Geo` for a map pin. Pass latitude and longitude in decimal degrees and, optionally, altitude. Use `Url` to add query parameters to an HTTP or HTTPS link.
+Use `Geo::at()` for a map pin. Pass latitude and longitude in decimal degrees and chain `altitude()` if needed. Use `Url` to add query parameters to an HTTP or HTTPS link.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Geo;
@@ -731,16 +733,28 @@ $usdc = (string) EthereumToken::transfer(
 
 When you call `BTC`, `Crypto` or `Lightning` by name, the builder adds the matching logo if one is available. It uses High error correction. Your own `merge()` replaces the brand logo.
 
+```php
+use DefectiveCode\QrCode\DataTypes\Currency;
+use DefectiveCode\QrCode\Laravel\Facades\QrCode;
+
+$svg = QrCode::size(300)->margin(4)->crypto(
+    Currency::Bitcoin,
+    'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+    amount: '0.001',
+    label: 'Ada',
+);
+```
+
 > **Warning:** Brand logos need High error correction. If you choose a lower level, or the logo does not fit the code, our package leaves the logo off.
 
-| Logo         | Licence                            | Used by                    |
-| ------------ | ---------------------------------- | -------------------------- |
-| Bitcoin      | public domain                      | `BTC`, `Crypto::bitcoin()` |
-| Lightning    | MIT; a generic lightning bolt      | `Lightning`                |
-| Ethereum     | CC BY 4.0                          | `Crypto::ethereum()`       |
-| Monero       | CC BY-SA 4.0                       | `Crypto::monero()`         |
-| Bitcoin Cash | display grant from bitcoincash.org | `Crypto::bitcoinCash()`    |
-| Dogecoin     | MIT                                | `Crypto::dogecoin()`       |
+| Logo         | Licence                            | Used by                               |
+| ------------ | ---------------------------------- | ------------------------------------- |
+| Bitcoin      | public domain                      | `BTC`, `crypto(Currency::Bitcoin, …)` |
+| Lightning    | MIT; a generic lightning bolt      | `Lightning`                           |
+| Ethereum     | CC BY 4.0                          | `crypto(Currency::Ethereum, …)`       |
+| Monero       | CC BY-SA 4.0                       | `crypto(Currency::Monero, …)`         |
+| Bitcoin Cash | display grant from bitcoincash.org | `crypto(Currency::BitcoinCash, …)`    |
+| Dogecoin     | MIT                                | `crypto(Currency::Dogecoin, …)`       |
 
 Each ships as SVG and as a PNG fallback, so raster and EPS output works without libvips; SVG output embeds the SVG. The source, licence and terms of every file are in [`resources/logos/LICENSES.md`](https://github.com/DefectiveCode/qrcode/blob/main/resources/logos/LICENSES.md). No logo implies endorsement by its owner.
 
@@ -1065,21 +1079,27 @@ Use `ImagePaint` to colour the cells with a picture. If you want a separate imag
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Fit;
+use DefectiveCode\QrCode\Encoder\Encoders;
 use DefectiveCode\QrCode\Encoder\Render\Fill;
 use DefectiveCode\QrCode\Encoder\Render\Style;
+use DefectiveCode\QrCode\Encoder\EncodeOptions;
+use DefectiveCode\QrCode\Encoder\Render\Renderers;
 use DefectiveCode\QrCode\Encoder\Render\DotModule;
 use DefectiveCode\QrCode\Encoder\Render\ImagePaint;
 use DefectiveCode\QrCode\Encoder\Render\ImageStyle;
 
 $bytes = file_get_contents('logo.png');
 
-$texture = new Style(size: 600, module: new DotModule, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true)));
-$mosaic = new Style(size: 600, fill: new Fill(ImagePaint::fromBytes($bytes, ImageStyle::Mosaic, Fit::Contain, contrast: 7)));
-$halftone = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('logo.png', ImageStyle::Halftone)));
-$corner = new Style(size: 600, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true, scale: 0.4, x: 0.7, y: 0.3)));
+$texture = new Style(size: 297, module: new DotModule, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true)));
+$mosaic = new Style(size: 297, fill: new Fill(ImagePaint::fromBytes($bytes, ImageStyle::Mosaic, Fit::Contain, contrast: 7)));
+$halftone = new Style(size: 297, fill: new Fill(ImagePaint::fromPath('logo.png', ImageStyle::Halftone)));
+$corner = new Style(size: 297, fill: new Fill(ImagePaint::fromPath('logo.png', tint: true, scale: 0.4, x: 0.7, y: 0.3)));
+
+$matrix = Encoders::make()->encode('https://defectivecode.com', new EncodeOptions);
+$png = Renderers::for('png')->render($matrix, $texture);
 ```
 
-[Render each style](#without-the-builder) with the same grid to compare the results. These codes all read `https://defectivecode.com`.
+Replace `$texture` in the last line with `$mosaic`, `$halftone` or `$corner` to try the other designs. These codes all read `https://defectivecode.com`.
 
 [source]: https://github.com/DefectiveCode/qrcode/raw/main/docs/examples/logo.png
 
@@ -1102,7 +1122,7 @@ Choose **Texture** to see the picture through the dark cells or **Mosaic** for o
 
 - **`InvalidImage`:** check the [file](#image-input) and the ranges for `contrast`, `scale`, `x` and `y`.
 - **`InsufficientContrast`:** check the tint limit, then try a lighter background.
-- **Hard to scan:** shorten the text or increase `contrast`. Test saturated colours and dots on the phones people will use.
+- **Hard to scan:** shorten the text or increase `contrast`. In iPhone tests, `contrast: 3` was reliable only up to about version 10. From version 20, saturated colours can be hard to scan even if the contrast check passes.
 
 ## Image input
 
@@ -1315,7 +1335,7 @@ SVG and EPS are built in. For other formats, the package tries libvips, Imagick 
 | `bmp`  | —                                   | ✓                                   | ✓                    | —            |
 | `eps`  | —                                   | —                                   | —                    | `EpsBackend` |
 
-Use `Renderers::engine()` to select an engine for a format. To override the settings for every call, use `Renderers::register()`. This example uses GD to write a PNG with maximum compression:
+Use `Renderers::engine('png', new GdBackend)` to select GD for PNG. To set the compression as well, register a renderer instead. This example uses maximum compression:
 
 ```php
 use DefectiveCode\QrCode\Generator;
@@ -1493,7 +1513,7 @@ Reading follows the [image input](#image-input) rules, with a larger size cap:
 
 ## PHP reader
 
-The PHP reader handles rotated, mirrored and inverted codes without FFI. For difficult photos or Hanzi mode, use the [native library](#native-library).
+The PHP reader handles rotated, mirrored and inverted codes without FFI. It doesn't read Hanzi mode. For difficult photos, use the [native library](#native-library).
 
 If a large photo throws `InvalidImage`, check the [input limits](#reading-input) and available PHP memory. Try a smaller image or crop it around the code, leaving a clear margin on every side.
 
