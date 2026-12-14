@@ -6,7 +6,7 @@
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
 - 64-bit PHP 8.5 or newer (4.x ran on 7.2), with `ext-iconv` and `ext-mbstring`, and Composer 2.

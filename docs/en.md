@@ -11,7 +11,7 @@ Already using simple-qrcode 4.x? [Migrate your existing code](#migration-from-si
 Use 64-bit PHP 8.5 or later with `ext-iconv` and `ext-mbstring`. Composer installs `illuminate/collections` 12 or 13. If you use Laravel, choose Laravel 12 or 13.
 
 ```sh
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
 That's enough to generate an SVG. For PNG, install GD, Imagick with ImageMagick 7, or libvips. See [Optional dependencies](#optional-dependencies) for other formats and [Native library](#native-library) for faster encoding and reading.
@@ -155,7 +155,7 @@ The 4.x builder keeps the same helper names and defaults. The package name, impo
 
 ```sh
 composer remove simplesoftwareio/simple-qrcode
-composer require 'defectivecode/qrcode:^1.0@beta'
+composer require defectivecode/qrcode
 ```
 
 2. Update every import. The facade moved under `Laravel`. The `QrCode` alias still works, but the old class names don't:
