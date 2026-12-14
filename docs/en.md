@@ -149,7 +149,7 @@ $svg = Renderers::for('svg')->render($matrix, new Style(size: 600));
 
 # Migration from simple-qrcode
 
-The 4.x builder keeps the same helper names and defaults. The package name, imports and some validation rules change. See the [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) for the full list.
+This package continues simple-qrcode under a new name, so its first release is version 5. The 4.x builder keeps the same helper names and defaults. The package name, imports and some validation rules change. See the [Upgrade Guide](https://github.com/DefectiveCode/qrcode/blob/main/UPGRADE.md) for the full list.
 
 1. Swap the package:
 

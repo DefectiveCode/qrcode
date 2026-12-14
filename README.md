@@ -21,7 +21,7 @@
 
 A Laravel-first QR code package for PHP. It writes styled QR codes in nine formats, builds the payloads phones understand, from Wi-Fi and contacts to SEPA, Swiss QR-bills and crypto, and reads codes back from photos.
 
-Encoding runs in pure PHP, or in a native Rust library over FFI when it can load. It keeps the simple-qrcode 4.x builder, so upgrading is mostly a namespace change.
+Encoding runs in pure PHP, or in a native Rust library over FFI when it can load. It continues simple-qrcode under a new name, so its first release is version 5. It keeps the 4.x builder, so upgrading is mostly a namespace change.
 
 ## Example
 
