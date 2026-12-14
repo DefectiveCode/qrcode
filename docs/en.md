@@ -1121,7 +1121,7 @@ Choose **Texture** to see the picture through the dark cells or **Mosaic** for o
 
 - **`InvalidImage`:** check the [file](#image-input) and the ranges for `contrast`, `scale`, `x` and `y`.
 - **`InsufficientContrast`:** lower `contrast`, check the tint limit or try a lighter background.
-- **Hard to scan:** shorten the text or increase `contrast` above 3, especially past version 10. From version 20, try a less saturated image even if the contrast check passes.
+- **Hard to scan:** shorten the text or raise `contrast` (try 7 instead of the default 4.5). Avoid `contrast: 3` above version 10. From version 20, try a greyscale image if saturated colours are hard to scan.
 
 ## Image input
 
@@ -1215,7 +1215,7 @@ With the lower-level `Logo` API, encode a short message with `new EncodeOptions(
 
 ## Logos on the builder
 
-In Laravel, save the [sample logo][source] as `public/logo.png`. Pass `merge()` the path from your project root, starting with a slash. For a full filesystem path, pass `absolute: true`. For image bytes, use `mergeString()`.
+In Laravel, save the [sample logo][source] as `public/logo.png` and pass `merge()` the path from your project root, starting with a slash. For a full filesystem path, pass `absolute: true`. For image bytes, use `mergeString()`.
 
 The second argument is the logo's width as a fraction of the output, including the margin. At 600 px, `0.25` gives you a 150 px wide logo.
 
@@ -1259,7 +1259,7 @@ Our package refuses addresses on private networks, including after a redirect, a
 
 > **Warning:** Only use SVG logos from files your application controls. `fromSvg()` rejects a DOCTYPE but does not sanitise the SVG, so never pass a user upload. Use a [raster image](#image-input) for uploads.
 
-To use your own `logo.svg` on a server without libvips, supply a PNG fallback (`logo.png`) for GD, Imagick and EPS. Without either, those renderers throw `UnsupportedPaint`. The bundled [brand logos](#brand-logos) and Swiss cross already include a fallback.
+To use your own `logo.svg` on a server without libvips, supply a PNG copy of the same logo (`logo.png`) for GD, Imagick and EPS. Without either, those renderers throw `UnsupportedPaint`. The bundled [brand logos](#brand-logos) and Swiss cross already include a fallback.
 
 ```php
 use DefectiveCode\QrCode\Encoder\Render\Logo;
