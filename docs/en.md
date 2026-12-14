@@ -559,7 +559,7 @@ $cafe = (string) QrCode::format('png')->size(300)->margin(4)->wiFi([
 
 `$cafe` reads back as `WIFI:T:WPA;S:Cafe;P:secret;H:true;;`.
 
-For WPA2-Enterprise, supply an identity and an EAP method. For WPA3, use `SAE`. The optional `transitionDisable()` setting takes a bitmap from 0 to 15.
+For WPA2-Enterprise, supply an identity and an EAP method. For WPA3, use `SAE`. You may also pass an integer from 0 to 15 to `transitionDisable()`.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\WiFi;
@@ -578,7 +578,7 @@ The WPA3 code reads `WIFI:T:SAE;R:1;S:Home;P:secret;;`. The `R:1` field comes fr
 
 ## Payments
 
-Use the named builder methods for SEPA and Swiss payments so the code follows the payment standard. For UPI, Pix, PromptPay and other EMVCo payments, pass the payment text to `generate()`. Amounts can be strings or numbers.
+Use the named builder methods for SEPA and Swiss payments so the code follows the payment standard. For UPI, Pix, PromptPay and other EMVCo payments, pass the payment text to `generate()`. The named payment types take amounts as strings or numbers.
 
 ### SEPA credit transfers
 
@@ -646,7 +646,7 @@ $promptPay = (string) PromptPay::account('0801234567')->amount('150.00');
 - `Pix` accepts a valid CPF or CNPJ, an E.164 phone number starting with `+`, a lowercase email address or a lowercase random key.
 - `PromptPay` accepts a 10-digit mobile number or a 13-digit national or tax ID. It doesn't verify the ID's check digit.
 
-For another **EMVCo** merchant-presented code, start with tag `00` set to `01`. Use printable ASCII and keep the payload within 512 characters. `Emvco` appends the CRC-16 checksum.
+For another **EMVCo** merchant-presented code, start with tag `00` set to `01`. Pass each value as text. Use printable ASCII and keep the payload within 512 characters, including the CRC-16 checksum `Emvco` appends.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Emvco;
@@ -701,7 +701,7 @@ Our package verifies the checksum of Bitcoin, Litecoin, Dogecoin, Bitcoin Cash, 
 
 `Lightning` takes a BOLT11 invoice. It checks the invoice's structure, not its signature.
 
-You may add a fallback address to a mainnet invoice for wallets that can only pay on chain, as `$unified` does above.
+You may add a fallback address to a mainnet invoice for wallets that can only pay on chain, as `$unified` shows below.
 
 ```php
 use DefectiveCode\QrCode\DataTypes\Lightning;
@@ -1120,7 +1120,7 @@ Replace `$texture` in the last line with `$mosaic`, `$halftone` or `$corner` to 
 Choose **Texture** to see the picture through the dark cells or **Mosaic** for one flat colour per cell. **Halftone** shows the picture around each cell's centre. It always uses tint, requires square modules and works up to [version 16](#scan-limits). The eyes use the same picture unless you give them an `EyeFill`. Halftone isn't available as an `EyeFill`.
 
 - **`InvalidImage`:** check the [file](#image-input) and the ranges for `contrast`, `scale`, `x` and `y`.
-- **`InsufficientContrast`:** check the tint limit, then try a lighter background.
+- **`InsufficientContrast`:** lower `contrast`, check the tint limit or try a lighter background.
 - **Hard to scan:** shorten the text or increase `contrast`. In iPhone tests, `contrast: 3` was reliable only up to about version 10. From version 20, saturated colours can be hard to scan even if the contrast check passes.
 
 ## Image input
@@ -1240,7 +1240,7 @@ By default, the builder uses High correction and picks a grid large enough for t
 
 ## Logos from a URL
 
-`merge()` also accepts `http` and `https` URLs. This requires `symfony/http-client` and `symfony/http-foundation`. In Laravel, pass `absolute: true` as the third argument:
+`merge()` also accepts `http` and `https` URLs. This requires `symfony/http-client` and `symfony/http-foundation`. In Laravel, pass `absolute: true` so `merge()` uses the URL as given:
 
 ```php
 use DefectiveCode\QrCode\Laravel\Facades\QrCode;
@@ -1257,7 +1257,7 @@ Our package refuses addresses on private networks, including after a redirect, a
 
 ## Raster and SVG logos
 
-Use a [raster image](#image-input) for uploads. Only use SVG files your application controls. `fromSvg()` rejects a DOCTYPE but doesn't sanitise the markup.
+> **Warning:** Only use SVG logos from files your application controls. `fromSvg()` rejects a DOCTYPE but does not sanitise the SVG, so never pass a user upload. Use a [raster image](#image-input) for uploads.
 
 To use an SVG logo on a server without libvips, supply a PNG fallback for GD, Imagick and EPS. Without either, those renderers throw `UnsupportedPaint`. The bundled [brand logos](#brand-logos) and Swiss cross already include a fallback.
 
@@ -1411,7 +1411,9 @@ $svg = QrCode::kanji()->margin(4)->generate('東京タワー');
 
 Our package only uses Kanji mode when it makes the code smaller.
 
-For compatibility with 4.x, `encoding('SHIFT-JIS')` also uses Kanji mode for all-Kanji text. The spellings `SJIS` and `SHIFT_JIS` select Byte mode with ECI 20 instead.
+> Some scanners do not read Kanji mode correctly, so it is off by default. Test it on the phones you support.
+
+For compatibility with 4.x, `encoding('SHIFT-JIS')` also uses Kanji mode for all-Kanji text. The spellings `SJIS` and `SHIFT_JIS` add ECI 20 without turning on Kanji mode.
 
 ## Optimizing for speed
 
@@ -1442,7 +1444,7 @@ $text = $code->text;
 $type = $code->type;
 ```
 
-For a photo with several codes, use `readAll()`. Here, `firstWhere()` looks for the [Cafe Wi-Fi code](#wi-fi) in `codes.png`. It returns `null` if the code isn't in the photo:
+For a photo with several codes, use `readAll()`. Save a photo of the [Cafe Wi-Fi code](#wi-fi) and at least one other code as `codes.png`. Here, `firstWhere()` looks for the Wi-Fi code. It returns `null` if the code isn't in the photo:
 
 ```php
 use DefectiveCode\QrCode\Decoder\Decoders;
@@ -1475,7 +1477,9 @@ Each match is a `DecodedCode` with the following properties:
 
 **For binary payloads, use `bytes`.** On the native reader, `text` stops at the first NUL character and truncated text gets no `type`.
 
-The reader also recognises [your own types](#writing-a-data-type) and the `MATMSG:`, `SMTP:`, `SMSTO:`, `MMSTO:` and `BIZCARD:` forms other generators write.
+Our package also recognises [your own types](#writing-a-data-type) and the `MATMSG:`, `SMTP:`, `SMSTO:`, `MMSTO:` and `BIZCARD:` forms other generators write, and returns them as `Email`, `SMS` and `MeCard`.
+
+> Our package only reads standard QR codes. Micro QR, rMQR and Model 1 are not supported.
 
 ## Choosing a reader
 
@@ -1496,7 +1500,7 @@ Reading follows the [image input](#image-input) rules, with a limit of 16 MiB an
 
 ## PHP reader
 
-The PHP reader handles rotated, mirrored and inverted codes without FFI. It doesn't read Hanzi mode. For difficult photos, use the [native library](#native-library).
+Without the native library, our package uses a reader written in PHP. It requires one of the [image engines](#optional-dependencies). It handles rotated, mirrored and inverted codes, but it doesn't read Hanzi mode. We recommend the [native library](#native-library) for photos.
 
 If a large photo throws `InvalidImage`, check the [input limits](#reading-input) and available PHP memory. Try a smaller image or crop it around the code, leaving a clear margin on every side.
 
